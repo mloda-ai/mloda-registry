@@ -19,6 +19,7 @@ from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation
 from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    cast_to_column_type,
     column_types,
     floor_expr,
     interval_literal,
@@ -134,10 +135,9 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
             result_expr = cls._round_expression(quoted_source, n, unit, floor_sql, ceil_next)
 
         # Cast keeps the source unit (DATE_TRUNC and interval math return TIMESTAMP us).
-        source_type = column_types(data)[source_col]
-        if source_type.upper() == "TIMESTAMP_NS":
+        if column_types(data)[source_col].upper() == "TIMESTAMP_NS":
             cls._assert_boundaries_in_range(data, source_col, quoted_source, n, unit)
-        raw_sql = f"*, CAST(({result_expr}) AS {source_type}) AS {quoted_feature}"
+        raw_sql = f"*, {cast_to_column_type(result_expr, data, source_col)} AS {quoted_feature}"
         result: DuckdbRelation = data.project(raw_sql)
         return result
 
