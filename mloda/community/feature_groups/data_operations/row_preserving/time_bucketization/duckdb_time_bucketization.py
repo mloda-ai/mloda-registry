@@ -134,7 +134,6 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
         else:  # round
             result_expr = cls._round_expression(quoted_source, n, unit, floor_sql, ceil_next)
 
-        # Cast keeps the source unit (DATE_TRUNC and interval math return TIMESTAMP us).
         if column_types(data)[source_col].upper() == "TIMESTAMP_NS":
             cls._assert_boundaries_in_range(data, source_col, quoted_source, n, unit)
         raw_sql = f"*, {cast_to_column_type(result_expr, data, source_col)} AS {quoted_feature}"
