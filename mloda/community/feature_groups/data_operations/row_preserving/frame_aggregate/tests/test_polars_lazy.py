@@ -80,6 +80,27 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             ),
         )
 
+    def test_stepping_back_window_without_partition_is_rejected(self) -> None:
+        """With partition_by=[] the global window start steps back, so polars rejects it naming 'ts' and the zone."""
+        ny = ZoneInfo("America/New_York")
+        stamps = ["2023-03-12 07:10", "2023-03-12 07:40", "2023-03-13 06:30", "2023-03-13 07:00"]
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * 4),
+                "ts": (
+                    DataType.TIMESTAMP_MICROS_TZ,
+                    [datetime.fromisoformat(t).replace(tzinfo=timezone.utc).astimezone(ny) for t in stamps],
+                ),
+                "value": (DataType.INT64, [1, 10, 100, 1000]),
+            }
+        )
+        fs = make_feature_set("value__sum_1_day_window", [], "ts")
+
+        with pytest.raises(ValueError) as exc:
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        assert "'ts'" in str(exc.value)
+        assert "America/New_York" in str(exc.value)
+
     def test_interleaved_partitions_whose_global_window_start_steps_back(self) -> None:
         """Per partition the 1-day window start never steps back, so polars computes it and matches the reference."""
         ny = ZoneInfo("America/New_York")

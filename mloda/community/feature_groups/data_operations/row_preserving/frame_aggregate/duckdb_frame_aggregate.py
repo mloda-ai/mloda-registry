@@ -141,17 +141,25 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
 
     @classmethod
     def _lower_bound_sql(cls, zone_name: str | None, quoted_order: str, size: int, unit: str) -> str:
-        """The window's lower bound for row ``t``: core's time rule on the order column's zone, session independent."""
+        """The window's lower bound for row ``t``: core's time rule on the order column's zone."""
         interval = f"INTERVAL '{size}' {unit}"
         elapsed = f"t.{quoted_order} - {interval}"
+        if zone_name is None or DEFAULT_TIME_RULE.clock(unit.lower()) == "elapsed":
+            return elapsed
         zone = time_rule_zone(zone_name)
-        if zone_name is None or DEFAULT_TIME_RULE.fixed_ns(size, unit.lower(), zone) is not None:
+        if DEFAULT_TIME_RULE.fixed_ns(size, unit.lower(), zone) is not None:
             return elapsed
         offset = zone.utcoffset(None) if zone is not None else None
         if offset is None:
             # Named zone: shift on the zone's wall clock; the name was validated by ZoneInfo and is escaped.
-            literal = "'" + zone_name.replace("'", "''") + "'"
-            return f"timezone({literal}, timezone({literal}, t.{quoted_order}) - {interval})"
+            # A repeated wall time resolves to the row's own offset (as core does), not DuckDB's later one;
+            # a gap has no such instant, so timezone(z, wall) moves it forward.
+            z = "'" + zone_name.replace("'", "''") + "'"
+            ts = f"t.{quoted_order}"
+            wall = f"(timezone({z}, {ts}) - {interval})"
+            row_offset = f"(timezone({z}, {ts}) - timezone('UTC', {ts}))"
+            cand = f"timezone('UTC', {wall} - {row_offset})"
+            return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
         # Fixed offset: take the month on the offset's wall clock, not the session's.
         minutes = f"INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE"
         return f"timezone('UTC', timezone('UTC', t.{quoted_order}) + {minutes} - {interval} - {minutes})"

@@ -358,12 +358,12 @@ regression_test:
 - **Mitigation kind**: Excluded test + explicit runtime error.
 - **How**: `pandas.DataFrame.groupby(...).rolling(on=ts)` raises `"ts values must not have NaT"`; Polars `rolling_*_by` panics. Both `PandasFrameAggregate._compute_frame` and `PolarsLazyFrameAggregate._compute_frame` pre-check the `order_by` column for nulls when `frame_type == "time"` and raise a `ValueError` naming the framework and column, turning the cryptic native error into an explicit refusal. `FrameAggregateTestBase.supports_null_order_in_time_window()` defaults `True`; pandas + polars-lazy override to `False`, skipping `test_cross_framework_time_window_with_null_cutoff`. DuckDB and SQLite implement the reference behavior (window = `[self]`) and run the test.
 
-### Pandas, SQLite and Polars-lazy reject day/week time windows they cannot place on a DST zone
+### Pandas, SQLite and Polars-lazy reject calendar time windows they cannot place on a zone
 
 <!-- machine-checked
 operation: frame_aggregate
 framework: pandas, sqlite, polars_lazy
-condition: a day or week window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do
+condition: a day, week, month or year window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/base.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
@@ -375,7 +375,7 @@ regression_test:
 
 - **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type on a zone-aware `order_by` column).
 - **Mitigation kind**: Explicit runtime error.
-- **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and raises on any named zone without a fixed length. Polars raises when a calendar window start steps back within a partition. The error suggests an hour window or converting the column to UTC.
+- **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC.
 
 ### Pandas frame_aggregate rejects min, max and median over a datetime or timedelta source
 

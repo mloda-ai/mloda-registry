@@ -298,6 +298,24 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         "month",
         ((1,), (10,)),
     ),
+    # Six wall months back from 01:30 EDT is the repeated 2023-11-05 01:30, which takes the row's own EDT offset (05:30Z).
+    WindowCase(
+        "months_back_into_repeated_hour_from_earlier_offset",
+        "America/New_York",
+        ("2023-11-05 05:20", "2023-11-05 05:40", "2024-05-05 05:30"),
+        6,
+        "month",
+        ((1,), (1, 10), (10, 100)),
+    ),
+    # Mar 31 minus one month clamps to Feb 28, and the closed lower bound keeps that row.
+    WindowCase(
+        "month_end_clamp_closed_bound",
+        "UTC",
+        ("2023-02-28 12:00", "2023-03-31 12:00"),
+        1,
+        "month",
+        ((1,), (1, 10)),
+    ),
 )
 
 TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (

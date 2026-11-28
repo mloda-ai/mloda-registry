@@ -211,7 +211,9 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     @classmethod
     def _assert_fixed_span_matches_calendar(cls, order: pd.Series, order_by: str, size: int, unit: str) -> None:
         """Reject a wall-clock day/week window when a row's UTC offset differs from one span of elapsed time earlier."""
-        zone = time_rule_zone(order.dt.tz) if pd.api.types.is_datetime64_any_dtype(order) else None
+        if DEFAULT_TIME_RULE.clock(unit) == "elapsed" or not pd.api.types.is_datetime64_any_dtype(order):
+            return
+        zone = time_rule_zone(order.dt.tz)
         if zone is None or DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is not None:
             return
         span = pd.Timedelta(days=size * (7 if unit == "week" else 1))

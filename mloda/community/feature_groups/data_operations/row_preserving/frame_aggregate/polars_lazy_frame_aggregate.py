@@ -181,7 +181,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             schema = sorted_data.collect_schema()
             ts_dtype = schema[order_by]
             tz = getattr(ts_dtype, "time_zone", None)
-            zone = time_rule_zone(tz)
+            zone = None if DEFAULT_TIME_RULE.clock(unit) == "elapsed" else time_rule_zone(tz)
             # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
             checks = [pl.col(order_by).is_null().sum().alias("nulls")]
             if zone is not None and DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is None:

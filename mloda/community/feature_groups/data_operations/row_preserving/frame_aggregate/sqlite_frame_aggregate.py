@@ -197,7 +197,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day")
         order_type = dict(zip(data.columns, data.types, strict=True))[order_by]
-        zone = time_rule_zone(getattr(order_type, "tz", None))
+        zone = None if DEFAULT_TIME_RULE.clock(unit) == "elapsed" else time_rule_zone(getattr(order_type, "tz", None))
         # SQLite has no zone database: a span that follows a zone's wall clock cannot be computed.
         if zone is not None and DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is None:
             raise unfixed_window_error("SQLite", order_by, zone, unit)
