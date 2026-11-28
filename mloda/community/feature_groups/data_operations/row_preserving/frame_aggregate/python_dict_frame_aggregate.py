@@ -2,19 +2,16 @@
 
 Builds per-partition-group row lists (stable-sorted by ``order_by``, nulls
 last), then for each row computes a window of prior/current rows per the
-frame type and reduces it with the requested aggregation type. Month/year
-time windows use calendar-aware subtraction with day-of-month clamping
-(``_subtract_months``, stdlib ``calendar`` only, no ``dateutil`` dependency).
+frame type and reduces it with the requested aggregation type. Time windows
+start at core's ``DEFAULT_TIME_RULE.shift`` and compare UTC instants.
 """
 
 from __future__ import annotations
 
-import calendar
-from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
 from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
     PythonDictFramework,
 )
@@ -43,35 +40,11 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
 _SUPPORTED_AGG_TYPES: frozenset[str] = frozenset({"sum", "avg", "count", "min", "max", "std", "var", "median"})
 
 
-def _day_delta(n: int) -> timedelta:
-    """Fallback factory (also the ``day`` unit itself) for ``_TIMEDELTA_FACTORIES.get``.
-
-    Named rather than a lambda default: mypy --strict cannot infer a bare
-    lambda passed as ``dict.get``'s default argument.
-    """
-    return timedelta(days=n)
-
-
-_TIMEDELTA_FACTORIES: dict[str, Callable[[int], timedelta]] = {
-    "second": lambda n: timedelta(seconds=n),
-    "minute": lambda n: timedelta(minutes=n),
-    "hour": lambda n: timedelta(hours=n),
-    "day": _day_delta,
-    "week": lambda n: timedelta(weeks=n),
-}
-
-
-def _subtract_months(dt: datetime, months: int) -> datetime:
-    """Subtract *months* calendar months from *dt*, clamping the day to the target month's length.
-
-    Matches ``dateutil.relativedelta(months=months)`` semantics, e.g. Mar 31 minus
-    1 month = Feb 28 (or Feb 29 in a leap year).
-    """
-    total = dt.month - 1 - months
-    year = dt.year + total // 12
-    month = total % 12 + 1
-    day = min(dt.day, calendar.monthrange(year, month)[1])
-    return dt.replace(year=year, month=month, day=day)
+def _instant(value: Any) -> Any:
+    """An aware datetime as its UTC instant (same-zone aware values compare by wall time); anything else unchanged."""
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value.astimezone(timezone.utc)
+    return value
 
 
 class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
@@ -129,7 +102,7 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             groups.setdefault(key, []).append((i, order_vals[i], source_values[i]))
 
         for rows in groups.values():
-            rows.sort(key=lambda t: partition_sort_key(t[1]))
+            rows.sort(key=lambda t: partition_sort_key(_instant(t[1])))
 
         result_values: list[Any] = [None] * num_rows
 
@@ -170,14 +143,9 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if current_order is None or is_nan(current_order):
             return [rows[pos][2]]
 
-        if unit in ("month", "year"):
-            months = size * 12 if unit == "year" else size
-            window_start = _subtract_months(current_order, months)
-        else:
-            factory = _TIMEDELTA_FACTORIES.get(unit, _day_delta)
-            window_start = current_order - factory(size)
+        window_start = _instant(DEFAULT_TIME_RULE.shift(current_order, -size, unit))
 
-        return [r[2] for r in rows[: pos + 1] if r[1] is not None and r[1] >= window_start]
+        return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) >= window_start]
 
     @classmethod
     def _reduce_window(cls, values: list[Any], agg_type: str) -> Any:

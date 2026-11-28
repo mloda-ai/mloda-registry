@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
 from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
 from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
 from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
@@ -29,6 +29,7 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_zone,
 )
 
 _DUCKDB_AGG_FUNCS: dict[str, str] = {
@@ -99,6 +100,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 feature_name=feature_name,
                 agg_sql=agg_sql,
                 partition_by=partition_by,
+                order_by=order_by,
                 quoted_order=quoted_order,
                 frame_size=frame_size,
                 frame_unit=frame_unit,
@@ -138,12 +140,38 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         )
 
     @classmethod
+    def _lower_bound_sql(cls, zone_name: str | None, quoted_order: str, size: int, unit: str) -> str:
+        """The window's lower bound for row ``t``: core's time rule on the order column's zone."""
+        interval = f"INTERVAL '{size}' {unit}"
+        elapsed = f"t.{quoted_order} - {interval}"
+        if zone_name is None or DEFAULT_TIME_RULE.clock(unit.lower()) == "elapsed":
+            return elapsed
+        zone = time_rule_zone(zone_name)
+        if DEFAULT_TIME_RULE.fixed_ns(size, unit.lower(), zone) is not None:
+            return elapsed
+        offset = zone.utcoffset(None) if zone is not None else None
+        if offset is None:
+            # Named zone: shift on the zone's wall clock; the name was validated by ZoneInfo and is escaped.
+            # A repeated wall time resolves to the row's own offset (as core does), not DuckDB's later one;
+            # a gap has no such instant, so timezone(z, wall) moves it forward.
+            z = "'" + zone_name.replace("'", "''") + "'"
+            ts = f"t.{quoted_order}"
+            wall = f"(timezone({z}, {ts}) - {interval})"
+            row_offset = f"(timezone({z}, {ts}) - timezone('UTC', {ts}))"
+            cand = f"timezone('UTC', {wall} - {row_offset})"
+            return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
+        # Fixed offset: take the month on the offset's wall clock, not the session's.
+        minutes = f"INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE"
+        return f"timezone('UTC', timezone('UTC', t.{quoted_order}) + {minutes} - {interval} - {minutes})"
+
+    @classmethod
     def _compute_time_frame(
         cls,
         data: DuckdbRelation,
         feature_name: str,
         agg_sql: str,
         partition_by: list[str],
+        order_by: str,
         quoted_order: str,
         frame_size: int | None,
         frame_unit: str | None,
@@ -164,6 +192,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day").upper()
+        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit)
 
         if partition_by:
             partition_eq = " AND ".join(
@@ -190,7 +219,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     f"WHERE {partition_eq}",
                     "AND (",
                     f"(t.{quoted_order} IS NOT NULL AND s.{quoted_order} IS NOT NULL",
-                    f"AND s.{quoted_order} >= t.{quoted_order} - INTERVAL '{size}' {unit}",
+                    f"AND s.{quoted_order} >= {lower_bound}",
                     f"AND (s.{quoted_order} < t.{quoted_order}",
                     f"OR (s.{quoted_order} = t.{quoted_order} AND s.{qrn} <= t.{qrn})))",
                     f"OR (t.{quoted_order} IS NULL AND s.{qrn} = t.{qrn})",

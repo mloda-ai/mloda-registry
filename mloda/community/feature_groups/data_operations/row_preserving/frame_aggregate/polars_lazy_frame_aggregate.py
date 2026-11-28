@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
 from mloda.user import Options
 from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
 
@@ -18,6 +18,8 @@ from mloda.community.feature_groups.data_operations.mask_utils import apply_pola
 from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_zone,
+    unfixed_window_error,
 )
 
 _CUMULATIVE_AGG_TYPES = {"sum", "min", "max", "count", "avg"}
@@ -164,16 +166,6 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     operation="rolling",
                 )
         elif frame_type == "time":
-            # polars rolling_*_by(ts) panics when ``order_by`` contains nulls. Surface
-            # this as an explicit ValueError so users see a clean message instead of a
-            # cryptic panic. See known-divergences.md.
-            null_count = sorted_data.select(pl.col(order_by).is_null().sum()).collect().item()
-            if null_count:
-                raise ValueError(
-                    f"Polars frame aggregate (time frame): order_by column {order_by!r} "
-                    "contains null values, which polars rolling_*_by() does not support. "
-                    "See known-divergences.md."
-                )
             size = int(frame_size) if frame_size is not None else 1
             unit = str(frame_unit or "day")
             # Polars duration strings: 's', 'm', 'h', 'd', 'w', 'mo', 'y'.
@@ -186,6 +178,25 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 "month": "mo",
                 "year": "y",
             }[unit]
+            schema = sorted_data.collect_schema()
+            ts_dtype = schema[order_by]
+            tz = getattr(ts_dtype, "time_zone", None)
+            zone = None if DEFAULT_TIME_RULE.clock(unit) == "elapsed" else time_rule_zone(tz)
+            # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
+            checks = [pl.col(order_by).is_null().sum().alias("nulls")]
+            if zone is not None and DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is None:
+                start = pl.col(order_by).dt.offset_by(f"-{size}{unit_code}")
+                checks.append((start < _over(start.shift(1), partition_by)).any().alias("steps_back"))
+            null_count, *steps_back = sorted_data.select(checks).collect().row(0)
+            # polars rolling_*_by(ts) panics on null order_by values: raise a clean ValueError instead.
+            if null_count:
+                raise ValueError(
+                    f"Polars frame aggregate (time frame): order_by column {order_by!r} "
+                    "contains null values, which polars rolling_*_by() does not support. "
+                    "See known-divergences.md."
+                )
+            if any(steps_back):
+                raise unfixed_window_error("Polars", order_by, str(tz), unit)
             # Peer handling: polars ``rolling_*_by`` with ``closed="both"`` is value-based
             # and includes every row whose ``by`` value equals the current row's value,
             # even peers that come later in physical position. The reference uses
@@ -193,9 +204,6 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             # 1-nanosecond offset proportional to physical row position (cast to ns precision
             # first so the offset is representable) and extend the window by N nanoseconds
             # so a peer exactly at the lower bound is not lost to the offset.
-            schema = sorted_data.collect_schema()
-            ts_dtype = schema[order_by]
-            tz = getattr(ts_dtype, "time_zone", None)
             target_dtype = pl.Datetime("ns", time_zone=tz)
             row_count = sorted_data.select(pl.len()).collect().item()
             sorted_data = sorted_data.with_columns(

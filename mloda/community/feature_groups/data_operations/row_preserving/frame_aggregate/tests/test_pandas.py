@@ -26,6 +26,7 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
 )
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
+    offset_change_case_ids,
     time_frame_options,
 )
 from mloda.testing.typed_data import TypedTestData
@@ -56,6 +57,11 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         # when the order_by column contains null timestamps. The implementation
         # surfaces this as an explicit ValueError before calling rolling().
         return False
+
+    @classmethod
+    def time_rule_rejected_cases(cls) -> frozenset[str]:
+        # A fixed rolling window cannot follow a wall-clock day or week across a UTC offset change.
+        return offset_change_case_ids()
 
     @classmethod
     def supports_datetime_min_max_source(cls) -> bool:

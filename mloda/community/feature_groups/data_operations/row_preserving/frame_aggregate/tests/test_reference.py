@@ -6,9 +6,6 @@ reference_frame_aggregate from the testing library.
 
 from __future__ import annotations
 
-import sys
-from datetime import datetime, timezone
-
 import pyarrow as pa
 import pytest
 from mloda.provider import FeatureSet
@@ -17,9 +14,15 @@ from mloda.user import Feature, Options
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
 )
+from mloda.testing.feature_groups.data_operations.helpers import arrow_table_of
+from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
+    TIME_RULE_WINDOW_CASES,
+    time_rule_case_table,
+)
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.reference import (
     reference_frame_aggregate,
 )
+from mloda.testing.time_rule import WindowCase
 
 
 class TestReferenceTimeWindow:
@@ -54,17 +57,12 @@ class TestReferenceTimeWindow:
         )
         return values
 
-    @staticmethod
-    def _calendar_sum(stamps: list[datetime], unit: str) -> list[int]:
-        """Sum over a 1-unit time frame; row i holds the value 10**i, so each sum names its members."""
-        table = pa.table({"region": ["A"] * len(stamps), "ts": stamps, "value": [10**i for i in range(len(stamps))]})
-        return TestReferenceTimeWindow._time_sum(table, 1, unit)
-
-    def test_month_window_runs_without_dateutil(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setitem(sys.modules, "dateutil", None)
-        monkeypatch.setitem(sys.modules, "dateutil.relativedelta", None)
-        stamps = [datetime(2023, 2, 28, tzinfo=timezone.utc), datetime(2023, 3, 31, tzinfo=timezone.utc)]
-        assert self._calendar_sum(stamps, "month") == [1, 11]
+    @pytest.mark.parametrize("case", TIME_RULE_WINDOW_CASES, ids=lambda c: c.id)
+    def test_time_window_members_follow_core_time_rule(self, case: WindowCase) -> None:
+        """The reference sums exactly the rows core's time rule puts inside each window."""
+        assert case.members is not None
+        table = arrow_table_of(time_rule_case_table(case))
+        assert self._time_sum(table, case.size, case.unit) == [sum(m) for m in case.members]
 
 
 class TestReferenceNullHandling:

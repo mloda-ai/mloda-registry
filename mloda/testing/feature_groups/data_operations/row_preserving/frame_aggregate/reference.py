@@ -5,11 +5,10 @@ pa.Table is only the I/O container; grouping, ordering and windowing run on ``to
 
 from __future__ import annotations
 
-import calendar
-from datetime import timedelta
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from mloda.provider import FeatureSet
+from mloda.provider import DEFAULT_TIME_RULE, FeatureSet
 
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import (
     SUPPORTED_AGG_TYPES,
@@ -49,7 +48,8 @@ def _compute_frame(
     source_vals = source.to_pylist()
 
     result_values: list[Any] = [None] * num_rows
-    for indices in ordered_groups(keys, order_vals, num_rows):
+    instants = [_instant(v) for v in order_vals]
+    for indices in ordered_groups(keys, instants, num_rows):
         rows = [(i, order_vals[i], source_vals[i]) for i in indices]
         for pos, (orig_idx, order_val, _) in enumerate(rows):
             if frame_type == "rolling":
@@ -67,12 +67,11 @@ def _compute_frame(
     return table.append_column(feature_name, pa.array(result_values, type=out_type))
 
 
-def _subtract_calendar_months(value: Any, months: int) -> Any:
-    """``value`` minus whole calendar months, the day clamped to the target month's length."""
-    index = value.year * 12 + (value.month - 1) - months
-    year, month = divmod(index, 12)
-    month += 1
-    return value.replace(year=year, month=month, day=min(value.day, calendar.monthrange(year, month)[1]))
+def _instant(value: Any) -> Any:
+    """An aware datetime as its UTC instant (same-zone aware values compare by wall time); anything else unchanged."""
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value.astimezone(timezone.utc)
+    return value
 
 
 def _time_window(
@@ -82,25 +81,12 @@ def _time_window(
     size: int,
     unit: str,
 ) -> list[Any]:
-    """Collect values within a time-based window ending at the current row.
-
-    Second, minute, hour, day and week subtract a timedelta; month and year subtract calendar
-    months (a year is 12), clamping the day to the target month's length.
-    """
+    """Values of the rows from the window start (core's time rule) through the current row."""
     if current_order is None:
         return [rows[pos][2]]
 
-    if unit in ("month", "year"):
-        window_start = _subtract_calendar_months(current_order, size * (12 if unit == "year" else 1))
-    else:
-        deltas = {
-            "second": timedelta(seconds=size),
-            "minute": timedelta(minutes=size),
-            "hour": timedelta(hours=size),
-            "week": timedelta(weeks=size),
-        }
-        window_start = current_order - deltas.get(unit, timedelta(days=size))
-    return [r[2] for r in rows[: pos + 1] if r[1] is not None and r[1] >= window_start]
+    window_start = _instant(DEFAULT_TIME_RULE.shift(current_order, -size, unit))
+    return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) >= window_start]
 
 
 def reference_frame_aggregate(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:

@@ -6,7 +6,15 @@ import uuid
 from typing import Any
 
 import pyarrow as pa
-from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
+from mloda.provider import (
+    DEFAULT_TIME_RULE,
+    Cause,
+    ComputeFramework,
+    Divergence,
+    DivergenceKind,
+    FeatureSet,
+    Implementation,
+)
 from mloda.user import Options
 from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import pick_helper_column_name, quote_ident
 from mloda_plugins.compute_framework.base_implementations.sql.sql_window import (
@@ -26,6 +34,8 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_zone,
+    unfixed_window_error,
 )
 from mloda.community.feature_groups.data_operations.sqlite_helpers import sqlite_numeric_type
 
@@ -116,6 +126,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 quoted_source=quoted_source,
                 source_type=dict(zip(data.columns, data.types, strict=True))[source_col],
                 partition_by=partition_by,
+                order_by=order_by,
                 quoted_order=quoted_order,
                 agg_func=agg_func,
                 frame_size=frame_size,
@@ -160,6 +171,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         quoted_source: str,
         source_type: pa.DataType,
         partition_by: list[str],
+        order_by: str,
         quoted_order: str,
         agg_func: str,
         frame_size: int | None,
@@ -184,6 +196,11 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day")
+        order_type = dict(zip(data.columns, data.types, strict=True))[order_by]
+        zone = None if DEFAULT_TIME_RULE.clock(unit) == "elapsed" else time_rule_zone(getattr(order_type, "tz", None))
+        # SQLite has no zone database: a span that follows a zone's wall clock cannot be computed.
+        if zone is not None and DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is None:
+            raise unfixed_window_error("SQLite", order_by, zone, unit)
         # Convert window span to fractional days for julianday() arithmetic.
         unit_to_days: dict[str, float] = {
             "second": size / 86400.0,
