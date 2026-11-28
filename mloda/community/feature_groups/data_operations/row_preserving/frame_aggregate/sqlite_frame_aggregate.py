@@ -198,6 +198,13 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day")
+        if unit not in cls.SUPPORTED_TIME_UNITS:
+            # Defense-in-depth: month/year are rejected by ``accepts``; reaching here means it was bypassed.
+            raise unsupported_frame_type_error(
+                f"time:{unit}",
+                {f"time:{u}" for u in cls.SUPPORTED_TIME_UNITS},
+                framework="SQLite",
+            )
         order_type = dict(zip(data.columns, data.types, strict=True))[order_by]
         zone = None if time_rule.clock(unit) == "elapsed" else time_rule_zone(getattr(order_type, "tz", None))
         # SQLite has no zone database: a span that follows a zone's wall clock cannot be computed.

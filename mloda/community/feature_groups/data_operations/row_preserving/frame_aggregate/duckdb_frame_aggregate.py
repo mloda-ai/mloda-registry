@@ -153,7 +153,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule, order_by: str
     ) -> str:
         """The window's exclusive lower bound for row ``t`` under the time rule."""
-        zone = None if zone_name is None else time_rule_zone(zone_name)
+        zone = None if zone_name is None or time_rule.clock(unit.lower()) != "calendar" else time_rule_zone(zone_name)
         knob = time_rule_knob_in_effect(time_rule, unit.lower(), zone)
         if knob is not None:
             raise unsupported_time_rule_error("DuckDB", order_by, zone, unit.lower(), knob, getattr(time_rule, knob))

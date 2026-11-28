@@ -5,7 +5,7 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -105,6 +105,43 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             calculate_with(self.implementation_class(), self.create_test_data(table), fs)
         assert "'ts'" in str(exc.value)
         assert "America/New_York" in str(exc.value)
+
+    def test_large_partition_on_a_fine_stamp_grid_is_rejected(self) -> None:
+        """A partition over 1000 rows with microsecond stamps could lose a window row to the tie offset: rejected."""
+        base = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        rows = 1500
+        stamps = [base + timedelta(microseconds=1)] + [base + timedelta(seconds=1)] * rows
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * (rows + 1)),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, stamps),
+                "value": (DataType.INT64, [1] * (rows + 1)),
+            }
+        )
+        fs = make_feature_set("value__sum_1_second_window", ["region"], "ts")
+
+        with pytest.raises(ValueError) as exc:
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        assert "'ts'" in str(exc.value)
+
+    def test_large_partition_on_whole_second_stamps_matches_reference(self) -> None:
+        """The same row count on whole-second stamps is on a coarse grid, so polars computes it exactly."""
+        base = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        rows = 1100
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * rows),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, [base + timedelta(seconds=i // 2) for i in range(rows)]),
+                "value": (DataType.INT64, list(range(rows))),
+            }
+        )
+        feature_name = "value__sum_3_second_window"
+        fs = make_feature_set(feature_name, ["region"], "ts")
+
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+
+        assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)
 
     def test_interleaved_partitions_whose_global_window_start_steps_back(self) -> None:
         """Per partition the 1-day window start never steps back, so polars computes it and matches the reference."""

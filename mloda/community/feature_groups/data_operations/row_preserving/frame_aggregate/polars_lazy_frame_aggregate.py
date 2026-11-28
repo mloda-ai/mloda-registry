@@ -187,35 +187,52 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             schema = sorted_data.collect_schema()
             ts_dtype = schema[order_by]
             tz = getattr(ts_dtype, "time_zone", None)
-            named_zone = time_rule_zone(tz)
+            named_zone = time_rule_zone(tz) if time_rule.clock(unit) == "calendar" else None
             knob = time_rule_knob_in_effect(time_rule, unit, named_zone)
             if knob is not None:
                 raise unsupported_time_rule_error("Polars", order_by, named_zone, unit, knob, getattr(time_rule, knob))
-            zone = None if time_rule.clock(unit) == "elapsed" else named_zone
+            zone = named_zone
+            target_dtype = pl.Datetime("ns", time_zone=tz)
+            stamp_ns = pl.col(order_by).cast(target_dtype).dt.timestamp("ns")
             # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
-            checks = [pl.col(order_by).is_null().sum().alias("nulls")]
+            checks = [
+                pl.col(order_by).is_null().sum().alias("nulls"),
+                _over(pl.len(), partition_by).max().alias("max_rows"),
+                # Count of powers of ten (10**1..10**9) that divide every stamp: the stamp grid.
+                pl.sum_horizontal(*[(stamp_ns % 10**k == 0).all().cast(pl.Int64) for k in range(1, 10)]).alias("grid"),
+            ]
             if zone is not None and time_rule.fixed_ns(size, unit, zone) is None:
                 start = pl.col(order_by).dt.offset_by(f"-{size}{unit_code}")
                 checks.append((start < _over(start.shift(1), partition_by)).any().alias("steps_back"))
-            null_count, *steps_back = sorted_data.select(checks).collect().row(0)
+            stats = sorted_data.select(checks).collect().row(0, named=True)
             # polars rolling_*_by(ts) panics on null order_by values: raise a clean ValueError instead.
-            if null_count:
+            if stats["nulls"]:
                 raise ValueError(
                     f"Polars frame aggregate (time frame): order_by column {order_by!r} "
                     "contains null values, which polars rolling_*_by() does not support. "
                     "See known-divergences.md."
                 )
-            if any(steps_back):
+            if stats.get("steps_back"):
                 raise unfixed_window_error("Polars", order_by, str(tz), unit)
             # Peer handling: polars ``rolling_*_by`` is value-based and includes every row whose ``by`` value
             # equals the current row's, even later peers. The reference uses ``rows[:pos+1]`` after a stable
-            # sort, so add a 1-nanosecond offset per physical row position (global row index) to the ns-cast
-            # stamp; the offset assumes rows within a window sit fewer than 1000 rows apart in global order.
-            target_dtype = pl.Datetime("ns", time_zone=tz)
+            # sort, so add a 1-nanosecond offset per row position within its partition to the ns-cast stamp.
+            # With N rows in the largest partition every offset is below m, the smallest power of ten above
+            # N - 1. Spans and zone shifts are whole seconds, so on an m-ns stamp grid a row inside a window
+            # is at least m ns past its start and the offset cannot move it across the start; refuse otherwise.
+            max_rows = stats["max_rows"] or 0
+            tie_scale = len(str(max_rows - 1)) if max_rows > 1 else 0
+            if tie_scale > stats["grid"]:
+                raise ValueError(
+                    f"Polars frame aggregate (time frame): order_by column {order_by!r} has a partition of "
+                    f"{max_rows} rows whose timestamps are not all multiples of 10**{tie_scale} ns, so the "
+                    "per-row tie-break offset could move a row across the window start. "
+                    "Use DuckDB or PythonDict, or coarser timestamps."
+                )
             sorted_data = sorted_data.with_columns(
                 pl.col(order_by)
                 .cast(target_dtype)
-                .add(pl.duration(nanoseconds=pl.int_range(pl.len()).cast(pl.Int64)))
+                .add(pl.duration(nanoseconds=_over(pl.int_range(pl.len()), partition_by).cast(pl.Int64)))
                 .alias(synth_ts_col)
             )
             by_col = synth_ts_col

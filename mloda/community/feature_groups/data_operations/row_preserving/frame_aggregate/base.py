@@ -129,8 +129,9 @@ def unsupported_time_rule_error(
 ) -> ValueError:
     """The ValueError for a time_rule knob that moves the ``unit`` window bound and the backend cannot follow."""
     zone_text = "" if zone is None else f" with time zone {str(zone)!r}"
+    effect = "raises on a missing day in" if knob == "month_end" else "changes"
     return ValueError(
-        f"{framework} frame aggregate (time frame): time_rule {knob}={value!r} changes a {unit} window on order_by "
+        f"{framework} frame aggregate (time frame): time_rule {knob}={value!r} {effect} a {unit} window on order_by "
         f"column {order_by!r}{zone_text}, which {framework} cannot follow. "
         f"Use the default {knob} or use the PythonDict backend."
     )

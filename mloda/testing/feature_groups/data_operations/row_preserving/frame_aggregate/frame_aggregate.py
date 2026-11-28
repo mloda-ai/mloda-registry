@@ -408,6 +408,7 @@ def offset_change_case_ids() -> frozenset[str]:
     return frozenset(ids)
 
 
+# Mirrors time_rule_knob_in_effect on purpose (the kit cannot import community code); TestTimeRuleKnobParity pins both.
 def _case_knobs_in_effect(case: WindowCase) -> list[str]:
     """Non-default knobs of the case's rule that can move its window bound, in knob order."""
     if case.rule.clock(case.unit) != "calendar":

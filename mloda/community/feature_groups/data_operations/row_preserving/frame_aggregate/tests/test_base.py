@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from mloda.provider import (
+    DEFAULT_TIME_RULE,
     FeatureChainParserMixin,
     FeatureSet,
     TimeRule,
@@ -422,8 +423,18 @@ class TestConfigBasedFrameSizeValidation:
             ({"frame_type": "cumulative", "frame_size": 3}, "frame_size", "cumulative"),
             ({"frame_type": "expanding", "frame_unit": "day"}, "frame_unit", "expanding"),
             ({"frame_type": "rolling", "frame_size": 3, "frame_unit": "day"}, "frame_unit", "rolling"),
+            ({"frame_type": "cumulative", "time_rule": {"gap": "raise"}}, "time_rule", "cumulative"),
+            ({"frame_type": "expanding", "time_rule": {"gap": "raise"}}, "time_rule", "expanding"),
+            ({"frame_type": "rolling", "frame_size": 3, "time_rule": {"gap": "raise"}}, "time_rule", "rolling"),
         ],
-        ids=["cumulative_size", "expanding_unit", "rolling_unit"],
+        ids=[
+            "cumulative_size",
+            "expanding_unit",
+            "rolling_unit",
+            "cumulative_time_rule",
+            "expanding_time_rule",
+            "rolling_time_rule",
+        ],
     )
     def test_own_unused_frame_option_raises(self, overrides: dict[str, Any], key: str, frame_type: str) -> None:
         with pytest.raises(ValueError, match=rf"option '{key}'.*'{frame_type}'.*remove") as exc_info:
@@ -738,6 +749,9 @@ class TestFrameNameAgreement:
             ("sales__cumsum", "frame_unit", "day", "cumulative"),
             ("sales__expanding_avg", "frame_unit", "day", "expanding"),
             ("sales__sum_rolling_3", "frame_unit", "day", "rolling"),
+            ("sales__cumsum", "time_rule", {"calendar_units": "fixed_length"}, "cumulative"),
+            ("sales__expanding_avg", "time_rule", {"calendar_units": "fixed_length"}, "expanding"),
+            ("sales__sum_rolling_3", "time_rule", {"calendar_units": "fixed_length"}, "rolling"),
         ],
     )
     @pytest.mark.parametrize("placement", ["group", "context"])
@@ -832,21 +846,6 @@ class TestTimeRuleOption:
             },
         )
         assert FrameAggregateFeatureGroup.match_feature_group_criteria("my_result", options, None) is True
-
-    @pytest.mark.parametrize(
-        ("feature_name", "frame_type"),
-        [
-            ("sales__cumsum", "cumulative"),
-            ("sales__expanding_avg", "expanding"),
-            ("sales__sum_rolling_3", "rolling"),
-        ],
-    )
-    def test_own_time_rule_on_a_non_time_frame_raises(self, feature_name: str, frame_type: str) -> None:
-        options = Options(group={"time_rule": {"calendar_units": "fixed_length"}}, context=dict(self._BASE))
-        with pytest.raises(ValueError, match=rf"option 'time_rule'.*'{frame_type}'.*remove") as exc_info:
-            FrameAggregateFeatureGroup.match_feature_group_criteria(feature_name, options, None)
-        assert feature_name in str(exc_info.value)
-        assert is_match_abort(exc_info.value)
 
 
 #: Each frame name shape, its configuration equivalent, and the same shape with a malformed agg token.
@@ -945,6 +944,20 @@ class TestExtractParams:
         assert params["frame_size"] == 3
         assert params["partition_by"] == ["region"]
         assert params["order_by"] == "ts"
+        assert params["time_rule"] == DEFAULT_TIME_RULE
+
+    def test_extract_time_rule_from_name(self) -> None:
+        from mloda.user import Feature
+
+        feature = Feature(
+            "sales__sum_3_day_window",
+            options=Options(
+                group={"time_rule": {"calendar_units": "fixed_length"}},
+                context={"partition_by": ["region"], "order_by": "ts"},
+            ),
+        )
+        params = FrameAggregateFeatureGroup._extract_params(feature)
+        assert params["time_rule"] == TimeRule(calendar_units="fixed_length")
 
     def test_extract_from_config(self) -> None:
         from mloda.user import Feature
@@ -966,6 +979,28 @@ class TestExtractParams:
         assert params["agg_type"] == "avg"
         assert params["frame_type"] == "expanding"
         assert params["partition_by"] == ["region"]
+        assert params["time_rule"] == DEFAULT_TIME_RULE
+
+    def test_extract_time_rule_from_config(self) -> None:
+        from mloda.user import Feature
+
+        feature = Feature(
+            "my_result",
+            options=Options(
+                group={"time_rule": {"month_end": "raise"}},
+                context={
+                    "aggregation_type": "sum",
+                    "frame_type": "time",
+                    "frame_size": 1,
+                    "frame_unit": "month",
+                    "in_features": "sales",
+                    "partition_by": ["region"],
+                    "order_by": "ts",
+                },
+            ),
+        )
+        params = FrameAggregateFeatureGroup._extract_params(feature)
+        assert params["time_rule"] == TimeRule(month_end="raise")
 
     def test_extract_from_name_without_order_by_raises(self) -> None:
         """The order_by backstop sits above the name/config branch, so the name path hits it too."""
