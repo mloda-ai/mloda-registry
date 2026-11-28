@@ -477,10 +477,13 @@ regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_sqlite.py::TestSqliteScalarAggregate::test_mixin_nan_policy
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_nan_policy
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_mixin_nan_policy
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[0-nan-v__nunique_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[1-nan-val__first_agg]
 - mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row[3-nan-v__first_window]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[15-nan-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[16-nan-v__resample_1_hour_mean]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[17-nan-v__resample_1_hour_count]
 -->
 
 - **Operations**: `aggregation`/`window_aggregation` `sum`/`avg`/`count` (Pandas and SQLite) plus `mode`/`std`/`var`/`std_pop`/`var_pop`/`std_samp`/`var_samp`/`nunique`/`first`/`last` (Pandas only); `resample` `sum`/`mean`/`count` (Pandas only); `scalar_aggregate` `sum`/`avg`/`count` (Pandas and SQLite) plus `std`/`var`/`std_pop`/`var_pop`/`std_samp`/`var_samp` (Pandas only); `frame_aggregate` `sum`/`avg`/`count` (Pandas and SQLite) plus `std`/`var` (Pandas only).
@@ -589,9 +592,12 @@ regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/window_aggregation/window_aggregation.py::WindowAggregationTestBase::test_signed_zero_partition_keys
 - mloda/testing/feature_groups/data_operations/row_preserving/window_aggregation/window_aggregation.py::WindowAggregationTestBase::test_signed_zero_nunique_values
 - mloda/testing/feature_groups/data_operations/row_changing/resample/resample.py::ResampleTestBase::test_signed_zero_partition_keys
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_pyarrow.py::TestPyArrowAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pyarrow.py::TestPyArrowWindowAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pyarrow.py::TestPyArrowResample::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pyarrow.py::TestPyArrowAggregation::test_mixin_pinned_row[6-signed_zero-v__count_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pyarrow.py::TestPyArrowAggregation::test_mixin_pinned_row[7-signed_zero-v__nunique_agg]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pyarrow.py::TestPyArrowWindowAggregation::test_mixin_pinned_row[4-signed_zero-v__count_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pyarrow.py::TestPyArrowWindowAggregation::test_mixin_pinned_row[5-signed_zero-v__nunique_window]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pyarrow.py::TestPyArrowResample::test_mixin_pinned_row[26-partition_keys-v__resample_1_hour_count]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pyarrow.py::TestPyArrowResample::test_mixin_pinned_row[27-partition_keys-v__resample_1_hour_count]
 -->
 
 - **Operations**: `aggregation` and `window_aggregation` (partition keys and `nunique` values) and `resample` (partition keys).
@@ -637,29 +643,68 @@ regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/ffill/ffill.py::FfillTestBase::test_nan_orders_before_none
 - mloda/testing/feature_groups/data_operations/row_preserving/ema/ema.py::EmaTestBase::test_nan_orders_before_none
 - mloda/testing/feature_groups/data_operations/row_preserving/rank/rank.py::RankTestBase::test_nan_and_none_partition_keys
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/ema/tests/test_pandas.py::TestPandasEma::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_pandas.py::TestPandasFfill::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_sqlite.py::TestSqliteFfill::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/percentile/tests/test_pandas.py::TestPandasPercentile::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[8-partition_keys-val__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[11-partition_keys-v__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[12-all_nan-val__min_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[13-all_nan-val__max_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[8-partition_keys-val__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[11-partition_keys-v__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[12-all_nan-val__min_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[13-all_nan-val__max_agg]
+- mloda/community/feature_groups/data_operations/row_preserving/ema/tests/test_pandas.py::TestPandasEma::test_mixin_pinned_row[14-partition_keys-v__ema_3]
+- mloda/community/feature_groups/data_operations/row_preserving/ema/tests/test_pandas.py::TestPandasEma::test_mixin_pinned_row[8-order_tiers-v__ema_3]
+- mloda/community/feature_groups/data_operations/row_preserving/ema/tests/test_pandas.py::TestPandasEma::test_mixin_pinned_row[12-nan-v__ema_2]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_pandas.py::TestPandasFfill::test_mixin_pinned_row[10-partition_keys-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_pandas.py::TestPandasFfill::test_mixin_pinned_row[3-order_tiers-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_pandas.py::TestPandasFfill::test_mixin_pinned_row[7-nan-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_pandas.py::TestPandasFfill::test_mixin_pinned_row[8-nan-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_sqlite.py::TestSqliteFfill::test_mixin_pinned_row[10-partition_keys-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_sqlite.py::TestSqliteFfill::test_mixin_pinned_row[3-order_tiers-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_sqlite.py::TestSqliteFfill::test_mixin_pinned_row[7-nan-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/ffill/tests/test_sqlite.py::TestSqliteFfill::test_mixin_pinned_row[8-nan-v__ffill]
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row[8-order-v__cumsum]
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row[15-partition_keys-v__cumsum]
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_mixin_pinned_row[8-order-v__cumsum]
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_mixin_pinned_row[15-partition_keys-v__cumsum]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[17-partition_keys-v__lag_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[3-order_tiers-v__lag_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[4-order_tiers-v__lead_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[7-nan-v__lag_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[8-nan-v__diff_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[14-nan-v__first_value_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_pinned_row[15-nan-v__last_value_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[17-partition_keys-v__lag_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[3-order_tiers-v__lag_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[4-order_tiers-v__lead_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[7-nan-v__lag_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[8-nan-v__diff_1_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[14-nan-v__first_value_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_pinned_row[15-nan-v__last_value_offset]
+- mloda/community/feature_groups/data_operations/row_preserving/percentile/tests/test_pandas.py::TestPandasPercentile::test_mixin_pinned_row[16-partition_keys-v__p50_percentile]
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_pandas.py::TestPandasPointArithmetic::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_sqlite.py::TestSqlitePointArithmetic::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_pandas.py::TestPandasScalarAggregate::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_sqlite.py::TestSqliteScalarAggregate::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[20-partition_keys-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[20-partition_keys-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[20-nan-v__resample_1_hour_min]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[21-nan-v__resample_1_hour_max]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[24-partition_keys-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[25-partition_keys-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_pandas.py::TestPandasScalarAggregate::test_mixin_pinned_row[1-all_nan-v__min_scalar]
+- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_pandas.py::TestPandasScalarAggregate::test_mixin_pinned_row[2-all_nan-v__max_scalar]
+- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_sqlite.py::TestSqliteScalarAggregate::test_mixin_pinned_row[1-all_nan-v__min_scalar]
+- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_sqlite.py::TestSqliteScalarAggregate::test_mixin_pinned_row[2-all_nan-v__max_scalar]
 - mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic/tests/test_pandas.py::TestPandasScalarArithmetic::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic/tests/test_sqlite.py::TestSqliteScalarArithmetic::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/sessionization/tests/test_pandas.py::TestPandasSessionization::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/sessionization/tests/test_sqlite.py::TestSqliteSessionization::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_sqlite.py::TestSqliteWindowAggregation::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/row_preserving/sessionization/tests/test_pandas.py::TestPandasSessionization::test_mixin_pinned_row[8-nan_none_keys-ts__sessionize_30_minute]
+- mloda/community/feature_groups/data_operations/row_preserving/sessionization/tests/test_sqlite.py::TestSqliteSessionization::test_mixin_pinned_row[8-nan_none_keys-ts__sessionize_30_minute]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row[6-order-v__last_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row[7-order-v__first_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row[8-partition_keys-v__max_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row[9-all_nan-val__min_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_pandas.py::TestPandasWindowAggregation::test_mixin_pinned_row[10-all_nan-val__max_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_sqlite.py::TestSqliteWindowAggregation::test_mixin_pinned_row[8-partition_keys-v__max_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_sqlite.py::TestSqliteWindowAggregation::test_mixin_pinned_row[9-all_nan-val__min_window]
+- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_sqlite.py::TestSqliteWindowAggregation::test_mixin_pinned_row[10-all_nan-val__max_window]
 -->
 
 - **Operations**: every operation above on Pandas and SQLite (`ema` and `percentile` on Pandas only; `resample` on Pandas only).
@@ -682,9 +727,18 @@ regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/rank/rank.py::RankTestBase::test_none_and_nan_order_by_rank
 - mloda/testing/feature_groups/data_operations/row_preserving/rank/rank.py::RankTestBase::test_none_and_nan_order_by_dense_rank
 - mloda/testing/feature_groups/data_operations/row_preserving/rank/rank.py::RankTestBase::test_none_and_nan_order_by_percent_rank
-- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py::TestPythonDictRank::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py::TestPythonDictRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py::TestPythonDictRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py::TestPythonDictRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py::TestPythonDictRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
 -->
 
 - **Operations**: `rank` (`rank`, `dense_rank`, `percent_rank`; the same tiering also reaches `row_number`/`ntile_N`/`top_N`/`bottom_N`, but only these three collapse ties into one shared output value).
@@ -708,11 +762,17 @@ mitigation_location:
 - mloda/community/feature_groups/data_operations/row_changing/resample/pandas_resample.py
 - mloda/community/feature_groups/data_operations/row_changing/resample/duckdb_resample.py
 regression_test:
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_pandas.py::TestPandasAggregation::test_mixin_pinned_row[8-partition_keys-val__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[8-partition_keys-val__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[11-partition_keys-v__sum_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[8-partition_keys-val__sum_agg]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[1-bucket-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[7-rows-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[24-partition_keys-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[1-bucket-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[7-rows-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[24-partition_keys-v__resample_1_hour_sum]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[25-partition_keys-v__resample_1_hour_sum]
 -->
 
 - **Operations**: `aggregation` (partition key row 8 and, on DuckDB, 11) and `resample` (rows 1, 7, 24 and, on DuckDB, 25). SQLite has no resample.
@@ -732,10 +792,10 @@ mitigation_location:
 - mloda/community/feature_groups/data_operations/row_changing/resample/polars_lazy_resample.py
 - mloda/community/feature_groups/data_operations/row_changing/resample/duckdb_resample.py
 regression_test:
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_polars_lazy.py::TestPolarsLazyResample::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[6-signed_zero-v__count_agg]
+- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[6-signed_zero-v__count_agg]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_polars_lazy.py::TestPolarsLazyResample::test_mixin_pinned_row[27-partition_keys-v__resample_1_hour_count]
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[27-partition_keys-v__resample_1_hour_count]
 -->
 
 - **Operations**: `aggregation` (signed-zero row 6) and `resample` (row 27).
@@ -1150,7 +1210,7 @@ A divergence the planner, `explain`, the plan lock and lineage should see is dec
 
 A difference that exists only because the framework holds NaN as null (an order_by tie, a merged partition key, a NaN value or result read as null, an all-NaN min/max returning null) is not a record: `ComputeFramework.nan_is_null()` declares it for the whole framework. Only what an operation chooses to do with a missing value (skip NaN, not count it) is a `nan_as_null` record.
 
-A `pinned_divergences()` pin on a test twin needs an entry whose `regression_test` names that twin's `::test_mixin_pinned_row`; `test_every_pinned_twin_is_declared` enforces it. An identical-pins subclass (nullable-int, view-input) is covered by naming its parent `Test*` class; name a subclass itself only when its pins differ.
+A `pinned_divergences()` pin on a test twin needs an entry whose `regression_test` names `::test_mixin_pinned_row[<row id>]`; `test_every_pinned_row_is_declared` enforces it. An identical-pin subclass row (nullable-int, view-input) is covered by its parent `Test*` class's row ref; name the subclass row only when its pin differs.
 
 Do not add speculative entries. If an audit only uncovered a hypothetical divergence, add a failing regression test first so the entry corresponds to something the test suite measures.
 
