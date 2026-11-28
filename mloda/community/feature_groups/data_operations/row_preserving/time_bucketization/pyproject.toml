@@ -24,8 +24,8 @@ sqlite = ["pyarrow>=14.0.1"]
 python_dict = []
 duckdb = ["duckdb<3", "pyarrow>=14.0.1"]
 polars = ["polars>=1.21"]
-pandas = ["pandas"]
-all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"]
+pandas = ["pandas>=2"]
+all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=2", "duckdb<3"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
