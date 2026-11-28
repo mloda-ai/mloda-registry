@@ -11,10 +11,11 @@ from mloda.user import Options
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
 from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.case_parametrization import CaseParametrizationTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import serves_feature
 from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.typed_data import TypedTestData
 
-OVERFLOW_MESSAGE = r"(?i)overflow|outside|out of range"
+OVERFLOW_MESSAGE = r"(?i)overflow|outside|out of range|conversion from .* failed"
 
 
 class IntegerOverflowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
@@ -39,12 +40,10 @@ class IntegerOverflowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
     def overflow_cases(cls) -> dict[str, Any]:
         """Rows keyed by case; an Implementation's unsupported rows are dropped."""
         impl = cls.implementation_class()
-        checked = isinstance(impl, type) and issubclass(impl, Implementation)
         cases: dict[str, Any] = {}
         for row in cls.integer_overflow_rows():
-            if checked and impl.supported is not None and cls._overflow_subtype(row) not in impl.supported:
-                continue
-            cases[row.case] = row
+            if serves_feature(impl, row.feature, row.context):
+                cases[row.case] = row
         return cases
 
     @classmethod
