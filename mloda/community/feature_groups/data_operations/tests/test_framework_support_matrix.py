@@ -219,7 +219,7 @@ _REGENERATION_HINT = (
 def test_framework_support_matrix_is_in_sync() -> None:
     generated = render_generated_block(ordered_operations())
 
-    current = DOC_PATH.read_text()
+    current = DOC_PATH.read_text(encoding="utf-8")
     expected = splice_into_doc(current, generated)
 
     assert expected == current, (
@@ -289,7 +289,7 @@ def test_discover_operation_dirs_on_disk_counts_planted_operation(tmp_path: Path
     """A planted <op>/tests/test_<framework>.py twin file counts its operation directory."""
     twin = tmp_path / "my_op" / "tests" / "test_pandas.py"
     twin.parent.mkdir(parents=True)
-    twin.write_text("")
+    twin.write_text("", encoding="utf-8")
     assert discover_operation_dirs_on_disk(root=tmp_path) == {"my_op"}
 
 
@@ -297,5 +297,5 @@ def test_discover_operation_dirs_on_disk_skips_build_artifact_dirs(tmp_path: Pat
     """A twin-file tree under build/lib is not counted as an operation directory."""
     copy = tmp_path / "build" / "lib" / "my_op" / "tests" / "test_pandas.py"
     copy.parent.mkdir(parents=True)
-    copy.write_text("")
+    copy.write_text("", encoding="utf-8")
     assert discover_operation_dirs_on_disk(root=tmp_path) == set()
