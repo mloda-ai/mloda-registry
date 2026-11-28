@@ -46,7 +46,7 @@ class TestDuckdbAggregation(DuckdbTestMixin, AggregationTestBase):
         return pins
 
     def test_integer_sum_outside_int64_raises(self) -> None:
-        """The sum is held to its pinned INT64 type, so an out-of-range total raises instead of returning HUGEINT."""
+        """An out-of-range INT64 sum raises instead of returning HUGEINT."""
         data = self.create_test_data(
             TypedTestData({"k": (DataType.INT64, (1, 1)), "v": (DataType.INT64, (2**62, 2**62))})
         )

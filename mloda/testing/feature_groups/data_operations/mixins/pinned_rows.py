@@ -88,7 +88,7 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
 
     @classmethod
     def checks_pinned_types(cls) -> bool:
-        """True when each expected column keeps its declared type; an Implementation's TYPE record excuses output columns."""
+        """True when each expected column keeps its declared type, unless a TYPE record excuses it."""
         return True
 
     @classmethod

@@ -82,7 +82,7 @@ class TestNanSkippingExtreme:
 
 
 class TestSumSource:
-    """The pinned sum source: signed integer -> Int64, unsigned integer or Boolean -> UInt64, Float32 -> Float64."""
+    """Signed integer -> Int64, unsigned integer or Boolean -> UInt64, Float32 -> Float64."""
 
     @pytest.mark.parametrize(
         ("dtype", "values", "expected"),

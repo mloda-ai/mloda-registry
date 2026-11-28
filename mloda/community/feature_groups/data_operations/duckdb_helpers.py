@@ -90,7 +90,7 @@ _UNSIGNED_INTEGER_TYPES = frozenset({"UTINYINT", "USMALLINT", "UINTEGER", "UBIGI
 
 
 def sum_cast_type(data: "DuckdbRelation", source_col: str) -> str | None:
-    """The pinned SUM type of ``source_col`` (BIGINT signed, UBIGINT unsigned or boolean), None to leave it uncast."""
+    """The pinned SUM type of ``source_col`` (BIGINT signed, UBIGINT unsigned or boolean), None if uncast."""
     source_type = column_types(data).get(source_col, "").upper()
     if source_type in _SIGNED_INTEGER_TYPES:
         return "BIGINT"
@@ -126,8 +126,8 @@ def nan_policy_agg_sql(
 ) -> str:
     """Full aggregate call for ``agg_type``, applying the NaN policy natively.
 
-    An integer or boolean ``sum`` is cast to its pinned type (HUGEINT otherwise), raising natively out of range;
-    ``cast_sum=False`` leaves that to the caller (``OVER`` cannot wrap a cast).
+    An integer or boolean ``sum`` is cast to its pinned type, raising out of range; ``cast_sum=False`` skips it
+    (``OVER`` cannot wrap a cast).
 
     ``mode`` returns a struct, so callers must extract ``.v``. It also needs ``order_sql``
     (a row-position order), because DuckDB's ``MODE`` breaks ties by the largest value.
@@ -170,7 +170,7 @@ def nan_policy_window(
     """``data.window(...)`` applying the NaN policy.
 
     ``window()`` takes a single aggregate call, so std passes the variance call in and
-    wraps the resulting column in ``SQRT`` afterward; an integer or boolean sum is cast afterward the same way.
+    wraps the resulting column in ``SQRT`` afterward (an integer or boolean sum is cast the same way).
     """
     var_type = _FLOAT_STD_TO_VAR.get(agg_type) if is_float(data, source_col) else None
     agg_call = nan_policy_agg_sql(

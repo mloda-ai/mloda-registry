@@ -28,7 +28,7 @@ class TestDuckdbScalarAggregate(DuckdbTestMixin, ScalarAggregateTestBase):
         return DuckdbScalarAggregate
 
     def test_integer_sum_outside_int64_raises(self) -> None:
-        """The window sum is held to its pinned INT64 type, so an out-of-range total raises instead of HUGEINT."""
+        """An out-of-range INT64 sum raises instead of returning HUGEINT."""
         data = self.create_test_data(TypedTestData({"v": (DataType.INT64, (2**62, 2**62))}))
         with pytest.raises(Exception, match=OVERFLOW_MESSAGE):
             result = calculate_with(DuckdbScalarAggregate, data, make_feature_set("v__sum_scalar"))

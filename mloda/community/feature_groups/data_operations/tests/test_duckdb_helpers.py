@@ -158,7 +158,7 @@ class TestNanPolicyAggSql:
 
 
 class TestSumCastType:
-    """The pinned sum type: signed integer -> BIGINT, unsigned integer or boolean -> UBIGINT, float -> no cast."""
+    """Signed integer -> BIGINT, unsigned integer or boolean -> UBIGINT, float -> no cast."""
 
     def setup_method(self) -> None:
         self.conn = duckdb_test_connection()
