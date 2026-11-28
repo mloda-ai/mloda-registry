@@ -23,6 +23,11 @@ class TestDuckdbAggregation(DuckdbTestMixin, AggregationTestBase):
     """Standard tests inherited from the base class."""
 
     @classmethod
+    def checks_pinned_types(cls) -> bool:
+        """Integer sums come back as HUGEINT, which maps to no DataType."""
+        return False
+
+    @classmethod
     def implementation_class(cls) -> Any:
         return DuckdbAggregation
 

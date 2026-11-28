@@ -19,5 +19,10 @@ from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregat
 
 class TestDuckdbScalarAggregate(DuckdbTestMixin, ScalarAggregateTestBase):
     @classmethod
+    def checks_pinned_types(cls) -> bool:
+        """A uint64 sum comes back as HUGEINT, which maps to no DataType."""
+        return False
+
+    @classmethod
     def implementation_class(cls) -> Any:
         return DuckdbScalarAggregate

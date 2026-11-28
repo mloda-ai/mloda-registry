@@ -77,13 +77,13 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
 
     @classmethod
     def checks_pinned_types(cls) -> bool:
-        """True when each expected column must keep its declared type where the framework has a native one."""
-        return False
+        """True when each expected column must keep its declared type, or the fixture type where its input lost it."""
+        return True
 
     @classmethod
     def checks_pinned_timestamp_types(cls) -> bool:
-        """True when only TIMESTAMP* expected columns must keep their declared type."""
-        return False
+        """True when TIMESTAMP* columns stay type-checked while `checks_pinned_types` is off."""
+        return True
 
     @classmethod
     def pinned_row_cases(cls) -> dict[str, PinningRow]:
@@ -163,13 +163,15 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         return self.create_test_data(TypedTestData(row.inputs), arrow_types)
 
     @staticmethod
-    def _lost_input_type(adapter: Any, row: PinningRow, created: Any, column: str, data_type: DataType) -> Any:
-        """Fixture exact type of the column's source input if it has the declared type the fixture lost, else None."""
+    def _lost_input_type(
+        adapter: Any, row: PinningRow, created: Any, column: str, data_type: DataType
+    ) -> tuple[Any] | None:
+        """Return a 1-tuple with the fixture column type if the source input lost the declared type, else None."""
         source = column.split("__", 1)[0]
         if source in row.inputs:
             input_type = row.inputs[source][0]
             if input_type == data_type and adapter.has_type(created, source, input_type) is False:
-                return adapter.exact_type(created, source)
+                return (adapter.column_type(created, source),)
         return None
 
     def test_mixin_pinned_row(self, pinned_row_case: str) -> None:
@@ -203,8 +205,10 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
                 if check_all or (check_timestamps and data_type.name.startswith("TIMESTAMP")):
                     lost = self._lost_input_type(adapter, row, created, column, data_type)
                     if lost is not None:
-                        assert adapter.exact_type(result, column) == lost, (
-                            f"{column}: expected the fixture type {lost}, got {adapter.exact_type(result, column)}"
+                        kept = adapter.has_type(result, column, data_type) is True
+                        assert kept or adapter.column_type(result, column) == lost[0], (
+                            f"{column}: expected {data_type.name} or the fixture type {lost[0]}, "
+                            f"got {adapter.column_type(result, column)}"
                         )
                         continue
                     assert adapter.has_type(result, column, data_type) is not False, (

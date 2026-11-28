@@ -343,6 +343,10 @@ class TestColumnSet:
 
 
 class TestOutputType:
+    def test_both_hooks_default_on(self) -> None:
+        assert PinnedRowTestMixin.checks_pinned_types() is True
+        assert PinnedRowTestMixin.checks_pinned_timestamp_types() is True
+
     @pytest.mark.parametrize(
         ("checks_types", "checks_timestamp_types", "with_timestamp", "adapter", "failing_column"),
         [
@@ -352,7 +356,7 @@ class TestOutputType:
             pytest.param(False, False, False, _TypedAdapter(False), None, id="types_off_mismatch_passes"),
             pytest.param(False, True, True, _TypedAdapter(False), "t", id="timestamp_hook_on_mismatch_fails"),
             pytest.param(False, True, False, _TypedAdapter(False), None, id="timestamp_hook_on_int64_only_passes"),
-            pytest.param(False, False, True, _TypedAdapter(False), None, id="timestamp_hook_off_by_default"),
+            pytest.param(False, False, True, _TypedAdapter(False), None, id="both_hooks_off_timestamp_mismatch_passes"),
         ],
     )
     def test_declared_type_is_checked_only_when_the_hook_is_on(
@@ -433,17 +437,21 @@ class TestCollectionFilter:
 class _PerColumnAdapter(_FakeAdapter):
     """Answers per (frame kind, column); the fixture is a TypedTestData, the result a dict."""
 
-    def __init__(self, fixture: Mapping[str, tuple[bool | None, str]], result: Mapping[str, tuple[bool | None, str]]):
+    def __init__(self, fixture: Mapping[str, tuple[Any, ...]], result: Mapping[str, tuple[Any, ...]]):
         self._fixture, self._result = fixture, result
 
-    def _lookup(self, frame: Any, column: str) -> tuple[bool | None, str]:
+    def _lookup(self, frame: Any, column: str) -> tuple[Any, ...]:
         return (self._result if isinstance(frame, dict) else self._fixture)[column]
 
     def has_type(self, frame: Any, column: str, data_type: DataType) -> bool | None:
-        return self._lookup(frame, column)[0]
+        return self._lookup(frame, column)[0]  # type: ignore[no-any-return]
 
-    def exact_type(self, frame: Any, column: str) -> str:
-        return self._lookup(frame, column)[1]
+    def exact_type(self, frame: Any, column: str) -> str | None:
+        return self._lookup(frame, column)[1]  # type: ignore[no-any-return]
+
+    def column_type(self, frame: Any, column: str) -> str | None:
+        entry = self._lookup(frame, column)
+        return entry[2] if len(entry) > 2 else entry[1]  # type: ignore[no-any-return]
 
 
 def _lost_input_table() -> PinningTable:
@@ -461,9 +469,17 @@ _LOST_RESULT: dict[str, list[Any]] = {"a__f": [1, None], "s__g": ["x", "y"], "a"
 
 class TestLostFixtureType:
     @staticmethod
-    def _host(fixture_a: str, result_f: tuple[bool | None, str], result_g: bool | None = True) -> Any:
+    def _host(
+        fixture_a: str,
+        result_f: tuple[Any, ...],
+        result_g: bool | None = True,
+        fixture_native: str | None = None,
+    ) -> Any:
         adapter = _PerColumnAdapter(
-            fixture={"a": (False, fixture_a), "s": (True, "str")},
+            fixture={
+                "a": (False, None if fixture_native else fixture_a, fixture_native or fixture_a),
+                "s": (True, "str"),
+            },
             result={"a__f": result_f, "s__g": (result_g, "str"), "a": (True, "x"), "s": (True, "str")},
         )
         return _make_host(_returns(_LOST_RESULT), None, table=_lost_input_table(), adapter=adapter, checks_types=True)
@@ -471,9 +487,30 @@ class TestLostFixtureType:
     def test_output_with_the_lost_input_fixture_type_passes(self) -> None:
         self._host("float64", (False, "float64")).test_mixin_pinned_row(_CASE_ID)
 
-    def test_output_with_another_exact_type_fails(self) -> None:
-        with pytest.raises(AssertionError):
-            self._host("float64", (True, "int64")).test_mixin_pinned_row(_CASE_ID)
+    def test_output_keeping_the_declared_type_passes(self) -> None:
+        self._host("float64", (True, "int64")).test_mixin_pinned_row(_CASE_ID)
+
+    def test_output_with_neither_the_declared_nor_the_fixture_type_fails(self) -> None:
+        with pytest.raises(AssertionError, match=r"a__f.*INT64.*float64.*int64"):
+            self._host("float64", (False, "int64")).test_mixin_pinned_row(_CASE_ID)
+
+    @pytest.mark.parametrize(("result_native", "fails"), [("float64", False), ("int64", True)])
+    def test_unknown_declared_type_compares_the_native_column_type(self, result_native: str, fails: bool) -> None:
+        host = self._host("float64", (None, result_native))
+        if fails:
+            with pytest.raises(AssertionError, match=rf"a__f.*INT64.*float64.*{result_native}"):
+                host.test_mixin_pinned_row(_CASE_ID)
+        else:
+            host.test_mixin_pinned_row(_CASE_ID)
+
+    @pytest.mark.parametrize(("result_native", "fails"), [("object", False), ("other", True)])
+    def test_unmapped_fixture_type_compares_the_native_column_type(self, result_native: str, fails: bool) -> None:
+        host = self._host("", (False, None, result_native), fixture_native="object")
+        if fails:
+            with pytest.raises(AssertionError, match=rf"a__f.*INT64.*object.*{result_native}"):
+                host.test_mixin_pinned_row(_CASE_ID)
+        else:
+            host.test_mixin_pinned_row(_CASE_ID)
 
     def test_column_matching_no_lost_input_keeps_the_declared_check(self) -> None:
         with pytest.raises(AssertionError, match=r"s__g.*STRING"):

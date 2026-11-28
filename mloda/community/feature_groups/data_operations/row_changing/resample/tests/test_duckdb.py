@@ -29,6 +29,11 @@ class TestDuckdbResample(DuckdbTestMixin, ResampleTestBase):
     """All tests inherited from the base class."""
 
     @classmethod
+    def checks_pinned_types(cls) -> bool:
+        """Integer sums come back as HUGEINT, which maps to no DataType."""
+        return False
+
+    @classmethod
     def tz_aware_source_reads_utc(cls) -> bool:
         return True
 

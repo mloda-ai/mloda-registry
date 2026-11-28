@@ -22,6 +22,11 @@ class TestPolarsLazyResample(PolarsLazyTestMixin, ResampleTestBase):
     """All tests inherited from the base class."""
 
     @classmethod
+    def checks_pinned_types(cls) -> bool:
+        """The int32 and float32 sums keep their width instead of int64 and float64."""
+        return False
+
+    @classmethod
     def implementation_class(cls) -> Any:
         return PolarsLazyResample
 
