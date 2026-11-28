@@ -245,8 +245,10 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
     def test_mixin_pinned_type_divergences_excuse_a_column(self) -> None:
         """Every TYPE record covering a served pinned row must excuse an output column of some covered row."""
         adapter = getattr(self, "adapter", None)
-        if adapter is None or not self.checks_pinned_types():
-            return
+        if adapter is None:
+            pytest.skip("no type adapter")
+        if not self.checks_pinned_types():
+            pytest.skip("pinned types are not checked")
         covered: set[int] = set()
         excusing: set[int] = set()
         for row in self.pinned_row_cases().values():
@@ -257,7 +259,7 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
             result = calculate_with(self.implementation_class(), created, make_feature_set(row.feature, **row.context))
             covered.update(records)
             if any(column not in row.inputs for column in self._type_failures(adapter, row, created, result)):
-                excusing.update(records)
+                excusing.add(records[0])  # like core's _excused, only the first covering record is credited
         stale = sorted(covered - excusing)
         if stale:
             impl = self.implementation_class()

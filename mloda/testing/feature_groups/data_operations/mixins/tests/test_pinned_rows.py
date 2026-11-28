@@ -540,7 +540,8 @@ _TYPE_RESULT: dict[str, list[Any]] = {"f": [10, 20], "a": [1, 2]}
 def _record(kind: DivergenceKind = DivergenceKind.TYPE, **kwargs: Any) -> Divergence:
     if kind is DivergenceKind.VARIANT:
         kwargs["variant"] = "v"
-    return Divergence(kind=kind, cause=Cause.BACKEND, reason="stub", **kwargs)
+    kwargs.setdefault("reason", "stub")
+    return Divergence(kind=kind, cause=Cause.BACKEND, **kwargs)
 
 
 def _impl_with(*records: Divergence, result: dict[str, list[Any]] = _TYPE_RESULT) -> type:
@@ -647,12 +648,22 @@ class TestStaleTypeDivergence:
     def test_a_record_covering_no_served_row_passes(self) -> None:
         self._run(_type_host(_record(subtypes=frozenset({"other"})), adapter=_TypedAdapter(True)))
 
-    def test_with_types_off_passes(self) -> None:
-        self._run(_type_host(_record(**_COVERS), adapter=_TypedAdapter(True), checks_types=False))
+    def test_only_the_first_covering_record_is_credited_with_a_column(self) -> None:
+        host = _type_host(_record(reason="first_reason", **_COVERS), _record(reason="second_reason", **_COVERS))
+        with pytest.raises(pytest.fail.Exception, match="second_reason") as raised:
+            self._run(host)
+        assert "first_reason" not in str(raised.value)
 
-    def test_without_an_adapter_passes(self) -> None:
+    def test_with_types_off_skips(self) -> None:
+        host = _type_host(_record(**_COVERS), adapter=_TypedAdapter(True), checks_types=False)
+        with pytest.raises(pytest.skip.Exception):
+            self._run(host)
+
+    def test_without_an_adapter_skips(self) -> None:
         impl = _impl_with(_record(**_COVERS))
-        self._run(_make_host(impl, None, checks_types=True, implementation=impl))
+        host = _make_host(impl, None, checks_types=True, implementation=impl)
+        with pytest.raises(pytest.skip.Exception):
+            self._run(host)
 
     def test_a_non_implementation_backend_passes(self) -> None:
         self._run(_make_host(_returns(_TYPE_RESULT), None, adapter=_TypedAdapter(True), checks_types=True))

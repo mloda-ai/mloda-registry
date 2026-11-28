@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 from typing import Any, Callable
 
 import pytest
@@ -114,6 +115,18 @@ class TestNanPolicyAggSql:
         rel = _relation(self.conn, [1, 2, 3], dtype=pa.int64())
         agg_sql = nan_policy_agg_sql(rel, "v", '"v"', "max", "MAX")
         assert agg_sql == 'MAX("v")'
+
+    def test_integer_sum_is_cast_to_bigint(self) -> None:
+        rel = _relation(self.conn, [1, 2, 3], dtype=pa.int64())
+        assert nan_policy_agg_sql(rel, "v", '"v"', "sum", "SUM") == 'CAST(SUM("v") AS BIGINT)'
+
+    def test_integer_sum_without_cast_stays_bare(self) -> None:
+        rel = _relation(self.conn, [1, 2, 3], dtype=pa.int64())
+        assert nan_policy_agg_sql(rel, "v", '"v"', "sum", "SUM", cast_sum=False) == 'SUM("v")'
+
+    def test_decimal_sum_is_not_cast(self) -> None:
+        rel = _relation(self.conn, [Decimal("1.50"), Decimal("2.25")], dtype=pa.decimal128(10, 2))
+        assert nan_policy_agg_sql(rel, "v", '"v"', "sum", "SUM") == 'SUM("v")'
 
     @pytest.mark.parametrize("run", _RUNNERS, ids=_RUNNER_IDS)
     def test_min_all_nan_stays_nan_via_plain_min(self, run: Callable[[DuckdbRelation, str], Any]) -> None:

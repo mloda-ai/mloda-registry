@@ -127,7 +127,7 @@ def nan_policy_agg_sql(
     """Full aggregate call for ``agg_type``, applying the NaN policy natively.
 
     An integer or boolean ``sum`` is cast to its pinned type, raising out of range; ``cast_sum=False`` skips it
-    (``OVER`` cannot wrap a cast).
+    (``relation.window()`` takes a single aggregate call, not a cast around it).
 
     ``mode`` returns a struct, so callers must extract ``.v``. It also needs ``order_sql``
     (a row-position order), because DuckDB's ``MODE`` breaks ties by the largest value.
