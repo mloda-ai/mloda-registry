@@ -1001,6 +1001,8 @@ class _ForkServer:
             raise self._died("fork server failed to start")
 
     def _kill(self) -> None:
+        if sys.platform == "win32":
+            raise RuntimeError("the fork doc runner is linux only")
         if _FORK_SERVERS.get(self.load_plugins) is self:
             del _FORK_SERVERS[self.load_plugins]
         with contextlib.suppress(ProcessLookupError):
@@ -1018,6 +1020,8 @@ class _ForkServer:
         return RuntimeError(f"{message}\nserver stderr:\n{self.stderr.read().decode(errors='replace')}")
 
     def run(self, paths: Sequence[Path], cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
+        if sys.platform == "win32":
+            raise RuntimeError("the fork doc runner is linux only")
         assert self.proc.stdin is not None and self.proc.stdout is not None
         with tempfile.TemporaryDirectory() as out_dir:
             out, err = Path(out_dir) / "stdout", Path(out_dir) / "stderr"

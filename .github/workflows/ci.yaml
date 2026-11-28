@@ -18,7 +18,7 @@ jobs:
       matrix:
         # toxenv must stay a real axis: an include entry only adds python-version to the matching toxenv.
         toxenv: [python311, python312, python313, python314]
-        # Each gate env runs as two parallel jobs: pytest alone, and the four lint steps alone.
+        # Each gate env runs as two parallel jobs: pytest alone, and the lint steps alone.
         part: [tests, lint]
         include:
           - python-version: "3.11"
@@ -44,7 +44,7 @@ jobs:
         uv tool install tox --with tox-uv
     - name: Run tox
       run: tox -e ${{ matrix.toxenv }}-${{ matrix.part }}
-      # The slowest env took a little over 6 minutes running all five steps; the tests part is the longer half, so this leaves headroom.
+      # The slowest env took a little over 6 minutes running every step; the tests part is the longer half, so this leaves headroom.
       timeout-minutes: 10
       env:
         PYTEST_WORKERS: "4"
@@ -82,7 +82,7 @@ jobs:
         uv tool install tox --with tox-uv
     - name: Run tests on DuckDB 1.x
       run: tox -e duckdb1
-      # Runs all five gate steps in one job.
+      # Runs every gate step in one job.
       timeout-minutes: 15
       env:
         PYTEST_WORKERS: "4"

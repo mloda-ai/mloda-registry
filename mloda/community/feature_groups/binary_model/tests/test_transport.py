@@ -105,6 +105,8 @@ def _dead_child_pid() -> int:
 
 def _hold_lock(lock_file: Path) -> int:
     """Open ``lock_file`` (creating it) and take an exclusive flock on the returned fd; the caller closes it."""
+    if sys.platform == "win32":
+        pytest.skip("flock is POSIX-only")
     fd = os.open(str(lock_file), os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
     return fd
@@ -459,8 +461,9 @@ class TestInvocationDirectory:
             with InvocationDirectory(parent=parent):
                 pass
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts the per-user POSIX parent name")
     def test_default_parent_is_per_user_under_the_temp_dir(self) -> None:
+        if sys.platform == "win32":
+            pytest.skip("asserts the per-user POSIX parent name")
         assert transport.default_parent() == Path(tempfile.gettempdir()) / f"{TEMP_PARENT_NAME}-{os.getuid()}"
 
     @pytest.mark.parametrize(
@@ -488,10 +491,11 @@ class TestInvocationDirectory:
         monkeypatch.setattr(os, "name", "nt")
         assert transport.default_parent() == base / f"{TEMP_PARENT_NAME}-user"
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX ownership")
     def test_other_users_default_parent_does_not_block_the_default(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        if sys.platform == "win32":
+            pytest.skip("asserts POSIX ownership")
         monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
         foreign = tmp_path / TEMP_PARENT_NAME
         foreign.mkdir(mode=0o700)
@@ -595,8 +599,9 @@ class TestInvocationDirectory:
         with InvocationDirectory(parent=parent):
             assert not sibling.exists()
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts flock-based liveness")
     def test_lock_file_is_held_exclusively_while_inside_the_block(self, tmp_path: Path) -> None:
+        if sys.platform == "win32":
+            pytest.skip("asserts flock-based liveness")
         with InvocationDirectory(parent=tmp_path / TEMP_PARENT_NAME) as inv:
             lock_file = inv.path / transport.LOCK_FILE_NAME
             assert lock_file.exists()
@@ -608,11 +613,12 @@ class TestInvocationDirectory:
                 os.close(fd)
         assert not inv.path.exists()
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts flock-based liveness")
     def test_no_unlocked_entry_is_visible_and_staging_is_owned_before_locking(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A reaper must never see an unlocked <pid>- sibling or ``.lock``, nor reap the owner's own staging."""
+        if sys.platform == "win32":
+            pytest.skip("asserts flock-based liveness")
         parent = tmp_path / TEMP_PARENT_NAME
         real_flock = fcntl.flock
         visible_at_lock: list[str] = []
@@ -638,8 +644,9 @@ class TestInvocationDirectory:
         assert unowned_staging_at_lock == []
         assert not [p for p in transport._OWNED_PATHS if p.name.startswith(".tmp-")]
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts flock-based liveness")
     def test_owner_lock_is_non_blocking(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        if sys.platform == "win32":
+            pytest.skip("asserts flock-based liveness")
         real_flock = fcntl.flock
         operations: list[int] = []
 
@@ -653,10 +660,11 @@ class TestInvocationDirectory:
         assert operations
         assert all(op & fcntl.LOCK_NB for op in operations)
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts flock-based liveness")
     def test_lock_failure_is_unavailable_and_leaves_no_entry(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        if sys.platform == "win32":
+            pytest.skip("asserts flock-based liveness")
         parent = tmp_path / TEMP_PARENT_NAME
 
         def failing_flock(fd: int, operation: int) -> None:
@@ -668,11 +676,12 @@ class TestInvocationDirectory:
                 pass
         assert list(parent.iterdir()) == []
 
-    @pytest.mark.skipif(os.name != "posix", reason="asserts flock-based liveness")
     def test_nested_instance_does_not_reap_the_outer_under_per_process_locks(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Where flock is emulated as per-process record locks (NFS), the same process can retake its own lock."""
+        if sys.platform == "win32":
+            pytest.skip("asserts flock-based liveness")
         monkeypatch.setattr(fcntl, "flock", fcntl.lockf)
         parent = tmp_path / TEMP_PARENT_NAME
         with InvocationDirectory(parent=parent) as outer:
@@ -1154,7 +1163,10 @@ class TestRunBinary:
             monkeypatch.undo()
             for proc in spawned:
                 if proc.poll() is None:
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    if sys.platform == "win32":
+                        proc.kill()
+                    else:
+                        os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait()
 
     @pytest.mark.skipif(os.name != "posix", reason="process-group orphan only reachable on POSIX")
@@ -1414,7 +1426,7 @@ class TestTerminateTimedOutProcess:
         proc = _FakeProcess(wait_effects=[KeyboardInterrupt()])
         with pytest.raises(KeyboardInterrupt):
             _terminate_timed_out_process(proc)  # type: ignore[arg-type]
-        if os_name == "posix":
+        if sys.platform != "win32" and os_name == "posix":
             assert (proc.pid, signal.SIGKILL) in killpg_calls, (
                 f"hard kill must be issued even when the grace wait is interrupted; calls were {killpg_calls}"
             )

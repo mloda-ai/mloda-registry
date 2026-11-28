@@ -228,6 +228,8 @@ def _run(mode: str, args: list[str]) -> int:
     if mode == "license_file_prefix_no_reason":
         return _emit_error(2, f"MLODA_LICENSE_FILE {os.environ['MLODA_LICENSE_FILE']}: not found")
     if mode == "signal":
+        if sys.platform == "win32":
+            raise SystemExit("signal mode is POSIX-only")
         os.kill(os.getpid(), signal.SIGKILL)
         return 6
     if mode == "garbage_stderr":

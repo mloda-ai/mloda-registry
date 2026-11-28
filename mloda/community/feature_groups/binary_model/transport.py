@@ -409,7 +409,8 @@ def minimal_environment(
 def default_parent() -> Path:
     """The default parent directory, per user so users sharing a temp directory never share one."""
     base = Path(tempfile.gettempdir())
-    if os.name == "nt":
+    # sys.platform lets mypy narrow; os.name lets tests fake Windows (see test_conformance_win32_env).
+    if sys.platform == "win32" or os.name == "nt":
         try:
             user = re.sub(r"[^A-Za-z0-9_.-]", "_", getpass.getuser())
         except Exception:
@@ -510,7 +511,7 @@ class InvocationDirectory:
         writable by a group other than the current process's own (contract: Data handling): a
         directory shared with the process's own group, the common user-private-group scheme, is
         not a foreign-write risk, but world-writable or a foreign group is."""
-        if os.name == "nt":
+        if sys.platform == "win32" or os.name == "nt":
             try:
                 handle, reason = _windows_open_parent(self.parent)
             except OSError as exc:
@@ -587,12 +588,18 @@ class InvocationDirectory:
             _reap_if_unlocked(entry)
 
 
+def _try_flock_nb(fd: int) -> None:
+    if sys.platform == "win32":
+        raise OSError("flock is POSIX-only")
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def _lock_file_fd(directory: Path) -> int:
     """Create, flock and rename ``.lock-init`` to ``.lock``, so ``.lock`` is never visible unlocked."""
     init_path = directory / LOCK_INIT_FILE_NAME
     fd = os.open(str(init_path), os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _try_flock_nb(fd)
         os.rename(init_path, directory / LOCK_FILE_NAME)
     except BaseException:
         os.close(fd)
@@ -623,7 +630,7 @@ def _reap_if_unlocked(entry: Path, *, require_lock: bool = False) -> None:
         return
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _try_flock_nb(fd)
         except OSError:
             return
         shutil.rmtree(entry, ignore_errors=True)
@@ -664,7 +671,7 @@ def _close_posix_pipes(proc: subprocess.Popen[bytes]) -> None:
 
 
 def _stop_process(proc: subprocess.Popen[bytes], *, hard: bool) -> None:
-    if os.name == "nt":
+    if sys.platform == "win32" or os.name == "nt":
         if hard:
             proc.kill()
         else:

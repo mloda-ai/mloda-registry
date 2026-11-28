@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import signal
+import sys
 from pathlib import Path
 
 
@@ -41,6 +42,9 @@ def kill_descendant_if_running(pid_file: Path, child_pid: int | None) -> None:
         child_pid = int(pid_file.read_text(encoding="utf-8"))
     if child_pid is not None and pid_running(child_pid):
         try:
-            os.kill(child_pid, signal.SIGKILL)
+            if sys.platform == "win32":
+                os.kill(child_pid, signal.SIGTERM)
+            else:
+                os.kill(child_pid, signal.SIGKILL)
         except OSError:
             pass
