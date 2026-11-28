@@ -684,7 +684,15 @@ regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_pandas.py::TestPandasPointArithmetic::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_sqlite.py::TestSqlitePointArithmetic::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[20-partition_keys-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
 - mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[20-partition_keys-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[20-nan-v__resample_1_hour_min]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[21-nan-v__resample_1_hour_max]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[24-partition_keys-v__resample_1_hour_sum]
