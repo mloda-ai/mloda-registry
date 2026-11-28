@@ -256,5 +256,13 @@ RANK_PINNING = PinningTable(
             expected={"o__top_2_ranked": (_B, (True, False, True))},
             context=_CTX,
         ),
+        PinningRow(
+            case="order",
+            feature="o__ntile_2_ranked",
+            inputs={"p": (_S, ("a",) * 4), "o": (_D, (2.0, 2.0, 1.0, 2.0))},
+            # order idx 2, 0, 1, 3: the bucket boundary splits the 2.0 tie by input position
+            expected={"o__ntile_2_ranked": (_I, (1, 2, 1, 2))},
+            context=_CTX,
+        ),
     ),
 )

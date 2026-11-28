@@ -75,4 +75,14 @@ class DuckdbRank(Implementation[RankFeatureGroup]):
                 raise ValueError(f"Unsupported rank type for DuckDB: {rank_type}")
             rank_func = mapped
 
+        # row_number and ntile_N break order_by ties by input position; rank/dense_rank/percent_rank must not.
+        if rank_type == "row_number" or rank_type.startswith("ntile_"):
+            return with_input_position(
+                data,
+                feature_name,
+                lambda rel, rn: rel.window(
+                    rank_func, feature_name, partition_by=partition_by, order_by=[*order_spec, rn]
+                ),
+            )
+
         return data.window(rank_func, feature_name, partition_by=partition_by, order_by=order_spec)
