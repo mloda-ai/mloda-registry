@@ -8,6 +8,7 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.sqlite import OrderBy, SqliteFramework, SqliteRelation, pick_helper_column_name, quote_ident
 
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
+    DIFF_OVERFLOW_SQLITE_REAL,
     OffsetFeatureGroup,
 )
 
@@ -15,6 +16,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.offset.base i
 class SqliteOffset(Implementation[OffsetFeatureGroup]):
     feature_group = OffsetFeatureGroup
     compute_framework = SqliteFramework
+    divergences = (DIFF_OVERFLOW_SQLITE_REAL,)
 
     @classmethod
     def calculate(

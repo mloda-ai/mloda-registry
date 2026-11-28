@@ -68,7 +68,7 @@ Feature(
 
 ## Offset
 
-`OffsetFeatureGroup` shifts a column by a fixed number of rows inside each partition. It is one `OperationFeatureGroup` (shared `offset` loop, `SUBTYPES` on `offset_type`) with `Implementation` classes such as `PandasOffset`; there is no PyArrow implementation. Pandas and SQLite tie NaN and null in `order_by` and treat a NaN value as null because they hold NaN as null (`nan_is_null()`), see [known divergences](known-divergences.md).
+`OffsetFeatureGroup` shifts a column by a fixed number of rows inside each partition. It is one `OperationFeatureGroup` (shared `offset` loop, `SUBTYPES` on `offset_type`) with `Implementation` classes such as `PandasOffset`; there is no PyArrow implementation. Pandas and SQLite tie NaN and null in `order_by` and treat a NaN value as null because they hold NaN as null (`nan_is_null()`), see [known divergences](known-divergences.md). A `diff_N` outside the int64 range raises, except on pandas (wraps) and SQLite (REAL), see [Offset diff does not raise on int64 overflow](known-divergences.md#offset-diff-does-not-raise-on-int64-overflow).
 
 | Pattern | Example |
 |---|---|
@@ -80,7 +80,7 @@ Offset types:
 |---|---|
 | `lag_N` | Value from N rows earlier (NULL for first N rows per partition) |
 | `lead_N` | Value from N rows later |
-| `diff_N` | `value - lag_N(value)`; integer source gives int64, float gives float64, timestamp gives a duration, other types raise; a uint64 source is subtracted exactly (pandas rejects values of 2**63 or more) |
+| `diff_N` | `value - lag_N(value)`; integer source gives int64, float gives float64, timestamp gives a duration, other types raise; a uint64 source is subtracted exactly (pandas rejects values of 2**63 or more); a result outside int64 raises, except on pandas and SQLite ([entry](known-divergences.md#offset-diff-does-not-raise-on-int64-overflow)) |
 | `pct_change_N` | `(value - lag_N(value)) / lag_N(value)` |
 | `first_value` | First value in the partition by `order_by` |
 | `last_value` | Last value in the partition by `order_by` |

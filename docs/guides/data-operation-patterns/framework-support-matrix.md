@@ -73,7 +73,7 @@ Cells reflect each operation group's Implementations, queryable via `DataOperati
 | binning | full | full | full | full | full | full | none |
 | datetime | full | full | full | full | full | full | DuckDB |
 | frame_aggregate | -- | partial (8/10) | full | full | partial (8/10) | full | Pandas, SQLite |
-| offset | -- | full | full | full | full | full | none |
+| offset | -- | full | full | full | full | full | Pandas, SQLite |
 | percentile | -- | full | full | full | -- | full | none |
 | rank | -- | full | full | full | full | full | Python dict |
 | scalar_aggregate | full | full | full | full | partial (6/13) | full | Pandas, SQLite |

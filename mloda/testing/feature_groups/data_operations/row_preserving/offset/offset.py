@@ -32,12 +32,17 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationCase,
     InputValidationTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.reserved_columns import ReservedColumnsTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
-from mloda.testing.feature_groups.data_operations.row_preserving.offset.pinning_rows import OFFSET_PINNING
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
+from mloda.testing.feature_groups.data_operations.row_preserving.offset.pinning_rows import (
+    OFFSET_OVERFLOW,
+    OFFSET_PINNING,
+)
 from mloda.testing.feature_groups.data_operations.tie_layouts import TIE_LONG, TIE_SMALL
 from mloda.testing.typed_data import TypedTestData
 
@@ -89,6 +94,7 @@ _TIE_NULL_ORDER = (["a"] * 4, [None, None, 1, 1], [1.0, 2.0, 3.0, 4.0])
 
 class OffsetTestBase(
     PinnedRowTestMixin,
+    IntegerOverflowTestMixin,
     InputValidationTestMixin,
     OutputContractTestMixin,
     ReservedColumnsTestMixin,
@@ -116,21 +122,29 @@ class OffsetTestBase(
         """True when diff and pct_change reject a uint64 source value of 2**63 or more with a ValueError."""
         return False
 
-    def rejection_match(self, row: PinningRow) -> str | None:
-        """A uint64 input of 2**63 or more skips where unholdable, then the declared diff and pct_change rejection."""
+    @classmethod
+    def integer_overflow_rows(cls) -> tuple[OverflowRow, ...]:
+        return OFFSET_OVERFLOW
+
+    def _uint64_pattern(self, inputs: Mapping[str, Any], feature: str) -> str | None:
+        """Skip a uint64 input of 2**63 or more where unholdable; the declared diff and pct_change rejection pattern."""
         big = any(
             data_type == DataType.UINT64 and any(v is not None and v >= 2**63 for v in values)
-            for data_type, values in row.inputs.values()
+            for data_type, values in inputs.values()
         )
         if big and not self.holds_uint64_above_int64():
             pytest.skip("framework cannot store a uint64 value of 2**63 or more")
-        if (
-            big
-            and self.rejects_uint64_above_int64()
-            and row.feature.split("__", 1)[1].startswith(("diff_", "pct_change_"))
-        ):
+        if big and self.rejects_uint64_above_int64() and feature.split("__", 1)[1].startswith(("diff_", "pct_change_")):
             return "uint64.*int64"
-        return super().rejection_match(row)
+        return None
+
+    def rejection_match(self, row: PinningRow) -> str | None:
+        """A uint64 input of 2**63 or more skips where unholdable, then the declared diff and pct_change rejection."""
+        return self._uint64_pattern(row.inputs, row.feature) or super().rejection_match(row)
+
+    def overflow_match(self, row: OverflowRow) -> str | None:
+        """The same uint64 skip and rejection as a pinned row, then the declared overflow behaviour."""
+        return self._uint64_pattern(row.inputs, row.feature) or super().overflow_match(row)
 
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
