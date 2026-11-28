@@ -554,10 +554,12 @@ def test_resolve_test_ref_checks_pinned_row_suffix() -> None:
     path = "mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py"
     base = f"{path}::TestPythonDictRank::test_mixin_pinned_row"
     _resolve_test_ref(f"{base}[{row_id}]")
-    with pytest.raises(AssertionError, match="no-such-row"):
+    with pytest.raises(AssertionError, match="unknown pinned row id"):
         _resolve_test_ref(f"{base}[no-such-row]")
-    with pytest.raises(AssertionError, match="test_mixin_pinned_row"):
+    with pytest.raises(AssertionError, match="only allowed on"):
         _resolve_test_ref(f"{path}::TestPythonDictRank::test_mixin_pinned_divergences_name_rows[{row_id}]")
+    with pytest.raises(AssertionError, match="only allowed on"):
+        _resolve_test_ref(f"{path}::test_mixin_pinned_row[{row_id}]")
 
 
 # --- every twin with pins is declared ----------------------------------------
