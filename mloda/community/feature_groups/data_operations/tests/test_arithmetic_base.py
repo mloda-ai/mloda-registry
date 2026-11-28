@@ -92,16 +92,16 @@ class TestArithmeticOpNamesSingleSourceOfTruth:
 
 
 _FRAMEWORKS = {
-    "pyarrow": ("mloda_plugins.compute_framework.base_implementations.pyarrow.table", "PyArrowTable"),
-    "pandas": ("mloda_plugins.compute_framework.base_implementations.pandas.dataframe", "PandasDataFrame"),
+    "pyarrow": ("mloda.user.pyarrow", "PyArrowTable"),
+    "pandas": ("mloda.user.pandas", "PandasDataFrame"),
     "polars_lazy": (
-        "mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe",
+        "mloda.user.polars",
         "PolarsLazyDataFrame",
     ),
-    "duckdb": ("mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework", "DuckDBFramework"),
-    "sqlite": ("mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework", "SqliteFramework"),
+    "duckdb": ("mloda.user.duckdb", "DuckDBFramework"),
+    "sqlite": ("mloda.user.sqlite", "SqliteFramework"),
     "python_dict": (
-        "mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework",
+        "mloda.user.python_dict",
         "PythonDictFramework",
     ),
 }

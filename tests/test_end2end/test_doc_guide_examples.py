@@ -49,9 +49,9 @@ from mloda.provider import DataCreatorFeatureGroup, FeatureSet, ImplementationPi
 from mloda.steward import resolve_feature
 from mloda.user import DataAccessCollection, Options, PluginCollector, load_features_from_config
 from mloda.user import mloda as real_mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
+from mloda.user.python_dict import PythonDictFramework
 
 import mloda.community.feature_groups.data_operations as data_operations
 from tests.script_loader import load_script

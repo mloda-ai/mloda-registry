@@ -153,7 +153,7 @@ class TestDivideByZero:
 
     def test_duckdb_divide_by_zero_raises(self) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.duckdb_scalar_arithmetic import (
             DuckdbScalarArithmetic,
@@ -172,7 +172,7 @@ class TestDivideByZero:
     def test_sqlite_divide_by_zero_raises(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.sqlite_scalar_arithmetic import (
             SqliteScalarArithmetic,
@@ -224,7 +224,7 @@ class TestMissingConstant:
 
     def test_duckdb_missing_constant_raises(self) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.duckdb_scalar_arithmetic import (
             DuckdbScalarArithmetic,
@@ -243,7 +243,7 @@ class TestMissingConstant:
     def test_sqlite_missing_constant_raises(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.sqlite_scalar_arithmetic import (
             SqliteScalarArithmetic,
@@ -301,7 +301,7 @@ class TestConstantTypeValidation:
     def test_non_finite_constant_rejected_sqlite(self, constant: float) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.sqlite_scalar_arithmetic import (
             SqliteScalarArithmetic,
@@ -387,7 +387,7 @@ class TestReservedColumnAcceptedAllBackends:
 
     def test_duckdb_accepts_reserved_column(self) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.duckdb_scalar_arithmetic import (
             DuckdbScalarArithmetic,
@@ -406,7 +406,7 @@ class TestReservedColumnAcceptedAllBackends:
     def test_sqlite_accepts_reserved_column(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.sqlite_scalar_arithmetic import (
             SqliteScalarArithmetic,

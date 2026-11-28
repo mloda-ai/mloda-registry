@@ -22,7 +22,7 @@ from mloda.provider import (
     read_credential,
     record_match_rejection,
 )
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.binary_model.errors import BinaryUsageError
 from mloda.community.feature_groups.binary_model.mixin import BinaryModelMixin

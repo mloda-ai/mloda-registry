@@ -189,7 +189,7 @@ def test_python_dict_setup_never_builds_arrow(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_compute_framework_class_works_before_setup() -> None:
-    from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+    from mloda.user.python_dict import (
         PythonDictFramework,
     )
 

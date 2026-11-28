@@ -98,7 +98,7 @@ def test_the_identity_of_a_refused_descriptor_is_still_a_name(tmp_path: Path, ra
 def _resolve(folders: list[Path], name: str, options: dict[str, str] | None = None, journals: bool = False) -> Any:
     """Run `name` against `folders` with only CsvFG (or, with `journals`, the two journals) enabled."""
     from mloda.user import DataAccessCollection, Feature, PluginCollector, mloda
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
     from mloda_plugins.feature_group.input_data.file_formats.csv_fg import CsvFG
 
     from mloda.community.feature_groups.experimental.german_ledger.policy import (
@@ -175,7 +175,7 @@ def test_pinning_a_reader_by_option_key_resolves_a_mixed_collection(
 
 def _run_twin(options: dict[str, str]) -> Any:
     from mloda.user import DataAccessCollection, Feature, mloda
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 
     from ._host import PLUGINS
 
@@ -195,7 +195,7 @@ def test_a_pinned_gdpdu_reader_resolves_the_total_over_the_twin_pair() -> None:
 
 def _revenue_total_with_a_csv_beside(tmp_path: Path, options: dict[str, str]) -> Any:
     from mloda.user import DataAccessCollection, Feature, PluginCollector, mloda
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
     from mloda_plugins.feature_group.input_data.file_formats.csv_fg import CsvFG
 
     from ._host import PLUGINS

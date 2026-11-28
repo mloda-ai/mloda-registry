@@ -21,7 +21,7 @@ from datetime import date
 from pathlib import Path
 
 from mloda.user import DataAccessCollection, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.experimental import german_ledger
 from mloda.community.feature_groups.experimental.german_ledger import AdmissibilityPolicyGroup

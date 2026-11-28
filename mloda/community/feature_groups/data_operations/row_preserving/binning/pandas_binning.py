@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.row_preserving.arithmetic.pandas_numeric_source import (
     pandas_non_numeric_descriptor,

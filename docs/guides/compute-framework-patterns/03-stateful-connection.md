@@ -66,7 +66,7 @@ Planning ranks frameworks by this value (`NONE` first) after any explicit `compu
 A connection-backed framework usually materializes its final selection into an in-memory type, so it declares that type and keeps a native selection for runs that ask for its own type (DuckDB and SQLite do this):
 
 ```py
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 
 def select_data_by_column_names(

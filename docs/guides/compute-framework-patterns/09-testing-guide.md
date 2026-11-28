@@ -178,7 +178,7 @@ from mloda.testing.compute_framework.relation_suite import SqlRelationWindowSuit
 from mloda.testing.compute_framework.run_all_suite import EmptyResultRunAllSuite, PolicyRaises
 from mloda.testing.framework_adapter import DuckDBAdapter
 from mloda.user import Feature, FeatureName, Options
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
+from mloda.user.duckdb import DuckDBFramework
 
 
 class DoubledFeatureGroup(FeatureGroup):

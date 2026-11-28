@@ -15,7 +15,7 @@ from typing import Any
 
 from mloda.provider import ComputeFramework, DataCreatorFeatureGroup, FeatureSet
 from mloda.user import DataType
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.testing.typed_data import TypedTestData
 

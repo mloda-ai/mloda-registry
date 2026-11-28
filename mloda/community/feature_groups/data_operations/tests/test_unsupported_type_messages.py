@@ -68,7 +68,7 @@ class TestAggregationErrors:
     def test_duckdb_aggregation_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
+        from mloda.user.duckdb import (
             DuckdbRelation,
         )
 
@@ -89,7 +89,7 @@ class TestAggregationErrors:
 
     def test_sqlite_aggregation_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
+        from mloda.user.sqlite import (
             SqliteRelation,
         )
 
@@ -153,7 +153,7 @@ class TestScalarAggregateErrors:
 
     def test_sqlite_scalar_aggregate_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
+        from mloda.user.sqlite import (
             SqliteRelation,
         )
 
@@ -175,7 +175,7 @@ class TestScalarAggregateErrors:
     def test_duckdb_scalar_aggregate_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
+        from mloda.user.duckdb import (
             DuckdbRelation,
         )
 
@@ -240,7 +240,7 @@ class TestWindowAggregationErrors:
     def test_duckdb_window_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
+        from mloda.user.duckdb import (
             DuckdbRelation,
         )
 
@@ -261,7 +261,7 @@ class TestWindowAggregationErrors:
 
     def test_sqlite_window_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
+        from mloda.user.sqlite import (
             SqliteRelation,
         )
 
@@ -327,7 +327,7 @@ class TestFrameAggregateErrors:
 
     def test_sqlite_frame_agg_type_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
+        from mloda.user.sqlite import (
             SqliteRelation,
         )
 
@@ -351,7 +351,7 @@ class TestFrameAggregateErrors:
     def test_duckdb_frame_agg_type_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
+        from mloda.user.duckdb import (
             DuckdbRelation,
         )
 

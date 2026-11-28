@@ -26,9 +26,9 @@ import pytest
 pd = pytest.importorskip("pandas")
 
 from mloda.user import Feature, FeatureResolutionError, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
+from mloda.user.python_dict import (
     PythonDictFramework,
 )
 
@@ -109,7 +109,7 @@ class TestEmaIntegration(OperationGroupIntegrationTestMixin, DataOpsIntegrationT
     @classmethod
     def several_frameworks(cls) -> list[type[Any]]:
         pytest.importorskip("polars")
-        from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+        from mloda.user.polars import PolarsLazyDataFrame
 
         return [PandasDataFrame, PolarsLazyDataFrame]
 

@@ -15,7 +15,7 @@ from mloda.provider import (
     Implementation,
 )
 from mloda.user import Options
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,

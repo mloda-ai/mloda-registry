@@ -27,7 +27,7 @@ from typing import Any, ClassVar
 import pyarrow as pa
 from mloda.provider import FeatureGroup, FeatureSet
 from mloda.user import DataAccessCollection, Feature, Options
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from .datev import DatevExtfReader
 from .reader import (

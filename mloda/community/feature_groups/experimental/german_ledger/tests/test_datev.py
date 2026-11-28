@@ -593,7 +593,7 @@ def test_a_batch_shaped_like_strobelm_reads_end_to_end(tmp_path: Path) -> None:
 
 def _run(folder: Path, features: list[str | Feature]) -> Any:
     from mloda.user import DataAccessCollection, mloda
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 
     # `from ... import`, never `import mloda.community...`: that rebinds the name `mloda` to the
     # namespace package and hides the mloda.user.mloda API imported just above.

@@ -18,7 +18,7 @@ from mloda.provider import (
     get_all_subclasses,
 )
 from mloda.user import DataType, Feature, Options
-from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+from mloda.user.sqlite import quote_ident
 
 from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (

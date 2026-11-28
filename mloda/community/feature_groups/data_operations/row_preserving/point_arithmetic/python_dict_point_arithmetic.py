@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+from mloda.user.python_dict import (
     PythonDictFramework,
 )
 

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from mloda.user import Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.row_preserving.rank.base import (
     RankFeatureGroup,
@@ -54,14 +54,14 @@ class TestRankIntegration(OperationGroupIntegrationTestMixin, DataOpsIntegration
     @classmethod
     def several_frameworks(cls) -> list[type[Any]]:
         pytest.importorskip("polars")
-        from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+        from mloda.user.polars import PolarsLazyDataFrame
 
         return [PandasDataFrame, PolarsLazyDataFrame]
 
     @classmethod
     def routing_frameworks(cls) -> list[type[Any]]:
         pytest.importorskip("polars")
-        from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+        from mloda.user.polars import PolarsLazyDataFrame
 
         return [PolarsLazyDataFrame]
 

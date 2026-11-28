@@ -41,7 +41,7 @@ from mloda.steward import (
     scrub_credentials,
 )
 from mloda.user import ParallelizationMode, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 from mloda_plugins.feature_group.input_data.file_formats.csv_fg import CsvFG
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider

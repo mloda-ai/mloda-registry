@@ -94,7 +94,7 @@ class TestSqlUtilities:
     """Verify SQL utility functions handle edge cases safely."""
 
     def test_sqlite_quote_ident_handles_double_quotes(self) -> None:
-        from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+        from mloda.user.sqlite import quote_ident
 
         assert quote_ident('col"name') == '"col""name"'
         assert quote_ident("normal_col") == '"normal_col"'

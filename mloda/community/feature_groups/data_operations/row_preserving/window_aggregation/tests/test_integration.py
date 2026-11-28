@@ -14,7 +14,7 @@ from typing import Any
 import pyarrow as pa
 import pytest
 from mloda.user import Feature, Options, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
     WindowAggregationFeatureGroup,

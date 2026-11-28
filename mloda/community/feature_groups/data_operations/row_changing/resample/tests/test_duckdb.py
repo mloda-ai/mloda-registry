@@ -11,7 +11,7 @@ import pytest
 
 duckdb = pytest.importorskip("duckdb")
 
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+from mloda.user.duckdb import DuckdbRelation
 
 from mloda.community.feature_groups.data_operations.row_changing.resample.duckdb_resample import (
     DuckdbResample,

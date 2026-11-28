@@ -14,7 +14,7 @@ from mloda.provider import (
     credential_handle_spec,
     read_credential,
 )
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 
 # Module-level so MULTIPROCESSING can pickle it by path. The unique suffix keeps it from claiming a host's files.

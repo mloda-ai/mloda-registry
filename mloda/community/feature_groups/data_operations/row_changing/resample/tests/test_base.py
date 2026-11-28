@@ -80,9 +80,6 @@ class TestPrefixPatternPerformance:
         assert elapsed < 2.0, f"match_feature_group_criteria took {elapsed:.3f}s on an adversarial name; expected < 2s"
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestResampleOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -99,7 +96,7 @@ class TestResampleOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_resample",
                 "DuckdbResample",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -107,7 +104,7 @@ class TestResampleOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_resample",
                 "PandasResample",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -115,7 +112,7 @@ class TestResampleOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_resample",
                 "PolarsLazyResample",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -123,14 +120,14 @@ class TestResampleOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_resample",
                 "PyArrowResample",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_resample",
                 "PythonDictResample",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

@@ -15,7 +15,7 @@ from mloda.provider import (
     read_credential,
 )
 from mloda.user import Credential, DataAccessCollection, Options, PluginCollector
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.row_preserving.percentile.tests import (
     test_integration as percentile,

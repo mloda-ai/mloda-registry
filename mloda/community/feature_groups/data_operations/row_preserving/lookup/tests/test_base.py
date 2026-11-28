@@ -391,9 +391,6 @@ class TestReturnDataTypeRule:
             _FailingHookLookup.return_data_type_rule(Feature("x__failing", options=Options()))
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestLookupOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -410,7 +407,7 @@ class TestLookupOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_lookup",
                 "DuckdbLookup",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -418,7 +415,7 @@ class TestLookupOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_lookup",
                 "PandasLookup",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -426,7 +423,7 @@ class TestLookupOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_lookup",
                 "PolarsLazyLookup",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -434,21 +431,21 @@ class TestLookupOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_lookup",
                 "PyArrowLookup",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_lookup",
                 "PythonDictLookup",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
             ImplSpec(
                 "sqlite",
                 "sqlite_lookup",
                 "SqliteLookup",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
         ]

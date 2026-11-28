@@ -64,7 +64,7 @@ from mloda.user import (
     PluginCollector,
     mloda,
 )
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 from mloda_plugins.feature_group.input_data.file_formats.csv_fg import CsvFG
 from mloda_plugins.feature_group.input_data.file_formats.parquet_fg import ParquetFG
 

@@ -273,9 +273,6 @@ class TestBucketOpExtraction:
         assert result == op_token
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestTimeBucketizationOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -292,7 +289,7 @@ class TestTimeBucketizationOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_time_bucketization",
                 "DuckdbTimeBucketization",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -300,7 +297,7 @@ class TestTimeBucketizationOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_time_bucketization",
                 "PandasTimeBucketization",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -308,7 +305,7 @@ class TestTimeBucketizationOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_time_bucketization",
                 "PolarsLazyTimeBucketization",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -316,21 +313,21 @@ class TestTimeBucketizationOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_time_bucketization",
                 "PyArrowTimeBucketization",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_time_bucketization",
                 "PythonDictTimeBucketization",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
             ImplSpec(
                 "sqlite",
                 "sqlite_time_bucketization",
                 "SqliteTimeBucketization",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
         ]

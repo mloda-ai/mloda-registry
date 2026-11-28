@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+from mloda.user.python_dict import (
     PythonDictFramework,
 )
 

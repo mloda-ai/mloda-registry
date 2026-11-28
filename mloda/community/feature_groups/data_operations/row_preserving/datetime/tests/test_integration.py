@@ -14,7 +14,7 @@ from typing import Any
 
 import pyarrow as pa
 from mloda.user import Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.row_preserving.datetime import manifest  # noqa: F401
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.base import DateTimeFeatureGroup

@@ -1,18 +1,22 @@
-"""Repository guard: flags any ``mloda.core`` import under ``mloda/`` (``from mloda.core...
-import X`` or a bare ``import mloda.core...``) unless the exact ``(module, name)`` pair is in
-the allowlist below. This is a fail-closed check: it flags every non-allowlisted name whether or
-not a public equivalent exists, not only names that happen to have one. A bare module import has
-no single symbol name to check against the allowlist, so it is always flagged. ``tests/`` is out
-of scope since it may deliberately reach into core internals (e.g. plugin/entry-point loading
-machinery).
-"""
+"""Fail-closed import guards.
+
+Core guard: flags any ``mloda.core`` import under ``mloda/`` unless the ``(module, name)`` pair is allowlisted.
+Backend guard: flags any ``mloda_plugins.compute_framework`` import or dotted path under ``mloda/``, ``tests/`` and
+the markdown docs unless allowlisted. Import from the public ``mloda.user.<backend>`` modules instead."""
 
 import ast
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCAN_ROOT = _REPO_ROOT / "mloda"
+
+_TESTS_ROOT = _REPO_ROOT / "tests"
+_DOC_GLOBS = ("*.md", "docs/**/*.md", "mloda/**/*.md")
+_DEEP_BACKEND = "mloda_plugins.compute_framework"
+_BASE = "mloda_plugins.compute_framework.base_implementations"
 
 _SKIP_DIRS = {"__pycache__", "site-packages", "node_modules", "build", "dist", ".venv"}
 
@@ -20,6 +24,17 @@ _SKIP_DIRS = {"__pycache__", "site-packages", "node_modules", "build", "dist", "
 # exact module too, so a name that merely matches one of these (imported from some other
 # mloda.core module) is not silently exempt. A pair nothing imports fails the guard.
 _ALLOWED_INTERNAL_IMPORTS: set[tuple[str, str]] = set()
+
+# (module, name) pairs with no public mloda.user.<backend> export. A pair nothing imports fails the guard.
+_ALLOWED_DEEP_BACKEND_IMPORTS: set[tuple[str, str]] = {
+    (f"{_BASE}.duckdb.duckdb_mask_engine", "DuckDBMaskEngine"),
+    (f"{_BASE}.pandas.pandas_mask_engine", "PandasMaskEngine"),
+    (f"{_BASE}.polars.polars_expr_mask_engine", "PolarsExprMaskEngine"),
+    (f"{_BASE}.pyarrow.pyarrow_mask_engine", "PyArrowMaskEngine"),
+    (f"{_BASE}.python_dict.python_dict_mask_engine", "PythonDictMaskEngine"),
+    (f"{_BASE}.sqlite.sqlite_mask_engine", "SqliteMaskEngine"),
+    (f"{_BASE}.sqlite.sqlite_relation", "_next_table_name"),
+}
 
 
 def _is_core_module(name: str) -> bool:
@@ -79,6 +94,51 @@ def find_internal_core_imports(root: Path, allowlist: set[tuple[str, str]] = _AL
                     # allowlist, so any bare `import mloda.core...` is flagged outright.
                     target = f" as {alias.asname}" if alias.asname else ""
                     hits.append(f"{rel.as_posix()}:{node.lineno}: import {alias.name}{target}")
+    return sorted(hits)
+
+
+def _is_deep_backend_module(name: str) -> bool:
+    return name == _DEEP_BACKEND or name.startswith(_DEEP_BACKEND + ".")
+
+
+def find_deep_backend_imports(root: Path, allowlist: set[tuple[str, str]] = _ALLOWED_DEEP_BACKEND_IMPORTS) -> list[str]:
+    """Return "relpath:lineno: ..." for every non-allowlisted deep compute_framework import or string under root."""
+    hint = "import from mloda.user.<backend> instead"
+    hits: list[str] = []
+    for rel, tree in _parsed_modules(root):
+        where = rel.as_posix()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                if node.module is None or not _is_deep_backend_module(node.module):
+                    continue
+                for alias in node.names:
+                    if (node.module, alias.name) in allowlist:
+                        continue
+                    hits.append(f"{where}:{node.lineno}: {alias.name} from {node.module}; {hint}")
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if _is_deep_backend_module(alias.name):
+                        hits.append(f"{where}:{node.lineno}: import {alias.name}; {hint}")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and _DEEP_BACKEND in node.value:
+                hits.append(f"{where}:{node.lineno}: string mentions {_DEEP_BACKEND}; {hint}")
+    return sorted(hits)
+
+
+def find_deep_backend_doc_mentions(root: Path) -> list[str]:
+    """Return "relpath:lineno: ..." for every markdown line under root with the dotted deep backend path."""
+    found = {path for pattern in _DOC_GLOBS for path in root.glob(pattern) if path.is_file()}
+    hits: list[str] = []
+    for path in found:
+        rel = path.relative_to(root)
+        if any(part.startswith(".") or part in _SKIP_DIRS or part.endswith(".egg-info") for part in rel.parts):
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for lineno, line in enumerate(lines, start=1):
+            if _DEEP_BACKEND in line:
+                hits.append(f"{rel.as_posix()}:{lineno}: {_DEEP_BACKEND}; import from mloda.user.<backend> instead")
     return sorted(hits)
 
 
@@ -188,3 +248,85 @@ def test_allowlist_has_no_stale_entries() -> None:
     assert stale == [], "Stale allowlist entries not imported under mloda/:\n" + "\n".join(
         f"{name} from {module}" for module, name in stale
     )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import X\n",
+        "from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import X as Y\n",
+        "def f():\n    from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import X\n",
+    ],
+    ids=["plain", "aliased", "function_local"],
+)
+def test_deep_backend_import_flagged(tmp_path: Path, body: str) -> None:
+    """A non-allowlisted deep from-import is flagged, aliased or function-local too."""
+    _write(tmp_path / "m.py", body)
+    hits = find_deep_backend_imports(tmp_path)
+    assert len(hits) == 1
+    assert "X" in hits[0]
+    assert "m.py" in hits[0]
+    assert "mloda.user" in hits[0]
+
+
+def test_deep_backend_mixed_line_flags_only_non_allowlisted(tmp_path: Path) -> None:
+    """On a mixed line only the non-allowlisted name is flagged."""
+    module = f"{_BASE}.sqlite.sqlite_relation"
+    _write(tmp_path / "m.py", f"from {module} import SqliteRelation, _next_table_name\n")
+    hits = find_deep_backend_imports(tmp_path)
+    assert len(hits) == 1
+    assert "SqliteRelation" in hits[0]
+    assert "_next_table_name" not in hits[0]
+
+
+def test_deep_backend_bare_import_flagged(tmp_path: Path) -> None:
+    """A bare `import mloda_plugins.compute_framework.x` is flagged."""
+    _write(tmp_path / "m.py", "import mloda_plugins.compute_framework.base_implementations.duckdb\n")
+    hits = find_deep_backend_imports(tmp_path)
+    assert len(hits) == 1
+    assert "mloda_plugins.compute_framework.base_implementations.duckdb" in hits[0]
+
+
+def test_deep_backend_string_constant_flagged(tmp_path: Path) -> None:
+    """A str constant containing a deep path (lazy "module:Class" path) is flagged."""
+    _write(tmp_path / "m.py", f'PATH = "{_BASE}.duckdb.duckdb_framework:DuckDBFramework"\n')
+    hits = find_deep_backend_imports(tmp_path)
+    assert len(hits) == 1
+    assert "m.py:1" in hits[0]
+
+
+def test_public_backend_import_not_flagged(tmp_path: Path) -> None:
+    """A public mloda.user.<backend> import is not flagged."""
+    _write(tmp_path / "m.py", "from mloda.user.duckdb import quote_ident\n")
+    assert find_deep_backend_imports(tmp_path) == []
+
+
+def test_mloda_and_tests_have_no_deep_backend_imports() -> None:
+    """mloda/ and top-level tests/ must have zero non-allowlisted deep compute_framework imports."""
+    offenders = [f"{root.name}/{hit}" for root in (_SCAN_ROOT, _TESTS_ROOT) for hit in find_deep_backend_imports(root)]
+    assert offenders == [], "Deep compute_framework import found:\n" + "\n".join(offenders)
+
+
+def test_deep_backend_allowlist_has_no_stale_entries() -> None:
+    """Every deep backend allowlist pair must be imported somewhere under mloda/."""
+    stale = find_unused_allowlist_entries(_SCAN_ROOT, _ALLOWED_DEEP_BACKEND_IMPORTS)
+    assert stale == [], "Stale deep backend allowlist entries not imported under mloda/:\n" + "\n".join(
+        f"{name} from {module}" for module, name in stale
+    )
+
+
+def test_docs_dotted_path_flagged_and_slash_link_not(tmp_path: Path) -> None:
+    """A dotted deep path line is flagged; a GitHub source link with slashes is not."""
+    _write(
+        tmp_path / "docs" / "a.md",
+        f"ok\nsee [src](https://x/blob/main/mloda_plugins/compute_framework/y.py)\nfrom {_BASE}.duckdb import X\n",
+    )
+    hits = find_deep_backend_doc_mentions(tmp_path)
+    assert len(hits) == 1
+    assert hits[0].startswith("docs/a.md:3:")
+
+
+def test_docs_have_no_deep_backend_paths() -> None:
+    """The repo markdown docs must have zero dotted deep compute_framework paths."""
+    offenders = find_deep_backend_doc_mentions(_REPO_ROOT)
+    assert offenders == [], "Deep compute_framework path in docs:\n" + "\n".join(offenders)

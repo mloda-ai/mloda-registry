@@ -12,13 +12,13 @@ from datetime import datetime, timezone
 from typing import Any
 
 from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+from mloda.user.python_dict import (
     PythonDictFramework,
+    row_count,
 )
 from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_mask_engine import (
     PythonDictMaskEngine,
 )
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_utils import row_count
 
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,

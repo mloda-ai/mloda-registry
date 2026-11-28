@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from mloda.user import Options
-from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+from mloda.user.sqlite import SqliteFramework
 
 from mloda.community.feature_groups.data_operations.string.base import StringFeatureGroup
 from mloda.community.feature_groups.data_operations.string.sqlite_string import (

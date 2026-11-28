@@ -233,14 +233,14 @@ class TestAggregationFrameworksIgnoreUserSubclasses:
         """Only the real frameworks key the catalog, not a user subclass reached through an Implementation."""
         import gc
 
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-        from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
-        from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
-        from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+        from mloda.user.duckdb import DuckDBFramework
+        from mloda.user.pandas import PandasDataFrame
+        from mloda.user.polars import PolarsLazyDataFrame
+        from mloda.user.pyarrow import PyArrowTable
+        from mloda.user.python_dict import (
             PythonDictFramework,
         )
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+        from mloda.user.sqlite import SqliteFramework
 
         from mloda.community.feature_groups.data_operations.catalog import _load_catalog
 

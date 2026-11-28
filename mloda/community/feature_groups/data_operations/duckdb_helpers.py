@@ -12,10 +12,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import pick_helper_column_name, quote_ident
+from mloda.user.duckdb import pick_helper_column_name, quote_ident
 
 if TYPE_CHECKING:
-    from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+    from mloda.user.duckdb import DuckdbRelation
 
 # DuckDB ``DATE_TRUNC`` unit names per logical unit.
 DUCKDB_TRUNC_UNIT: dict[str, str] = {

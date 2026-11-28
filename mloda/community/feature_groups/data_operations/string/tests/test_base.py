@@ -36,9 +36,6 @@ class TestStringOpsRegistry:
         assert TRIM_WHITESPACE == tuple(c for c in range(0x110000) if chr(c).isspace())
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestStringOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -55,14 +52,14 @@ class TestStringOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_string",
                 "PyArrowStringOps",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "pandas",
                 "pandas_string",
                 "PandasStringOps",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -70,7 +67,7 @@ class TestStringOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_string",
                 "PolarsLazyStringOps",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -78,18 +75,16 @@ class TestStringOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_string",
                 "DuckdbStringOps",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
-            ImplSpec(
-                "sqlite", "sqlite_string", "SqliteStringOps", f"{_ENGINE}.sqlite.sqlite_framework", "SqliteFramework"
-            ),
+            ImplSpec("sqlite", "sqlite_string", "SqliteStringOps", "mloda.user.sqlite", "SqliteFramework"),
             ImplSpec(
                 "python_dict",
                 "python_dict_string",
                 "PythonDictStringOps",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

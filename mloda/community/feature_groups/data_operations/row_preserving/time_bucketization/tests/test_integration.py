@@ -17,7 +17,7 @@ from typing import Any
 
 import pyarrow as pa
 from mloda.user import Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 # Loads the Implementations that serve the group.
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization import (

@@ -31,7 +31,7 @@ import pyarrow as pa
 import pytest
 from mloda.provider import ApiDataFG, FeatureSet, credentials_scope
 from mloda.user import Credential, DataAccessCollection, Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.binary_model.contract import CONTRACT_VERSION
 from mloda.community.feature_groups.binary_model.errors import LicenseInvalidError, LicenseMissingError

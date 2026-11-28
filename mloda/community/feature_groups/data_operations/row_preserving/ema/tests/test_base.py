@@ -73,9 +73,6 @@ class TestOrderByArity(ScalarArityTestBase):
         return [str(value) for value in extract_column(result, FEATURE_NAME)]
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestEmaOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -92,7 +89,7 @@ class TestEmaOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_ema",
                 "PandasEma",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -100,7 +97,7 @@ class TestEmaOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_ema",
                 "PolarsLazyEma",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -108,7 +105,7 @@ class TestEmaOperationGroup(OperationGroupTestBase):
                 "python_dict",
                 "python_dict_ema",
                 "PythonDictEma",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

@@ -73,9 +73,6 @@ class TestClassAttributes:
         assert RankFeatureGroup.MAX_IN_FEATURES == 1
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestRankOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -92,7 +89,7 @@ class TestRankOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_rank",
                 "PandasRank",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -100,7 +97,7 @@ class TestRankOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_rank",
                 "PolarsLazyRank",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -108,16 +105,16 @@ class TestRankOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_rank",
                 "DuckdbRank",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
-            ImplSpec("sqlite", "sqlite_rank", "SqliteRank", f"{_ENGINE}.sqlite.sqlite_framework", "SqliteFramework"),
+            ImplSpec("sqlite", "sqlite_rank", "SqliteRank", "mloda.user.sqlite", "SqliteFramework"),
             ImplSpec(
                 "python_dict",
                 "python_dict_rank",
                 "PythonDictRank",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

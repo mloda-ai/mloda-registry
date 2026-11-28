@@ -23,7 +23,7 @@ pd = pytest.importorskip("pandas")
 # runs when pyarrow is absent (only the pyarrow param is skipped, see below).
 try:
     import pyarrow as pa
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 except ImportError:  # pragma: no cover - exercised only without pyarrow installed
     # mloda_plugins ships py.typed, so rebinding PyArrowTable to None needs the ignore.
     # pyarrow 25 dropped its own py.typed, so `pa = None` no longer needs one.
@@ -32,7 +32,7 @@ except ImportError:  # pragma: no cover - exercised only without pyarrow install
 
 from mloda.provider import ComputeFramework, DataCreatorFeatureGroup, FeatureGroup, FeatureSet
 from mloda.user import Feature, FeatureName, Index, Link, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 _U = timezone.utc
 

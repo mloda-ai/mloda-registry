@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from mloda.provider import FeatureGroup
 from mloda.user import DataAccessCollection, Feature, Options, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
-from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
+from mloda.user.sqlite import SqliteFramework
 
 from mloda.community.feature_groups.data_operations.aggregation.base import AggregationFeatureGroup
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import ResampleFeatureGroup

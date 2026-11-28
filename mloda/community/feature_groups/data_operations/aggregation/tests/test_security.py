@@ -44,7 +44,7 @@ class TestAggregationComputeRejection:
 
     def test_duckdb_rejects_unknown_type_at_compute(self) -> None:
         pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.aggregation.duckdb_aggregation import (
             DuckdbAggregation,
@@ -64,7 +64,7 @@ class TestAggregationComputeRejection:
     def test_sqlite_rejects_unknown_type_at_compute(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.aggregation.sqlite_aggregation import (
             SqliteAggregation,
@@ -112,7 +112,7 @@ class TestPartitionByInjection:
 
     def test_duckdb_quotes_partition_by(self) -> None:
         """DuckDB uses quote_ident for partition_by columns, preventing injection."""
-        from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+        from mloda.user.duckdb import quote_ident
 
         for payload in self.INJECTION_PAYLOADS:
             quoted = quote_ident(payload)
@@ -121,7 +121,7 @@ class TestPartitionByInjection:
 
     def test_sqlite_quotes_partition_by(self) -> None:
         """SQLite uses quote_ident for partition_by columns, preventing injection."""
-        from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+        from mloda.user.sqlite import quote_ident
 
         for payload in self.INJECTION_PAYLOADS:
             quoted = quote_ident(payload)

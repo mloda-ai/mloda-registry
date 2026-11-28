@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
 
