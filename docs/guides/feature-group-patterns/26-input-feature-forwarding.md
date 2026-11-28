@@ -45,6 +45,7 @@ Set these on the `Feature(...)` you return from `input_features()`:
 | `forward_group={"a", "b"}` | Allowlist: inherit only these group keys. |
 | `forward_group_exclude={"top_k"}` | Forward everything **except** these keys. The child-side fit for a consumer-local selector; a consumer that owns the key can use [`forward_to_inputs=False`](#consumer-local-keys-forward_to_inputsfalse) instead. |
 | `inherit_context_keys={"tenant"}` | Pull these **context** keys from the consumer into the child's context. |
+| `split_context_keys={"top_k"}` | Split the group's calls by these **context** keys' values; forwards nothing. |
 
 `forward_group=False` combined with a non-empty `forward_group_exclude` is contradictory and raises `ValueError`.
 
@@ -95,6 +96,88 @@ Options(context={"tenant": "acme"}, propagate_context_keys=frozenset({"tenant"})
 ```
 
 `inherit_context_keys` (child pull) and `propagate_context_keys` (consumer push) are symmetric; use whichever side owns the decision. See [Options: Context Propagation](11-options.md#context-propagation).
+
+## Hand-Set or Renamed Context Keys
+
+The pull and push directives copy a key under its own name, and a key received through them splits the group's calls by value. A consumer that sets an input's context itself, or maps its own key to another name (its `candidates_top_k` configures the input's `top_k`), marks the key with `split_context_keys`; otherwise the input can share a call with a sibling feature of the same group that carries another value, and reads that value.
+
+Once any feature of the group marks a key, all the group's features split by its value; equal values still share a call. The key must already be in that Feature's own `context` (a missing key raises `ValueError`); pass a set, frozenset, list or tuple of `str` (anything else raises `TypeError`).
+
+```python
+from typing import Any, ClassVar
+
+import pytest
+
+from mloda.provider import DataCreatorFeatureGroup, FeatureGroup, FeatureSet, property_spec
+from mloda.user import Feature, FeatureName, Options, PluginCollector, mloda
+
+guide26_calls: list[Any] = []
+
+
+class Guide26Candidates(DataCreatorFeatureGroup):
+    PROPERTY_MAPPING: ClassVar = {"top_k": property_spec("Candidates to return", context=True)}
+
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {"guide26_candidates", "guide26_candidate_count"}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        guide26_calls.append(sorted((str(f.name), f.options.get("top_k")) for f in features.features))
+        return {str(f.name): [f.options.get("top_k")] for f in features.features}
+
+
+class Guide26Ranker(FeatureGroup):
+    PROPERTY_MAPPING: ClassVar = {"candidates_top_k": property_spec("Candidates to rank", context=True)}
+
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {"guide26_ranked"}
+
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
+        return {
+            Feature(
+                "guide26_candidates",
+                Options(context={"top_k": options.get("candidates_top_k")}),
+                split_context_keys={"top_k"},
+            )
+        }
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        return {"guide26_ranked": data["guide26_candidates"]}
+
+
+def _run_split(direct_top_k: int) -> Any:
+    guide26_calls.clear()
+    return mloda.run_all(
+        [
+            Feature("guide26_candidate_count", Options(context={"top_k": direct_top_k})),
+            Feature("guide26_ranked", Options(context={"candidates_top_k": 2})),
+        ],
+        compute_frameworks=["PythonDictFramework"],
+        plugin_collector=PluginCollector.enabled_feature_groups({Guide26Candidates, Guide26Ranker}),
+    )
+
+
+def test_split_context_keys_splits_a_renamed_key() -> None:
+    result = _run_split(3)
+    assert sorted(guide26_calls) == [[("guide26_candidate_count", 3)], [("guide26_candidates", 2)]]
+    assert result.frame_for("guide26_ranked")["guide26_ranked"] == [2]
+    assert result.frame_for("guide26_candidate_count")["guide26_candidate_count"] == [3]
+
+    result = _run_split(2)
+    assert guide26_calls == [[("guide26_candidate_count", 2), ("guide26_candidates", 2)]]
+    assert result.frame_for("guide26_ranked")["guide26_ranked"] == [2]
+    assert result.frame_for("guide26_candidate_count")["guide26_candidate_count"] == [2]
+
+
+def test_split_context_keys_validates_its_keys() -> None:
+    with pytest.raises(ValueError, match="not found in context"):
+        Feature("guide26_candidates", Options(context={"top_k": 1}), split_context_keys={"missing"})
+    with pytest.raises(TypeError):
+        Feature("guide26_candidates", Options(context={"top_k": 1}), split_context_keys="top_k")  # type: ignore[arg-type]
+```
 
 ## Consumer-Local Keys: forward_to_inputs=False
 
