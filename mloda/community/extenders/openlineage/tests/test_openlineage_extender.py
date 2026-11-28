@@ -5042,7 +5042,7 @@ class TestOpenLineageExtenderSigterm:
 _NAN_NULL_PRIVATE = "PRIVATE_NAN_NULL_LOSS_VALUE"
 
 
-# A namespace so tests can set, change or drop the flag, a derived read-only property on core's frozen PlanStep.
+# A namespace, because the flag is a read-only property on core's frozen PlanStep.
 def _nan_null_loss_step(
     *,
     kind: str = "transform",

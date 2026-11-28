@@ -867,13 +867,14 @@ def test_pipeline_compute_frameworks_defaults_to_the_compute_framework_class() -
 def test_nan_is_null_defaults_from_the_run_frameworks(
     output: str, pipeline: tuple[str, ...] | None, expected: bool
 ) -> None:
-    from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase
     from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
     from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
     from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
         PythonDictFramework,
     )
     from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+
+    from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase
 
     class _Marker:
         pass

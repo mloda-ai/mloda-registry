@@ -139,7 +139,7 @@ class DataOpsIntegrationTestBase(ABC):
 
     @classmethod
     def nan_is_null(cls) -> bool:
-        """True when any framework of the pipeline runs declares ``nan_is_null()``."""
+        """A NaN in the result matches an expected None; default: a run framework declares ``nan_is_null()``."""
         frameworks = [*cls.pipeline_compute_frameworks(), cls.compute_framework_class()]
         return any(
             isinstance(fw, type) and issubclass(fw, ComputeFramework) and bool(fw.nan_is_null()) for fw in frameworks
