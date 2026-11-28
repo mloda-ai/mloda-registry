@@ -33,7 +33,7 @@ _CORE_MIRRORED_BACKENDS = {"duckdb", "sqlite"}
 _POLARS_FLOOR_OVERRIDES: dict[str, str] = {"mloda-community-frame-aggregate": ">=1.38"}
 
 # Per-package pandas floors above mloda core's.
-# frame-aggregate: lowercase frequency codes ('s', 'min', 'h') need pandas 2.2.
+# frame-aggregate: its time-window results are wrong on pandas 2.0.
 # time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.
 _PANDAS_FLOOR_OVERRIDES: dict[str, str] = {
     "mloda-community-frame-aggregate": ">=2.2",
