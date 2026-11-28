@@ -629,12 +629,17 @@ def _discovered_twins() -> list[type]:
     return twins
 
 
-def test_every_pinned_row_is_declared() -> None:
-    """Every pinned row is named by an entry's `regression_test` (its own or an identical-pin ancestor's row)."""
+def _doc_coverage() -> tuple[list[str], list[str]]:
+    """Return ``pinned_row_coverage`` of the discovered twins against the doc's regression_test refs."""
     twins = _discovered_twins()
     assert any(t.__name__ == "TestPandasRank" for t in twins), "twin discovery found no known pinned twin"
     named = {ref for _title, data in _collected_entries() for ref in data.get("regression_test", [])}
-    missing = pinned_row_coverage(twins, named)[0]
+    return pinned_row_coverage(twins, named)
+
+
+def test_every_pinned_row_is_declared() -> None:
+    """Every pinned row is named by an entry's `regression_test` (its own or an identical-pin ancestor's row)."""
+    missing = _doc_coverage()[0]
     assert missing == [], (
         "pinned rows with no entry naming them; add each to an entry's regression_test:\n  " + "\n  ".join(missing)
     )
@@ -642,9 +647,7 @@ def test_every_pinned_row_is_declared() -> None:
 
 def test_every_pinned_row_ref_names_a_pinned_row() -> None:
     """Every row-suffixed ref in the doc covers a pinned row, except refs pinned only under DuckDB 1.x."""
-    twins = _discovered_twins()
-    named = {ref for _title, data in _collected_entries() for ref in data.get("regression_test", [])}
-    stale = pinned_row_coverage(twins, named)[1]
+    stale = _doc_coverage()[1]
     for ref in stale:
         _resolve_test_ref(ref)
     expected = frozenset() if duckdb_below_2() else DUCKDB1_ONLY_ROW_REFS
@@ -713,3 +716,4 @@ def test_pinned_row_coverage_rule() -> None:
     assert stale([TestProbeChanged], named) == [row(TestProbeNamed, "0-a-f")]
     assert stale([TestProbeNoPins], named) == [row(TestProbeNamed, "0-a-f")]
     assert stale([TestProbeNamed], {_node_id(TestProbeNamed)}) == []
+    assert stale([TestProbeNamed], {_node_id(TestProbeNamed).rsplit("::", 1)[0] + "::test_other[x]"}) == []
