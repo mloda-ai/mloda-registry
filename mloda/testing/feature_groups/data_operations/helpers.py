@@ -76,18 +76,17 @@ def masked_column(table: pa.Table, source_col: str, mask_spec: list[tuple[str, s
     """
     import pyarrow as pa
     import pyarrow.compute as pc
-    from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_mask_engine import (
-        PythonDictMaskEngine,
-    )
+    from mloda.user.python_dict import PythonDictFramework
 
+    engine = PythonDictFramework.mask_engine()
     data = table.to_pydict()
-    mask = PythonDictMaskEngine.all_true(data)
+    mask = engine.all_true(data)
     for column, operator, value in mask_spec:
         if operator not in _MASK_OPERATORS:
             raise ValueError(f"Unsupported mask operator '{operator}'. Supported: {sorted(_MASK_OPERATORS)}")
         if column not in data:
             raise KeyError(column)
-        mask = PythonDictMaskEngine.combine(mask, getattr(PythonDictMaskEngine, operator)(data, column, value))
+        mask = engine.combine(mask, getattr(engine, operator)(data, column, value))
     null_scalar = pa.scalar(None, type=table.schema.field(source_col).type)
     return pc.if_else(pa.array(mask, type=pa.bool_()), table.column(source_col), null_scalar)
 

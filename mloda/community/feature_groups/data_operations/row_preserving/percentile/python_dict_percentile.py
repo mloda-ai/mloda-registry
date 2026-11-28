@@ -17,9 +17,6 @@ from mloda.user.python_dict import (
     PythonDictFramework,
     row_count,
 )
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_mask_engine import (
-    PythonDictMaskEngine,
-)
 
 from mloda.community.feature_groups.data_operations.mask_utils import build_mask_from_spec
 from mloda.community.feature_groups.data_operations.python_dict_helpers import group_key_value, is_nan
@@ -53,7 +50,7 @@ class PythonDictPercentile(Implementation[PercentileFeatureGroup]):
         source_values = data[source_col]
 
         if mask_spec is not None:
-            mask = build_mask_from_spec(PythonDictMaskEngine, data, mask_spec)
+            mask = build_mask_from_spec(PythonDictFramework.mask_engine(), data, mask_spec)
             source_values = [v if m else None for v, m in zip(source_values, mask)]
 
         partition_cols = [data[col] for col in partition_by]
