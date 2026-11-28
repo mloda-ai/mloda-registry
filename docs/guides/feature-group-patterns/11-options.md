@@ -16,7 +16,7 @@ How to pass configuration to features and feature groups.
 
 **Group** options determine how features are batched and which FeatureGroup handles them. Two features with identical group options are considered equal and processed together. Use group for parameters that change the output: algorithm choice, data source, model version.
 
-**Context** options carry metadata that doesn't affect grouping. Features with different context but same group are still batched together, except on context keys passed down from a consumer (see [Which Features Share a Call](12-calculate-feature.md#which-features-share-a-call)). Use context for input feature references (`in_features`), debug flags, logging levels, runtime hints, or the path of a store the group keeps beside its features (see [Side Stores](20-versioning.md#side-stores)). Context does not split calls, so put the path in group options if one run may name different stores.
+**Context** options carry metadata that doesn't affect grouping. Features with different context but same group are still batched together, except on context keys passed down from a consumer or marked with `split_context_keys` (see [Which Features Share a Call](12-calculate-feature.md#which-features-share-a-call)). Use context for input feature references (`in_features`), debug flags, logging levels, runtime hints, or the path of a store the group keeps beside its features (see [Side Stores](20-versioning.md#side-stores)). Context does not split calls, so put the path in group options if one run may name different stores.
 
 **Default**: When you pass a dict without specifying `group=` or `context=`, it goes to **group**. This means `Options({"algo": "kmeans"})` is equivalent to `Options(group={"algo": "kmeans"})`. Be explicit when you need context-only parameters.
 
@@ -57,6 +57,69 @@ feature = Feature(
 The push is one hop: an input feature does not push the keys on to its own inputs. For a name-chained feature such as `a__b__c`, a key pushed from the requested feature reaches `a__b`, not the root `a`. To reach every level, list the key in `cascade_context_keys` instead (also in the JSON feature config); see core's [Context propagation](https://github.com/mloda-ai/mloda/blob/0.22.0/docs/docs/in_depth/property-mapping.md#context-propagation) for its limits. Group options also forward down the whole chain, but they are part of feature identity and resolution at every level; a credential handle key forwards only past a consumer that does not declare it (see [Secrets](#secrets)). A feature group author can instead pull a key level by level with `inherit_context_keys` (see [Input-Feature Option Forwarding](26-input-feature-forwarding.md)).
 
 A key that a consumer and its input both read is declared only on the group the user requests; the input reads the forwarded value from `feature.options`, and declaring it on both logs a warning. A credential handle key is the exception: each group that reads it declares it, and the consumer sets it on the input itself (see [A Credential Handle the Input Reads Too](26-input-feature-forwarding.md#a-credential-handle-the-input-reads-too)).
+
+Planning logs a warning (logger `mloda.core.core.engine`) when a requested feature's own context key, not cascaded and not declared by the feature's own group, does not reach an input group (at any depth) that declares it as an optional group-scoped option (`property_spec(..., context=False)`; a required one fails resolution instead). It names the keys, the requested features and the input groups, and suggests `Options(group=...)` or `cascade_context_keys`; a group-only or credential handle key gets only the group remedy, since the context refuses it. A pull or push that reaches the group, the consumer setting the key on the input, or an equal value keeps it quiet.
+
+```python
+import logging
+from typing import Any, ClassVar
+
+import pytest
+
+from mloda.provider import DataCreatorFeatureGroup, FeatureGroup, FeatureSet, property_spec
+from mloda.user import Feature, FeatureName, Options, PluginCollector, mloda
+
+
+class Guide11Readings(DataCreatorFeatureGroup):
+    PROPERTY_MAPPING: ClassVar = {"region": property_spec("Region to read", context=False, default="world")}
+
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {"guide11_reading"}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        return {"guide11_reading": [1]}
+
+
+class Guide11Report(FeatureGroup):
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {"guide11_report"}
+
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
+        return {Feature("guide11_reading")}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        return {"guide11_report": data["guide11_reading"]}
+
+
+def _reach_warnings(caplog: pytest.LogCaptureFixture, options: Options) -> list[str]:
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="mloda.core.core.engine"):
+        mloda.run_all(
+            [Feature("guide11_report", options)],
+            compute_frameworks=["PythonDictFramework"],
+            plugin_collector=PluginCollector.enabled_feature_groups({Guide11Readings, Guide11Report}),
+        )
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "mloda.core.core.engine" and r.levelno == logging.WARNING and "do not reach" in r.getMessage()
+    ]
+
+
+def test_uncascaded_context_key_warns(caplog: pytest.LogCaptureFixture) -> None:
+    assert _reach_warnings(caplog, Options(context={"region": "eu"})) == [
+        "Context option(s) ['region'] of requested feature(s) ['guide11_report'] do not reach input feature group(s) "
+        "['Guide11Readings'], which declare them as group options. Pass ['region'] in Options(group=...) or list "
+        "them in cascade_context_keys."
+    ]
+    cascaded = Options(context={"region": "eu"}, cascade_context_keys=frozenset({"region"}))
+    assert _reach_warnings(caplog, cascaded) == []
+    assert _reach_warnings(caplog, Options(group={"region": "eu"})) == []
+```
 
 Use the push sparingly; most context should remain local. Typical use: a key the direct input features need, such as a trace ID or a tenant identifier.
 

@@ -128,7 +128,7 @@ A source FeatureGroup is the root group: write the behavior you want (its own `c
 ```python
 from typing import Any
 
-from mloda.provider import ClaimRoute, FeatureSet, NamePolicy, SourceFeatureGroup, SourceMatch, scrub_credentials
+from mloda.provider import ClaimRoute, FeatureSet, NamePolicy, SourceFeatureGroup, SourceMatch, source_identity
 from mloda.user import DataAccessCollection, Feature, Options
 
 
@@ -146,7 +146,7 @@ class UbaAirFG(SourceFeatureGroup):
         url = options.get("UbaAirFG")
         if not (isinstance(url, str) and url.startswith("https://api.")):
             return []
-        return [SourceMatch(source=scrub_credentials(url).split("?")[0].split("#")[0], access=url)]
+        return [SourceMatch(source=source_identity(url), access=url)]
 
     @classmethod
     def load_neutral(
@@ -241,7 +241,16 @@ class RotatingUbaAirFG(UbaAirFG):  # UbaAirFG from above
 
 ### Audit Identity
 
-Extenders record the source through `data_access_identity(match)`, a classmethod whose default returns `match.source`. Override it for a finer identity (it names the dataset, not the login). Its value is recorded as given, with no stripping in the registry, and a sealed audit log cannot be redacted, so never return a credential. Scrub your own error text with `mloda.provider.scrub_credentials` before logging; it also masks every registered credential literal, so an identity built with it can collapse to `***` inside a credential scope (prefer a unique, credential-free dataset label there). Core's file groups cut a URI path parameter region (`;...`) to `;***` in `match.source`; a group that builds its own `source` from a URI, or an override that returns one, cuts it the same way.
+Extenders record the source through `data_access_identity(match)`, a classmethod whose default returns `match.source`. Override it for a finer identity (it names the dataset, not the login). Its value is recorded as given, with no stripping in the registry, and a sealed audit log cannot be redacted, so never return a credential. Build a URI or path based `match.source` or `data_access_identity` with `mloda.provider.source_identity` (the identity core's file groups publish): a URI loses userinfo, query and fragment, credential-shaped segments are masked and `;...` regions cut to `;***`; a local path is made absolute. It ignores registered credential literals. It is lossy: URIs that differ only in those parts share one identity, so when a query or path parameter selects the dataset, build a finer credential-free label. Use `mloda.provider.scrub_credentials` for error and log text only; it also masks every registered credential literal, so an identity built with it can collapse to `***` inside a credential scope.
+
+```python
+import os
+
+from mloda.provider import source_identity
+
+assert source_identity("https://api.example.org/v4;session=1/air?token=t#top") == "https://api.example.org/v4;***/air"
+assert source_identity("data/air.csv") == os.path.abspath("data/air.csv")
+```
 
 ## Credentials: Bound at Match Time or Read at Run Time
 
