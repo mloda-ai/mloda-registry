@@ -68,9 +68,7 @@ class TestAggregationErrors:
     def test_duckdb_aggregation_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
-            DuckdbRelation,
-        )
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.aggregation.duckdb_aggregation import (
             DuckdbAggregation,
@@ -89,9 +87,7 @@ class TestAggregationErrors:
 
     def test_sqlite_aggregation_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
-            SqliteRelation,
-        )
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.aggregation.sqlite_aggregation import (
             SqliteAggregation,
@@ -153,9 +149,7 @@ class TestScalarAggregateErrors:
 
     def test_sqlite_scalar_aggregate_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
-            SqliteRelation,
-        )
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.sqlite_scalar_aggregate import (
             SqliteScalarAggregate,
@@ -175,9 +169,7 @@ class TestScalarAggregateErrors:
     def test_duckdb_scalar_aggregate_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
-            DuckdbRelation,
-        )
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.duckdb_scalar_aggregate import (
             DuckdbScalarAggregate,
@@ -240,9 +232,7 @@ class TestWindowAggregationErrors:
     def test_duckdb_window_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
-            DuckdbRelation,
-        )
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.duckdb_window_aggregation import (
             DuckdbWindowAggregation,
@@ -261,9 +251,7 @@ class TestWindowAggregationErrors:
 
     def test_sqlite_window_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
-            SqliteRelation,
-        )
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.sqlite_window_aggregation import (
             SqliteWindowAggregation,
@@ -327,9 +315,7 @@ class TestFrameAggregateErrors:
 
     def test_sqlite_frame_agg_type_error(self) -> None:
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import (
-            SqliteRelation,
-        )
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.sqlite_frame_aggregate import (
             SqliteFrameAggregate,
@@ -351,9 +337,7 @@ class TestFrameAggregateErrors:
     def test_duckdb_frame_agg_type_error(self) -> None:
         duckdb = pytest.importorskip("duckdb")
         pa = pytest.importorskip("pyarrow")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import (
-            DuckdbRelation,
-        )
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.duckdb_frame_aggregate import (
             DuckdbFrameAggregate,

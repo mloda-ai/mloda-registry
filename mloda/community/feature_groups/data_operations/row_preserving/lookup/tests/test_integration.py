@@ -12,7 +12,7 @@ import pyarrow as pa
 import pytest
 from mloda.provider import DivergenceKind, Implementation, get_all_subclasses
 from mloda.user import Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.row_preserving.lookup.base import (
     LookupFeatureGroup,
@@ -180,7 +180,7 @@ class TestLookupSeveralFrameworks:
     def test_pandas_source_runs_pandas_lookup_for_the_group_and_for_a_hook(self) -> None:
         pytest.importorskip("pandas")
         import pandas as pd
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         from mloda.community.feature_groups.data_operations.row_preserving.lookup.pandas_lookup import PandasLookup
 
@@ -217,7 +217,7 @@ class TestLookupSeveralFrameworks:
         """Feature(..., implementation=...) overrides the ranking and runs the pinned implementation."""
         pytest.importorskip("pandas")
         import pandas as pd
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         from mloda.community.feature_groups.data_operations.row_preserving.lookup.pandas_lookup import PandasLookup
 

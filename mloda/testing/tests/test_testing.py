@@ -53,7 +53,7 @@ for kit_module in sys.argv[1:]:
     importlib.import_module(kit_module)
 from mloda.provider import FeatureGroup, FeatureSet
 from mloda.user import DataType, Feature, FeatureName, Options
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.testing.compute_framework_shape import check_compute_framework_shape
 from mloda.testing.feature_group_shape import check_feature_group_shape

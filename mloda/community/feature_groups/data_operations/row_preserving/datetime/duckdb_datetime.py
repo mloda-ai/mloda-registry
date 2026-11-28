@@ -5,9 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
-from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import column_types
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.base import (

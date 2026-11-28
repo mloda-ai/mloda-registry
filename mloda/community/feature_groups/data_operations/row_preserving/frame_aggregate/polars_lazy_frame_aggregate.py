@@ -7,7 +7,7 @@ from typing import Any
 import polars as pl
 from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
 from mloda.user import Options
-from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,

@@ -13,13 +13,13 @@ import math
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+from mloda.user.python_dict import (
     PythonDictFramework,
+    row_count,
 )
 from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_mask_engine import (
     PythonDictMaskEngine,
 )
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_utils import row_count
 
 from mloda.community.feature_groups.data_operations.mask_utils import build_mask_from_spec
 from mloda.community.feature_groups.data_operations.python_dict_helpers import group_key_value, is_nan

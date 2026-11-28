@@ -1011,9 +1011,6 @@ _PACKAGE = "mloda.community.feature_groups.data_operations.row_preserving.frame_
 _ROLLING_OPTIONS = Options(context={"partition_by": ["region"], "order_by": "ts"})
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestFrameAggregateOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -1034,7 +1031,7 @@ class TestFrameAggregateOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_frame_aggregate",
                 "PandasFrameAggregate",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -1042,7 +1039,7 @@ class TestFrameAggregateOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_frame_aggregate",
                 "PolarsLazyFrameAggregate",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -1050,7 +1047,7 @@ class TestFrameAggregateOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_frame_aggregate",
                 "DuckdbFrameAggregate",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -1058,14 +1055,14 @@ class TestFrameAggregateOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_frame_aggregate",
                 "SqliteFrameAggregate",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_frame_aggregate",
                 "PythonDictFrameAggregate",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

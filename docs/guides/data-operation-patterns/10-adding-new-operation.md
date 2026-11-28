@@ -117,7 +117,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.compute as pc
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.{category}.{your_op}.base import YourOpFeatureGroup
 
@@ -193,8 +193,6 @@ The group's shape gets its own test in `{category}/{your_op}/tests/test_base.py`
 ```py
 from mloda.testing.feature_groups.data_operations.operation_group import ImplSpec, OperationGroupTestBase
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
 
 class TestYourOpOperationGroup(OperationGroupTestBase):
     @classmethod
@@ -208,12 +206,12 @@ class TestYourOpOperationGroup(OperationGroupTestBase):
     @classmethod
     def implementations(cls) -> list[ImplSpec]:
         return [
-            ImplSpec("pyarrow", "pyarrow_{your_op}", "PyArrowYourOp", f"{_ENGINE}.pyarrow.table", "PyArrowTable"),
+            ImplSpec("pyarrow", "pyarrow_{your_op}", "PyArrowYourOp", "mloda.user.pyarrow", "PyArrowTable"),
             ImplSpec(
                 "sqlite",
                 "sqlite_{your_op}",
                 "SqliteYourOp",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             # ...one ImplSpec per framework; dependency="pandas" etc. for optional backends

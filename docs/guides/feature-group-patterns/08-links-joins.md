@@ -168,7 +168,7 @@ the link to `run_all` (the `links` parameter is a `set`):
 import pandas as pd
 from mloda.provider import DataCreatorFeatureGroup
 from mloda.user import Feature, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 
 class RunEvents(EventFeatureGroup, DataCreatorFeatureGroup):

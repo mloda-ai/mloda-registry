@@ -41,9 +41,6 @@ class TestClassAttributes:
         assert BinningFeatureGroup.MAX_IN_FEATURES == 1
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestBinningOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -60,14 +57,14 @@ class TestBinningOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_binning",
                 "PyArrowBinning",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "pandas",
                 "pandas_binning",
                 "PandasBinning",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -75,7 +72,7 @@ class TestBinningOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_binning",
                 "PolarsLazyBinning",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -83,7 +80,7 @@ class TestBinningOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_binning",
                 "DuckdbBinning",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -91,14 +88,14 @@ class TestBinningOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_binning",
                 "SqliteBinning",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_binning",
                 "PythonDictBinning",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

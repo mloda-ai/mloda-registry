@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda_plugins.compute_framework.base_implementations.polars.dataframe import PolarsDataFrame
+from mloda.user.polars import PolarsDataFrame
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
 

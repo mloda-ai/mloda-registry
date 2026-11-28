@@ -6,9 +6,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.base import (
     TIME_OF_DAY_OPS,

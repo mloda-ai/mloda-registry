@@ -407,9 +407,6 @@ class TestWindowAggregationMatchValidation(MatchValidationTestBase):
         return extract_column(result, "my_window_result")
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestWindowAggregationOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -426,14 +423,14 @@ class TestWindowAggregationOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_window_aggregation",
                 "PyArrowWindowAggregation",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "pandas",
                 "pandas_window_aggregation",
                 "PandasWindowAggregation",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -441,7 +438,7 @@ class TestWindowAggregationOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_window_aggregation",
                 "PolarsLazyWindowAggregation",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -449,7 +446,7 @@ class TestWindowAggregationOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_window_aggregation",
                 "DuckdbWindowAggregation",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -457,14 +454,14 @@ class TestWindowAggregationOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_window_aggregation",
                 "SqliteWindowAggregation",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_window_aggregation",
                 "PythonDictWindowAggregation",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

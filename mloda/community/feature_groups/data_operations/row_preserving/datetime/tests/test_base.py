@@ -40,9 +40,6 @@ class TestClassAttributes:
         assert DateTimeFeatureGroup.MAX_IN_FEATURES == 1
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestDateTimeOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -59,14 +56,14 @@ class TestDateTimeOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_datetime",
                 "PyArrowDateTimeExtraction",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "pandas",
                 "pandas_datetime",
                 "PandasDateTimeExtraction",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -74,7 +71,7 @@ class TestDateTimeOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_datetime",
                 "PolarsLazyDateTimeExtraction",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -82,7 +79,7 @@ class TestDateTimeOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_datetime",
                 "DuckdbDateTimeExtraction",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -90,14 +87,14 @@ class TestDateTimeOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_datetime",
                 "SqliteDateTimeExtraction",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_datetime",
                 "PythonDictDateTimeExtraction",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

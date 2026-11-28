@@ -10,7 +10,7 @@ import pytest
 duckdb = pytest.importorskip("duckdb")
 
 import pyarrow as pa
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+from mloda.user.duckdb import DuckdbRelation
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_agg_sql, nan_to_null_sql
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import duckdb_test_connection

@@ -53,7 +53,7 @@ class TestDuckdbDateSourceRejected:
 
         import duckdb
         import pyarrow as pa
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
 
@@ -70,7 +70,7 @@ class TestDuckdbDateSourceRejected:
 
         import duckdb
         import pyarrow as pa
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.duckdb_helpers import column_types
         from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
@@ -105,7 +105,7 @@ class TestDuckdbTimeBucketizationCalendarRound:
         from datetime import datetime
 
         import duckdb
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.pyarrow_time_bucketization import (  # noqa: E501
             PyArrowTimeBucketization,
@@ -148,7 +148,7 @@ class TestDuckdbTimeBucketizationNonUtcSession:
         from datetime import datetime
 
         import duckdb
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
         from mloda.testing.feature_groups.data_operations.mixins.frameworks import pin_connection_utc_via_core

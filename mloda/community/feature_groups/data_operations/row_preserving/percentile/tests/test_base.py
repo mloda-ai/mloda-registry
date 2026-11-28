@@ -37,9 +37,6 @@ class TestClassAttributes:
         assert PercentileFeatureGroup.PARTITION_BY == "partition_by"
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestPercentileOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -56,7 +53,7 @@ class TestPercentileOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_percentile",
                 "PandasPercentile",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -64,7 +61,7 @@ class TestPercentileOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_percentile",
                 "PolarsLazyPercentile",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -72,7 +69,7 @@ class TestPercentileOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_percentile",
                 "DuckdbPercentile",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -80,7 +77,7 @@ class TestPercentileOperationGroup(OperationGroupTestBase):
                 "python_dict",
                 "python_dict_percentile",
                 "PythonDictPercentile",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

@@ -102,7 +102,7 @@ from pathlib import Path
 from mloda.core.runtime.flight.runner_flight_server import ParallelRunnerFlightServer
 from mloda.provider import FeatureGroup
 from mloda.user import ParallelizationMode, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 from mloda.community.extenders.openlineage import OpenLineageExtender
 from mloda.community.extenders.otel import OtelExtender
 from mloda.community.extenders.shared.termination import install_sigterm_handler

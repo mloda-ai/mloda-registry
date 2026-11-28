@@ -67,7 +67,7 @@ def _polars_lazy_data(columns: dict[str, list[int]] | None = None) -> Any:
 
 def _duckdb_data(columns: dict[str, list[int]] | None = None) -> Any:
     pytest.importorskip("duckdb")
-    from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+    from mloda.user.duckdb import DuckdbRelation
 
     from mloda.testing.feature_groups.data_operations.mixins.frameworks import duckdb_test_connection
 
@@ -77,7 +77,7 @@ def _duckdb_data(columns: dict[str, list[int]] | None = None) -> Any:
 def _sqlite_data(columns: dict[str, list[int]] | None = None) -> Any:
     import sqlite3
 
-    from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+    from mloda.user.sqlite import SqliteRelation
 
     return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), pa.table(columns or _DEFAULT_COLUMNS))
 

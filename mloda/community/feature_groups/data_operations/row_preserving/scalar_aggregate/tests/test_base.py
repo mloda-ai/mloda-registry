@@ -297,9 +297,6 @@ class TestScalarAggregateMatchValidation(MatchValidationTestBase):
         ]
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestScalarAggregateOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -316,14 +313,14 @@ class TestScalarAggregateOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_scalar_aggregate",
                 "PyArrowScalarAggregate",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "pandas",
                 "pandas_scalar_aggregate",
                 "PandasScalarAggregate",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -331,7 +328,7 @@ class TestScalarAggregateOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_scalar_aggregate",
                 "PolarsLazyScalarAggregate",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -339,7 +336,7 @@ class TestScalarAggregateOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_scalar_aggregate",
                 "DuckdbScalarAggregate",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -347,14 +344,14 @@ class TestScalarAggregateOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_scalar_aggregate",
                 "SqliteScalarAggregate",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_scalar_aggregate",
                 "PythonDictScalarAggregate",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

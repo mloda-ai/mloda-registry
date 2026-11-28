@@ -11,10 +11,8 @@ from typing import Any
 
 import pytest
 from mloda.user import Options
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
-    PythonDictFramework,
-)
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     OffsetFeatureGroup,
@@ -79,7 +77,7 @@ class TestOffsetIntegration(OperationGroupIntegrationTestMixin, DataOpsIntegrati
     @classmethod
     def several_frameworks(cls) -> list[type[Any]]:
         pytest.importorskip("polars")
-        from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+        from mloda.user.polars import PolarsLazyDataFrame
 
         return [PandasDataFrame, PolarsLazyDataFrame]
 

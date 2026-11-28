@@ -6,7 +6,7 @@ from typing import Any
 
 import polars as pl
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.string.base import (
     TRIM_WHITESPACE,

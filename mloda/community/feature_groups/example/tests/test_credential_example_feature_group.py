@@ -4,7 +4,7 @@ from typing import Any
 
 from mloda.provider import DataCreatorFeatureGroup, FeatureSet, credentials_scope
 from mloda.user import Credential, DataAccessCollection, Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.example.credential_example_feature_group import CredentialExampleFeatureGroup
 from mloda.testing.base import FeatureGroupTestBase

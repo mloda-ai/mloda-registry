@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pyarrow as pa
-from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+from mloda.user.sqlite import quote_ident
 
 if TYPE_CHECKING:
-    from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+    from mloda.user.sqlite import SqliteRelation
 
 
 def sqlite_numeric_type(arrow_type: pa.DataType, *, real: bool = False) -> str | None:

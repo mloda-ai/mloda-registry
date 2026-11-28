@@ -30,7 +30,7 @@ def pin_connection_utc_via_core(con: Any) -> None:
     import uuid
 
     from mloda.user import ParallelizationMode
-    from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
+    from mloda.user.duckdb import DuckDBFramework
 
     framework = DuckDBFramework(mode=ParallelizationMode.SYNC, children_if_root=frozenset({uuid.uuid4()}))
     framework.set_framework_connection_object(con)
@@ -133,8 +133,7 @@ class _SqliteViewAdapter(_PlainSqliteAdapter):
     """The view stands in for an earlier feature's output (a window that reorders and restores input order)."""
 
     def from_arrow(self, table: pa.Table) -> Any:
-        from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import pick_helper_column_name
-        from mloda_plugins.compute_framework.base_implementations.sql.sql_window import OrderBy
+        from mloda.user.sqlite import OrderBy, pick_helper_column_name
 
         rel = super().from_arrow(table)
         cols = list(table.column_names)
@@ -148,7 +147,7 @@ class _SqliteComputedColumnAdapter(_PlainSqliteAdapter):
     """Every input column is a view expression, so its declared type is empty."""
 
     def from_arrow(self, table: pa.Table) -> Any:
-        from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
+        from mloda.user.sqlite import quote_ident
 
         rel = super().from_arrow(table)
         cols = list(table.column_names)
@@ -275,7 +274,7 @@ class DuckdbTestMixin(AdapterTestMixin):
     adapter_class = _SharedDuckDBAdapter
 
     def get_expected_type(self) -> Any:
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         return DuckdbRelation
 
@@ -293,7 +292,7 @@ class SqliteTestMixin(AdapterTestMixin):
         return [_maybe_parse_iso_datetime(v) for v in self.adapter.column_values(result, column_name)]
 
     def get_expected_type(self) -> Any:
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         return SqliteRelation
 

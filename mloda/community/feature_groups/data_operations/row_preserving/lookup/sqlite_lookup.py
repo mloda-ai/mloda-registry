@@ -9,9 +9,7 @@ from typing import Any
 
 import pyarrow as pa
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import pick_helper_column_name, quote_ident
-from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
-from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+from mloda.user.sqlite import SqliteFramework, SqliteRelation, pick_helper_column_name, quote_ident
 
 from mloda.community.feature_groups.data_operations.row_preserving.lookup.base import (
     LookupFeatureGroup,

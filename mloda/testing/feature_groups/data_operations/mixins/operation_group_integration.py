@@ -23,14 +23,12 @@ from mloda.testing.feature_groups.data_operations.integration import (
     enabled_with_implementations,
 )
 
-PYARROW_TABLE = "mloda_plugins.compute_framework.base_implementations.pyarrow.table:PyArrowTable"
-PANDAS_DATAFRAME = "mloda_plugins.compute_framework.base_implementations.pandas.dataframe:PandasDataFrame"
-POLARS_LAZY_DATAFRAME = "mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe:PolarsLazyDataFrame"
-SQLITE_FRAMEWORK = "mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework:SqliteFramework"
+PYARROW_TABLE = "mloda.user.pyarrow:PyArrowTable"
+PANDAS_DATAFRAME = "mloda.user.pandas:PandasDataFrame"
+POLARS_LAZY_DATAFRAME = "mloda.user.polars:PolarsLazyDataFrame"
+SQLITE_FRAMEWORK = "mloda.user.sqlite:SqliteFramework"
 SQLITE_DATA_CREATOR = "mloda.testing.data_creator.sqlite:SqliteDataOpsTestDataCreator"
-PYTHON_DICT_FRAMEWORK = (
-    "mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework:PythonDictFramework"
-)
+PYTHON_DICT_FRAMEWORK = "mloda.user.python_dict:PythonDictFramework"
 
 
 @dataclass(frozen=True)
@@ -126,7 +124,7 @@ class OperationGroupIntegrationTestMixin(DataOpsIntegrationTestBase):
     def several_frameworks(cls) -> list[type[Any]]:
         """The frameworks enabled together in the several-frameworks run."""
         pytest.importorskip("pandas")
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         return [*cls.pipeline_compute_frameworks(), PandasDataFrame]
 
@@ -161,7 +159,7 @@ class OperationGroupIntegrationTestMixin(DataOpsIntegrationTestBase):
     def test_group_is_rejected_when_none_of_its_frameworks_is_enabled(self) -> None:
         """An operation group with a loaded Implementation fails on a framework it has no Implementation for."""
         pytest.importorskip("polars")
-        from mloda_plugins.compute_framework.base_implementations.polars.dataframe import PolarsDataFrame
+        from mloda.user.polars import PolarsDataFrame
 
         from mloda.testing.data_creator.polars import PolarsDataOpsTestDataCreator
 

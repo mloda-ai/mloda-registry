@@ -7,7 +7,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.compute as pc
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.pyarrow_helpers import nan_safe_not_equal
 from mloda.community.feature_groups.data_operations.row_preserving.ffill.base import FfillFeatureGroup

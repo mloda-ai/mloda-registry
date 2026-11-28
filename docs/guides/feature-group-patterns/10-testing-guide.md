@@ -40,8 +40,8 @@ from typing import Any
 
 from mloda.provider import DataCreatorFeatureGroup, FeatureChainParserMixin, FeatureGroup, FeatureSet
 from mloda.user import Options
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.python_dict import PythonDictFramework
 
 
 class MyFeature(DataCreatorFeatureGroup):
@@ -318,7 +318,7 @@ import pytest
 
 from mloda.provider import ApiDataFG, FeatureGroup, FeatureSet
 from mloda.user import Feature, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 KEEP_CLEAR = {"Claude"}  # a word the model misreads as a name; the group drops it
 
@@ -408,8 +408,8 @@ from typing import Any
 
 from mloda.provider import DataCreatorFeatureGroup, FeatureGroup, FeatureSet
 from mloda.user import Feature, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
 import pytest
 
 from mloda.testing.feature_groups.data_operations.base import divergent_subtypes
@@ -485,7 +485,7 @@ from pathlib import Path
 
 from mloda.steward import check_plan_lock, write_plan_lock
 from mloda.user import Feature, ParallelizationMode, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 LOCK = Path(__file__).with_name("my_recipe.plan.lock.json")
 
@@ -514,7 +514,7 @@ from typing import Any
 import pytest
 from mloda.provider import DataCreatorFeatureGroup, FeatureGroup, FeatureSet
 from mloda.user import Feature, FeatureName, JoinSpec, Link, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 
 class Guide10Sales(DataCreatorFeatureGroup):

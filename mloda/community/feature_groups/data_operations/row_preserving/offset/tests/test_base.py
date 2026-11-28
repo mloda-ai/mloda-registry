@@ -59,9 +59,6 @@ class TestClassAttributes:
         assert OffsetFeatureGroup.MAX_IN_FEATURES == 1
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestOffsetOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -78,7 +75,7 @@ class TestOffsetOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_offset",
                 "PandasOffset",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -86,7 +83,7 @@ class TestOffsetOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_offset",
                 "PolarsLazyOffset",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -94,7 +91,7 @@ class TestOffsetOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_offset",
                 "DuckdbOffset",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -102,14 +99,14 @@ class TestOffsetOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_offset",
                 "SqliteOffset",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_offset",
                 "PythonDictOffset",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

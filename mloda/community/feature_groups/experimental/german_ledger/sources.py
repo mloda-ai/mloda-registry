@@ -9,7 +9,7 @@ from typing import Any
 import pyarrow as pa
 from mloda.provider import FeatureChainParserMixin, FeatureGroup, FeatureSet, HookContext, get_all_subclasses
 from mloda.user import Feature, Options
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from .reader import InadmissibleTotal as InadmissibleTotal
 from .reader import _ReaderJournal, refuse_unadmitted

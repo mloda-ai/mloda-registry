@@ -279,7 +279,7 @@ from typing import Any, ClassVar
 from mloda.provider import ClaimRoute, FeatureSet, NamePolicy, SourceFeatureGroup, SourceMatch
 from mloda.steward import resolve_feature
 from mloda.user import DataAccessCollection, Feature, Options, PluginCollector
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 
 class StationFG(SourceFeatureGroup):
@@ -445,7 +445,7 @@ import pytest
 
 from mloda.steward import resolve_feature
 from mloda.user import Credential, DataAccessCollection, Feature, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 
 def test_pointer_reaches_the_group() -> None:

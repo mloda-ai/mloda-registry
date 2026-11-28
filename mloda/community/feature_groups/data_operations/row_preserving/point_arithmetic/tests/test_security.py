@@ -229,7 +229,7 @@ class TestDivideByZeroPerRow:
 
     def test_duckdb_divide_by_zero_per_row(self) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.duckdb_point_arithmetic import (
             DuckdbPointArithmetic,
@@ -249,7 +249,7 @@ class TestDivideByZeroPerRow:
     def test_sqlite_divide_by_zero_per_row(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.sqlite_point_arithmetic import (
             SqlitePointArithmetic,
@@ -304,7 +304,7 @@ class TestMissingInFeatures:
 
     def test_duckdb_rejects_one_in_feature(self) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.duckdb_point_arithmetic import (
             DuckdbPointArithmetic,
@@ -322,7 +322,7 @@ class TestMissingInFeatures:
     def test_sqlite_rejects_one_in_feature(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.sqlite_point_arithmetic import (
             SqlitePointArithmetic,
@@ -415,7 +415,7 @@ class TestReservedColumnAcceptedAllBackends:
 
     def test_duckdb_accepts_reserved_column(self) -> None:
         duckdb = pytest.importorskip("duckdb")
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.duckdb_point_arithmetic import (
             DuckdbPointArithmetic,
@@ -434,7 +434,7 @@ class TestReservedColumnAcceptedAllBackends:
     def test_sqlite_accepts_reserved_column(self) -> None:
         import sqlite3
 
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import SqliteRelation
+        from mloda.user.sqlite import SqliteRelation
 
         from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.sqlite_point_arithmetic import (
             SqlitePointArithmetic,

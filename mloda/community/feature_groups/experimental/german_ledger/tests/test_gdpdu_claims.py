@@ -16,7 +16,7 @@ import pyarrow as pa
 import pytest
 from mloda.provider import CoreDeclineCode, FeatureSet
 from mloda.user import DataAccessCollection, Feature, FeatureResolutionError, Options, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.experimental.german_ledger.datev import DatevExtfReader
 from mloda.community.feature_groups.experimental.german_ledger.policy import (

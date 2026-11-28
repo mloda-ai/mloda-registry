@@ -51,8 +51,8 @@ class TestResolveFeatureIntegration:
         pytest.importorskip("pandas")
         from mloda.steward import resolve_feature
         from mloda.user import PluginCollector
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+        from mloda.user.pandas import PandasDataFrame
+        from mloda.user.sqlite import SqliteFramework
 
         from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
             ScalarAggregateFeatureGroup,
@@ -89,9 +89,9 @@ class TestResolveFeatureIntegration:
         pytest.importorskip("pandas")
         pytest.importorskip("duckdb")
 
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-        from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+        from mloda.user.duckdb import DuckDBFramework
+        from mloda.user.pandas import PandasDataFrame
+        from mloda.user.sqlite import SqliteFramework
 
         from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
             FrameAggregateFeatureGroup,

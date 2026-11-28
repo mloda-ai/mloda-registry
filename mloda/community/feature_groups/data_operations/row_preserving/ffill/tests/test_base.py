@@ -68,9 +68,6 @@ class TestOrderByArity(ScalarArityTestBase):
         return extract_column(result, FEATURE_NAME)
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestFfillOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -87,7 +84,7 @@ class TestFfillOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_ffill",
                 "DuckdbFfill",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -95,7 +92,7 @@ class TestFfillOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_ffill",
                 "PandasFfill",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -103,7 +100,7 @@ class TestFfillOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_ffill",
                 "PolarsLazyFfill",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -111,21 +108,21 @@ class TestFfillOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_ffill",
                 "PyArrowFfill",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_ffill",
                 "PythonDictFfill",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
             ImplSpec(
                 "sqlite",
                 "sqlite_ffill",
                 "SqliteFfill",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
         ]

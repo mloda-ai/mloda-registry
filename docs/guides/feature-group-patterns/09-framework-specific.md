@@ -38,8 +38,8 @@ from mloda.provider import (
     OperationFeatureGroup,
 )
 from mloda.user import Feature, PluginLoader, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
 
 
 class DoubledFeatureGroup(FeatureChainParserMixin, OperationFeatureGroup):
@@ -166,8 +166,8 @@ from mloda.provider import (
     SubtypeDeclaration,
     property_spec,
 )
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
 
 
 class ColumnTotal(FeatureChainParserMixin, OperationFeatureGroup):
@@ -292,7 +292,7 @@ A group that runs on one framework only still uses `compute_framework_rule()`:
 
 ```python
 from mloda.provider import ComputeFramework, FeatureGroup
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+from mloda.user.pandas import PandasDataFrame
 
 
 class PandasOnlyGroup(FeatureGroup):
@@ -307,14 +307,14 @@ class PandasOnlyGroup(FeatureGroup):
 
 | Framework | Import Path |
 |-----------|-------------|
-| PythonDict | `mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework.PythonDictFramework` |
-| Pandas | `mloda_plugins.compute_framework.base_implementations.pandas.dataframe.PandasDataFrame` |
-| Polars | `mloda_plugins.compute_framework.base_implementations.polars.dataframe.PolarsDataFrame` |
-| Polars Lazy | `mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe.PolarsLazyDataFrame` |
-| PyArrow | `mloda_plugins.compute_framework.base_implementations.pyarrow.table.PyArrowTable` |
-| DuckDB | `mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework.DuckDBFramework` |
-| SQLite | `mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework.SqliteFramework` |
-| Spark | `mloda_plugins.compute_framework.base_implementations.spark.spark_framework.SparkFramework` |
+| PythonDict | `mloda.user.python_dict.PythonDictFramework` |
+| Pandas | `mloda.user.pandas.PandasDataFrame` |
+| Polars | `mloda.user.polars.PolarsDataFrame` |
+| Polars Lazy | `mloda.user.polars.PolarsLazyDataFrame` |
+| PyArrow | `mloda.user.pyarrow.PyArrowTable` |
+| DuckDB | `mloda.user.duckdb.DuckDBFramework` |
+| SQLite | `mloda.user.sqlite.SqliteFramework` |
+| Spark | `mloda.user.spark.SparkFramework` |
 
 ## Real Implementations
 

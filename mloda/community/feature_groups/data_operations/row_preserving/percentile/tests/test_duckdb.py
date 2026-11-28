@@ -29,7 +29,7 @@ class TestDuckdbPercentileColumnCaseMismatch:
     """Case-mismatched source column names are rejected up front on every backend."""
 
     def test_case_mismatched_column_rejected(self) -> None:
-        from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
+        from mloda.user.duckdb import DuckdbRelation
 
         from mloda.testing.feature_groups.data_operations.helpers import (
             arrow_table_of,

@@ -29,7 +29,7 @@ from mloda.provider import (
     record_match_rejection,
 )
 from mloda.user import DataAccessCollection, Options
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 
 INDEX_NAME = "index.xml"
 

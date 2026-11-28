@@ -551,7 +551,7 @@ def test_data_ops_feature_group_class_returns_a_feature_group_class_itself() -> 
 
 def test_calculate_with_and_feature_group_of_for_an_implementation() -> None:
     from mloda.provider import Implementation, OperationFeatureGroup, get_all_subclasses
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 
     class _ProbeGroup(OperationFeatureGroup):
         pass
@@ -588,7 +588,7 @@ def test_calculate_with_runs_an_implementation_on_the_passed_group() -> None:
     import gc
 
     from mloda.provider import Implementation, OperationFeatureGroup, get_all_subclasses
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 
     class _ProbeGroup(OperationFeatureGroup):
         pass
@@ -736,7 +736,7 @@ def _make_impl(
 ) -> tuple[Any, Any]:
     """A throwaway (group, implementation) pair; use ``_with_probe_impl`` so it is unregistered again."""
     from mloda.provider import Implementation, OperationFeatureGroup
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 
     class _ProbeGroup(OperationFeatureGroup):
         pass
@@ -867,12 +867,10 @@ def test_pipeline_compute_frameworks_defaults_to_the_compute_framework_class() -
 def test_nan_is_null_defaults_from_the_run_frameworks(
     output: str, pipeline: tuple[str, ...] | None, expected: bool
 ) -> None:
-    from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
-    from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
-        PythonDictFramework,
-    )
-    from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
+    from mloda.user.pandas import PandasDataFrame
+    from mloda.user.pyarrow import PyArrowTable
+    from mloda.user.python_dict import PythonDictFramework
+    from mloda.user.sqlite import SqliteFramework
 
     from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase
 
@@ -998,7 +996,7 @@ def test_framework_rejection_loads_group_implementations_before_reading_framewor
 ) -> None:
     """The rejection test loads the group's Implementations before it reads the group's frameworks."""
     pytest.importorskip("polars")
-    from mloda_plugins.compute_framework.base_implementations.polars.dataframe import PolarsDataFrame
+    from mloda.user.polars import PolarsDataFrame
 
     from mloda.testing.feature_groups.data_operations import integration
     from mloda.testing.feature_groups.data_operations.mixins.operation_group_integration import (
@@ -1101,7 +1099,7 @@ class TestEnabledWithImplementations:
 
 
 def _capability_host(impl: Any) -> Any:
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda.user.pyarrow import PyArrowTable
 
     from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 

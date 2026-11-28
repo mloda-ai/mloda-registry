@@ -19,8 +19,8 @@ from typing import Any
 import pyarrow as pa
 import pytest
 from mloda.user import DataType, Feature, FeatureResolutionError, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.aggregation.base import (
     AggregationFeatureGroup,
@@ -298,7 +298,7 @@ class TestIntegrationMedianAggType:
         """Median runs end-to-end on Pandas when it is enabled next to PyArrow."""
         pytest.importorskip("pandas")
         import pandas as pd
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         plugin_collector = enabled_with_implementations({PyArrowDataOpsTestDataCreator, AggregationFeatureGroup})
 
@@ -358,7 +358,7 @@ class TestImplementationPin:
         """
         pytest.importorskip("pandas")
         import pandas as pd
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         from mloda.community.feature_groups.data_operations.aggregation.pandas_aggregation import PandasAggregation
 
@@ -380,7 +380,7 @@ class TestImplementationPin:
         """Core's PandasAggregation shares the bare name, so pinning by it names several loaded classes."""
         pytest.importorskip("pandas")
         from mloda.provider import ImplementationPinError
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         importlib.import_module("mloda_plugins.feature_group.experimental.aggregated_feature_group.pandas")
         feature = self._feature(implementation="PandasAggregation")

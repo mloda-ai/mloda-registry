@@ -154,7 +154,7 @@ from mloda.provider import (
     property_spec,
     read_credential,
 )
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 
 class CredentialExampleFeatureGroup(FeatureChainParserMixin, FeatureGroup):

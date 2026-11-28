@@ -12,10 +12,8 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pytest
 from mloda.user import Feature, FeatureResolutionError, Options, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
-    PythonDictFramework,
-)
+from mloda.user.pyarrow import PyArrowTable
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
@@ -345,7 +343,7 @@ class TestFrameAggregateResolveTimeRejection:
 
     def test_pandas_month_window_is_rejected(self) -> None:
         pytest.importorskip("pandas")
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         self._assert_rejected_with_control(
             "value_int__sum_1_month_window",
@@ -356,7 +354,7 @@ class TestFrameAggregateResolveTimeRejection:
 
     def test_polars_lazy_cumstd_is_rejected(self) -> None:
         pytest.importorskip("polars")
-        from mloda_plugins.compute_framework.base_implementations.polars.lazy_dataframe import PolarsLazyDataFrame
+        from mloda.user.polars import PolarsLazyDataFrame
 
         self._assert_rejected_with_control(
             "value_int__cumstd",
@@ -385,7 +383,7 @@ class TestFrameAggregateDstWindowRejection:
 
     def test_pandas_day_window_across_a_dst_change_raises_naming_column_and_zone(self) -> None:
         pytest.importorskip("pandas")
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         collector = enabled_with_implementations({_NewYorkOrderColumnCreator, FrameAggregateFeatureGroup})
         options = Options(

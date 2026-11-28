@@ -139,9 +139,7 @@ from typing import Any, ClassVar
 
 from mloda.provider import ClaimRoute, ComputeFramework, FeatureSet, NamePolicy, SourceFeatureGroup, SourceMatch
 from mloda.user import DataAccessCollection, Feature, Options, mloda
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 
 class KgSourceFG(SourceFeatureGroup):
@@ -248,7 +246,7 @@ Resolve each value with `resolve_feature` instead of running it ([Debugging Matc
 ```python
 from mloda.steward import resolve_feature
 from mloda.user import Feature, Options, PluginCollector
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import PythonDictFramework
+from mloda.user.python_dict import PythonDictFramework
 
 
 def test_faiss_resolves_to_exactly_one_sibling() -> None:

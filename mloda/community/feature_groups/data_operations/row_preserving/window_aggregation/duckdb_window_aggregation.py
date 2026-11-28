@@ -5,10 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import DuckDBFramework
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_relation import DuckdbRelation
-from mloda_plugins.compute_framework.base_implementations.sql.sql_utils import quote_ident
-from mloda_plugins.compute_framework.base_implementations.sql.sql_window import Unbounded, WindowFrame
+from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, Unbounded, WindowFrame, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_window, with_input_position
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error

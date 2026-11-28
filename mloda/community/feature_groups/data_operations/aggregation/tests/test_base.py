@@ -56,9 +56,6 @@ class TestClassAttributes:
         assert AggregationFeatureGroup.MAX_IN_FEATURES == 1
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestAggregationOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -71,14 +68,12 @@ class TestAggregationOperationGroup(OperationGroupTestBase):
     @classmethod
     def implementations(cls) -> list[ImplSpec]:
         return [
-            ImplSpec(
-                "pyarrow", "pyarrow_aggregation", "PyArrowAggregation", f"{_ENGINE}.pyarrow.table", "PyArrowTable"
-            ),
+            ImplSpec("pyarrow", "pyarrow_aggregation", "PyArrowAggregation", "mloda.user.pyarrow", "PyArrowTable"),
             ImplSpec(
                 "pandas",
                 "pandas_aggregation",
                 "PandasAggregation",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -86,7 +81,7 @@ class TestAggregationOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_aggregation",
                 "PolarsLazyAggregation",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -94,7 +89,7 @@ class TestAggregationOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_aggregation",
                 "DuckdbAggregation",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -102,14 +97,14 @@ class TestAggregationOperationGroup(OperationGroupTestBase):
                 "sqlite",
                 "sqlite_aggregation",
                 "SqliteAggregation",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_aggregation",
                 "PythonDictAggregation",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
         ]

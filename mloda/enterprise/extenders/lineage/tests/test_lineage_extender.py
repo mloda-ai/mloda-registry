@@ -25,7 +25,7 @@ from mloda.provider import (
 )
 from mloda.steward import Extender, ExtenderHook, verified_context
 from mloda.user import DataType, Feature, FeatureName, Options, PluginCollector, mloda
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pyarrow import PyArrowTable
 from mloda_plugins.feature_group.input_data.file_formats.csv_fg import CsvFG
 from openlineage.client.client import OpenLineageClient
 from openlineage.client.event_v2 import InputDataset, OutputDataset, RunEvent, RunState

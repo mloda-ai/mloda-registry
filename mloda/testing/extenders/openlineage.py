@@ -872,7 +872,7 @@ class OpenLineageExtenderTestMixin(ExtenderContractTestMixin, suite_base=True):
 
     def test_openlineage_run_all_lists_a_flagged_result_conversion_in_potential_nan_null_loss(self) -> None:
         pytest.importorskip("pandas")
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         client, transport = make_recording_client()
         session = prepare_value_int(self.make_openlineage_extender(client), output_framework=PandasDataFrame)

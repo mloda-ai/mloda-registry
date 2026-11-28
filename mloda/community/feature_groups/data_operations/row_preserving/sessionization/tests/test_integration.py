@@ -25,8 +25,8 @@ pd = pytest.importorskip("pandas")
 
 from mloda.provider import ComputeFramework, DataCreatorFeatureGroup, FeatureSet
 from mloda.user import Options
-from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
-from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+from mloda.user.pandas import PandasDataFrame
+from mloda.user.pyarrow import PyArrowTable
 
 # Loads the Implementations that serve the group.
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization import (

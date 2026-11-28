@@ -245,9 +245,6 @@ class TestSourceExtraction:
         assert result == {Feature("a__b")}
 
 
-_ENGINE = "mloda_plugins.compute_framework.base_implementations"
-
-
 class TestSessionizationOperationGroup(OperationGroupTestBase):
     @classmethod
     def feature_group_class(cls) -> Any:
@@ -264,7 +261,7 @@ class TestSessionizationOperationGroup(OperationGroupTestBase):
                 "duckdb",
                 "duckdb_sessionization",
                 "DuckdbSessionization",
-                f"{_ENGINE}.duckdb.duckdb_framework",
+                "mloda.user.duckdb",
                 "DuckDBFramework",
                 dependency="duckdb",
             ),
@@ -272,7 +269,7 @@ class TestSessionizationOperationGroup(OperationGroupTestBase):
                 "pandas",
                 "pandas_sessionization",
                 "PandasSessionization",
-                f"{_ENGINE}.pandas.dataframe",
+                "mloda.user.pandas",
                 "PandasDataFrame",
                 dependency="pandas",
             ),
@@ -280,7 +277,7 @@ class TestSessionizationOperationGroup(OperationGroupTestBase):
                 "polars_lazy",
                 "polars_lazy_sessionization",
                 "PolarsLazySessionization",
-                f"{_ENGINE}.polars.lazy_dataframe",
+                "mloda.user.polars",
                 "PolarsLazyDataFrame",
                 dependency="polars",
             ),
@@ -288,21 +285,21 @@ class TestSessionizationOperationGroup(OperationGroupTestBase):
                 "pyarrow",
                 "pyarrow_sessionization",
                 "PyArrowSessionization",
-                f"{_ENGINE}.pyarrow.table",
+                "mloda.user.pyarrow",
                 "PyArrowTable",
             ),
             ImplSpec(
                 "python_dict",
                 "python_dict_sessionization",
                 "PythonDictSessionization",
-                f"{_ENGINE}.python_dict.python_dict_framework",
+                "mloda.user.python_dict",
                 "PythonDictFramework",
             ),
             ImplSpec(
                 "sqlite",
                 "sqlite_sessionization",
                 "SqliteSessionization",
-                f"{_ENGINE}.sqlite.sqlite_framework",
+                "mloda.user.sqlite",
                 "SqliteFramework",
             ),
         ]
