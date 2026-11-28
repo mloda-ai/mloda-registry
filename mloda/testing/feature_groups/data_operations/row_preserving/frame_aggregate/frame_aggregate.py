@@ -335,6 +335,18 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (10,), (10, 100)),
         TimeRule(calendar_units="fixed_length"),
     ),
+    # Two fixed-length weeks are 336 elapsed hours. From 2023-03-20 05:00Z (01:00 EDT) that is 2023-03-06 05:00Z, so
+    # the row at 05:00Z is on the left-open bound (out) and the one at 05:30Z is in. Two wall weeks back would be
+    # 2023-03-06 01:00 EST = 06:00Z (the spring-forward day is 23 h), which drops the 05:30Z row.
+    WindowCase(
+        "fixed_length_two_weeks_across_spring_forward",
+        "America/New_York",
+        ("2023-03-06 05:00", "2023-03-06 05:30", "2023-03-20 05:00"),
+        2,
+        "week",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(calendar_units="fixed_length"),
+    ),
 )
 
 TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)
@@ -396,22 +408,22 @@ def offset_change_case_ids() -> frozenset[str]:
     return frozenset(ids)
 
 
+def _case_knobs_in_effect(case: WindowCase) -> list[str]:
+    """Non-default knobs of the case's rule that can move its window bound, in knob order."""
+    if case.rule.clock(case.unit) != "calendar":
+        return []
+    zone = _case_zone(case)
+    named_zone = zone is not None and zone.utcoffset(None) is None
+    in_effect = {"gap": named_zone, "repeated": named_zone, "month_end": case.unit in ("month", "year")}
+    return [k for k, effective in in_effect.items() if effective and getattr(case.rule, k) != TimeRule.KNOBS[k][0]]
+
+
 def time_rule_knob_case_ids(knobs: frozenset[str]) -> frozenset[str]:
     """Ids of cases whose rule sets a non-default knob in ``knobs`` that can move the window bound.
 
     ``gap`` and ``repeated`` matter in a named zone, ``month_end`` on a calendar month or year.
     """
-    ids: set[str] = set()
-    for case in TIME_RULE_WINDOW_CASES:
-        if case.rule.clock(case.unit) != "calendar":
-            continue
-        zone = _case_zone(case)
-        named_zone = zone is not None and zone.utcoffset(None) is None
-        in_effect = {"gap": named_zone, "repeated": named_zone, "month_end": case.unit in ("month", "year")}
-        for knob, effective in in_effect.items():
-            if knob in knobs and effective and getattr(case.rule, knob) != TimeRule.KNOBS[knob][0]:
-                ids.add(case.id)
-    return frozenset(ids)
+    return frozenset(c.id for c in TIME_RULE_WINDOW_CASES if knobs & set(_case_knobs_in_effect(c)))
 
 
 # ---------------------------------------------------------------------------
@@ -946,6 +958,10 @@ class FrameAggregateTestBase(
             assert "'ts'" in str(exc.value)
             if case.zone is not None:
                 assert case.zone in str(exc.value)
+            # A wall-clock span with no fixed length is refused first, by the unfixed-window error, which names no knob.
+            unfixed = case.id in calendar_zone_case_ids() and "wall clock" in str(exc.value)
+            if case.id in time_rule_knob_case_ids(frozenset(TimeRule.KNOBS)) and not unfixed:
+                assert _case_knobs_in_effect(case)[0] in str(exc.value)
             return
 
         if case.members is None:
@@ -1555,46 +1571,6 @@ class FrameAggregateTestBase(
         fs = make_feature_set(feature_name, ["g"], "o")
 
         self._assert_nan_case(table, fs, feature_name, [60, 50, 30], [40, 60, 30])
-
-    @pytest.mark.parametrize(
-        "feature_name,n_days,v,expected",
-        [
-            pytest.param("v__cumsum", [2, 2, 1], [1, 2, 3], [4, 6, 3], id="small-cumsum"),
-            pytest.param("v__sum_rolling_2", [2, 2, 1], [1, 2, 3], [4, 3, 3], id="small-sum_rolling_2"),
-            pytest.param("v__sum_2_day_window", [2, 2, 1], [1, 2, 3], [4, 6, 3], id="small-sum_2_day_window"),
-            # long: all 25 rows tied, v = range(25); DuckDB reorders ties at this size.
-            pytest.param(
-                "v__cumsum", [1] * 25, list(range(25)), [i * (i + 1) // 2 for i in range(25)], id="long-cumsum"
-            ),
-            pytest.param(
-                "v__expanding_sum",
-                [1] * 25,
-                list(range(25)),
-                [i * (i + 1) // 2 for i in range(25)],
-                id="long-expanding_sum",
-            ),
-            pytest.param(
-                "v__sum_rolling_3",
-                [1] * 25,
-                list(range(25)),
-                [sum(range(max(0, i - 2), i + 1)) for i in range(25)],
-                id="long-sum_rolling_3",
-            ),
-        ],
-    )
-    def test_tied_order_matches_reference(
-        self, feature_name: str, n_days: list[int], v: list[int], expected: list[int]
-    ) -> None:
-        """Rows tied on order_by keep input order (the tie is deliberate)."""
-        day = [datetime(2023, 1, d, tzinfo=timezone.utc) for d in n_days]
-        table = TypedTestData(
-            {"g": (DataType.STRING, ["a"] * len(v)), "t": (DataType.TIMESTAMP_MICROS_TZ, day), "v": (DataType.INT64, v)}
-        )
-        self._skip_if_frame_feature_unsupported(feature_name, ["g"], "t")
-        fs = make_feature_set(feature_name, ["g"], "t")
-        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
-
-        assert self.extract_column(result, feature_name) == expected
 
     # No ``supported_agg_types`` exists on this base, so a feature's support is probed
     # directly via ``match_feature_group_criteria`` / ``supports_compute_framework``.

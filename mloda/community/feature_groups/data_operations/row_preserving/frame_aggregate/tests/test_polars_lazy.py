@@ -64,6 +64,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             ("value__std_rolling_3", Options()),
             ("value__var_rolling_3", Options()),
             ("value__median_7_day_window", Options()),
+            ("value_time_frame", time_frame_options("month")),
             *(("value_frame", config_frame_options(t, "rolling")) for t in ("std", "var", "median")),
         )
 

@@ -5,12 +5,15 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
+from datetime import timedelta, timezone, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from mloda.provider import (
     FeatureChainParserMixin,
     FeatureSet,
+    TimeRule,
     collect_match_rejections,
     is_match_abort,
 )
@@ -21,14 +24,18 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
     _AGGREGATION_TYPES,
     FrameAggregateFeatureGroup,
     _resolve_frame_agg_type,
+    time_rule_knob_in_effect,
 )
 from mloda.testing.feature_groups.data_operations.helpers import load_implementation, make_feature_set
 from mloda.testing.feature_groups.data_operations.match_validation import MatchValidationTestBase, TokenCase
 from mloda.testing.feature_groups.data_operations.operation_group import ImplSpec, OperationGroupTestBase
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
+    TIME_RULE_WINDOW_CASES,
     FrameAggregateTestBase,
+    _case_zone,
     config_frame_options,
     time_frame_options,
+    time_rule_knob_case_ids,
 )
 from mloda.testing.operation_group_shape import Probe
 
@@ -1278,3 +1285,78 @@ class TestImplementationAccepts:
         assert impl.accepts("value__cumstd", _ROLLING_OPTIONS)
         assert impl.accepts("value_time_frame", time_frame_options("year"))
         assert impl.accepts("value_frame", config_frame_options("median", "cumulative"))
+
+
+_NY = ZoneInfo("America/New_York")
+_FIXED = timezone(timedelta(hours=5))
+
+
+class TestTimeRuleKnobInEffect:
+    """Which non-default knob can move a window bound, given the rule, unit and zone."""
+
+    @pytest.mark.parametrize("rule", [TimeRule(gap="raise"), TimeRule(repeated="later")], ids=["gap", "repeated"])
+    @pytest.mark.parametrize("zone", [None, _FIXED], ids=["naive", "fixed_offset"])
+    def test_zone_knobs_are_inert_without_a_named_zone(self, rule: TimeRule, zone: tzinfo | None) -> None:
+        assert time_rule_knob_in_effect(rule, "day", zone) is None
+
+    @pytest.mark.parametrize(
+        ("rule", "unit"),
+        [
+            (TimeRule(gap="raise", repeated="raise"), "hour"),
+            (TimeRule(calendar_units="fixed_length", gap="raise", repeated="raise"), "day"),
+            (TimeRule(calendar_units="fixed_length", month_end="raise"), "month"),
+        ],
+        ids=["hour", "fixed_length_day", "fixed_length_month"],
+    )
+    def test_elapsed_clock_has_no_knob_in_effect(self, rule: TimeRule, unit: str) -> None:
+        assert time_rule_knob_in_effect(rule, unit, _NY) is None
+
+    @pytest.mark.parametrize(("unit", "expected"), [("month", "month_end"), ("year", "month_end"), ("day", None)])
+    def test_month_end_raise_matters_on_month_and_year_only(self, unit: str, expected: str | None) -> None:
+        assert time_rule_knob_in_effect(TimeRule(month_end="raise"), unit, None) == expected
+
+    @pytest.mark.parametrize("repeated", ["earlier", "later", "raise"])
+    def test_repeated_in_a_named_zone(self, repeated: str) -> None:
+        assert time_rule_knob_in_effect(TimeRule(repeated=repeated), "day", _NY) == "repeated"
+
+    def test_gap_in_a_named_zone(self) -> None:
+        assert time_rule_knob_in_effect(TimeRule(gap="raise"), "day", _NY) == "gap"
+
+
+class TestFrameAcceptsMonthEndRaise:
+    """With ``month_end_raise=False``, ``frame_accepts`` declines month_end="raise" on a calendar month or year."""
+
+    @staticmethod
+    def _accepts(unit: str, time_rule: dict[str, str] | None) -> bool:
+        return FrameAggregateFeatureGroup.frame_accepts(
+            "value_time_frame", time_frame_options(unit, time_rule), month_end_raise=False
+        )
+
+    @pytest.mark.parametrize("unit", ["month", "year"])
+    def test_declines_calendar_month_end_raise(self, unit: str) -> None:
+        assert self._accepts(unit, {"month_end": "raise"}) is False
+
+    @pytest.mark.parametrize("unit", ["month", "year"])
+    def test_accepts_fixed_length_month_end_raise(self, unit: str) -> None:
+        assert self._accepts(unit, {"month_end": "raise", "calendar_units": "fixed_length"}) is True
+
+    def test_accepts_day_window_with_month_end_raise(self) -> None:
+        assert self._accepts("day", {"month_end": "raise"}) is True
+
+    def test_accepts_invalid_time_rule_for_the_match_guard_to_reject(self) -> None:
+        assert self._accepts("month", {"month_end": "bogus"}) is True
+
+    def test_accepts_month_window_without_time_rule(self) -> None:
+        assert self._accepts("month", None) is True
+
+
+class TestTimeRuleKnobParity:
+    """The kit's case-id helper and the production knob helper must agree case by case."""
+
+    def test_knob_case_ids_match_the_production_helper(self) -> None:
+        knobs = frozenset({"gap", "repeated", "month_end"})
+        production = frozenset(
+            c.id for c in TIME_RULE_WINDOW_CASES if time_rule_knob_in_effect(c.rule, c.unit, _case_zone(c)) is not None
+        )
+        assert production
+        assert time_rule_knob_case_ids(knobs) == production
