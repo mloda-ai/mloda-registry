@@ -243,7 +243,7 @@ def _resolve_test_ref(ref: str) -> None:
     suffixed = re.fullmatch(r"(\w+)\[(.+)\]", parts[-1])
     if suffixed:
         leaf_name, row_id = suffixed.group(1), suffixed.group(2)
-        if leaf_name != "test_mixin_pinned_row" or len(parts) != 3:
+        if leaf_name != "test_mixin_pinned_row" or len(parts) != 3 or not parts[1].startswith("Test"):
             raise AssertionError(
                 f"a [row id] suffix is only allowed on <path>::<TestClass>::test_mixin_pinned_row: {ref!r}"
             )
@@ -556,9 +556,12 @@ def test_resolve_test_ref_checks_pinned_row_suffix() -> None:
         _resolve_test_ref(f"{path}::TestPythonDictRank::test_mixin_pinned_divergences_name_rows[{row_id}]")
     with pytest.raises(AssertionError, match="only allowed on"):
         _resolve_test_ref(f"{path}::test_mixin_pinned_row[{row_id}]")
+    base_path = "mloda/testing/feature_groups/data_operations/row_preserving/rank/rank.py"
+    with pytest.raises(AssertionError, match="only allowed on"):
+        _resolve_test_ref(f"{base_path}::RankTestBase::test_mixin_pinned_row[{row_id}]")
 
 
-# --- every twin with pins is declared ----------------------------------------
+# --- every pinned row is declared --------------------------------------------
 
 
 def _node_id(cls: type) -> str:

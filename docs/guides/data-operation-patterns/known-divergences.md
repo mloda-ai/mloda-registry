@@ -679,7 +679,15 @@ regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_pandas.py::TestPandasPointArithmetic::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_sqlite.py::TestSqlitePointArithmetic::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[20-partition_keys-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_pandas.py::TestPandasRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
 - mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[20-partition_keys-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[3-order_tiers-o__row_number_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[4-order_tiers-o__rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[5-order_tiers-o__dense_rank_ranked]
+- mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_sqlite.py::TestSqliteRank::test_mixin_pinned_row[17-top_bottom-o__top_2_ranked]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[20-nan-v__resample_1_hour_min]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[21-nan-v__resample_1_hour_max]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pandas.py::TestPandasResample::test_mixin_pinned_row[24-partition_keys-v__resample_1_hour_sum]
@@ -768,7 +776,7 @@ regression_test:
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[25-partition_keys-v__resample_1_hour_sum]
 -->
 
-- **Operations**: `aggregation` (partition key row 8) and `resample` (rows 1, 7, 24 and, on DuckDB, 25).
+- **Operations**: `aggregation` (partition key row 8 and, on DuckDB, 11) and `resample` (rows 1, 7, 24 and, on DuckDB, 25).
 - **Native behavior**: Pandas groupby sorts the keys and DuckDB orders by the partition columns (`rel.order(partition_cols)`), so groups come out sorted, with a NaN key after every real key. The reference keeps first-occurrence order.
 - **Mitigation kind**: Accepted divergence. Group order is not part of the result contract and both backends sort natively.
 - **Regression signal**: each twin's `test_mixin_pinned_row` pins the sorted rows.
