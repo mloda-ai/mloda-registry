@@ -14,11 +14,12 @@ small set of abstract methods. This follows the same pattern as
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 import pytest
-from mloda.provider import FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, Implementation
 from mloda.user import DataType, Feature, Options
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
@@ -52,6 +53,7 @@ from mloda.testing.feature_groups.data_operations.mixins.single_value_std_var im
 )
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.import_isolation import require_pyarrow
+from mloda.testing.time_rule import WINDOW_CASES, WindowCase
 from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
@@ -270,6 +272,88 @@ def config_frame_options(agg_type: str, frame_type: str, frame_size: int = 3) ->
     if frame_type in ("rolling", "time"):
         context["frame_size"] = frame_size
     return Options(context=context)
+
+
+# ---------------------------------------------------------------------------
+# Core time-rule window cases
+# ---------------------------------------------------------------------------
+
+# Core's lower bound is left-open and frame_aggregate's is closed, so the cases that put a row on the bound are left out.
+_LEFT_OPEN_BOUND_CASE_IDS = frozenset({"month_calendar_clamp", "year_calendar_clamp", "three_months_clamp"})
+
+_LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
+    WindowCase(
+        "month_bound_in_gap",
+        "America/New_York",
+        ("2023-03-12 07:15", "2023-03-12 07:45", "2023-04-12 06:30"),
+        1,
+        "month",
+        ((1,), (1, 10), (10, 100)),
+    ),
+    WindowCase(
+        "fixed_offset_month_start",
+        "+05:30",
+        ("2023-01-30 00:00", "2023-02-28 20:30"),
+        1,
+        "month",
+        ((1,), (10,)),
+    ),
+)
+
+TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (
+    *(c for c in WINDOW_CASES if c.rule == DEFAULT_TIME_RULE and c.id not in _LEFT_OPEN_BOUND_CASE_IDS),
+    *_LOCAL_WINDOW_CASES,
+)
+
+
+def _case_zone(case: WindowCase) -> tzinfo:
+    """The case's zone: ``+hh:mm`` is a fixed offset, anything else an IANA name."""
+    assert case.zone is not None
+    if case.zone[0] in "+-":
+        hours, minutes = case.zone[1:].split(":")
+        offset = timedelta(hours=int(hours), minutes=int(minutes))
+        return timezone(-offset if case.zone[0] == "-" else offset)
+    return ZoneInfo(case.zone)
+
+
+def _case_rows(case: WindowCase) -> list[datetime]:
+    """The case's UTC instants as datetimes in the case zone."""
+    zone = _case_zone(case)
+    return [datetime.fromisoformat(i).replace(tzinfo=timezone.utc).astimezone(zone) for i in case.instants]
+
+
+def time_rule_case_table(case: WindowCase) -> TypedTestData:
+    """A zoned case as typed data: constant region "A", the case's ts, and value 10**i."""
+    values = [10**i for i in range(len(case.instants))]
+    return TypedTestData(
+        {
+            "region": (DataType.STRING, ["A"] * len(values)),
+            "ts": (DataType.TIMESTAMP_MICROS_TZ, _case_rows(case)),
+            "value": (DataType.INT64, values),
+        }
+    )
+
+
+def calendar_zone_case_ids() -> frozenset[str]:
+    """Case ids whose span has no fixed length in the case zone (core's ``fixed_ns`` is None)."""
+    return frozenset(
+        c.id for c in TIME_RULE_WINDOW_CASES if DEFAULT_TIME_RULE.fixed_ns(c.size, c.unit, _case_zone(c)) is None
+    )
+
+
+def offset_change_case_ids() -> frozenset[str]:
+    """Day and week cases where a row's UTC offset differs from the offset one span of elapsed time earlier."""
+    ids: set[str] = set()
+    for case in TIME_RULE_WINDOW_CASES:
+        if case.unit not in ("day", "week"):
+            continue
+        zone = _case_zone(case)
+        span = timedelta(days=case.size * (7 if case.unit == "week" else 1))
+        for row in _case_rows(case):
+            if (row.astimezone(timezone.utc) - span).astimezone(zone).utcoffset() != row.utcoffset():
+                ids.add(case.id)
+                break
+    return frozenset(ids)
 
 
 # ---------------------------------------------------------------------------
@@ -583,6 +667,11 @@ class FrameAggregateTestBase(
         return True
 
     @classmethod
+    def time_rule_rejected_cases(cls) -> frozenset[str]:
+        """Ids of ``TIME_RULE_WINDOW_CASES`` the framework refuses with a ValueError naming the column and zone."""
+        return frozenset()
+
+    @classmethod
     def supports_datetime_min_max_source(cls) -> bool:
         """Whether min/max over a datetime source column is computed; ``False`` expects a ValueError."""
         return True
@@ -775,6 +864,33 @@ class FrameAggregateTestBase(
         # Row 1 (2024-12-31): 1 year back = 2023-12-31. 2024-01-01 >= 2023-12-31, so [10, 20] => 30
         # Row 2 (2025-01-01): 1 year back = 2024-01-01. 2024-01-01 >= 2024-01-01, so [10, 20, 30] => 60
         assert col == [10, 30, 60]
+
+    @pytest.mark.parametrize("case", TIME_RULE_WINDOW_CASES, ids=lambda c: c.id)
+    def test_time_window_follows_core_time_rule(self, case: WindowCase) -> None:
+        """A zoned time window matches the reference, which follows core's time rule; declared cases raise."""
+        if "time" not in self.supported_frame_types():
+            pytest.skip("This framework does not support time frames")
+        if case.unit not in self.supported_time_units():
+            pytest.skip(f"This framework does not support {case.unit} time units")
+
+        table = time_rule_case_table(case)
+        feature_name = f"value__sum_{case.size}_{case.unit}_window"
+        fs = make_feature_set(feature_name, ["region"], "ts")
+
+        if case.id in self.time_rule_rejected_cases():
+            with pytest.raises(ValueError) as exc:
+                calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+            assert "'ts'" in str(exc.value)
+            assert case.zone is not None and case.zone in str(exc.value)
+            return
+
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+        assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)
+
+    def test_time_rule_rejected_cases_name_known_cases(self) -> None:
+        """The rejected-case hook lists only ids of ``TIME_RULE_WINDOW_CASES``."""
+        assert self.time_rule_rejected_cases() <= {c.id for c in TIME_RULE_WINDOW_CASES}
 
     # -- Mask tests -----------------------------------------------------------
 

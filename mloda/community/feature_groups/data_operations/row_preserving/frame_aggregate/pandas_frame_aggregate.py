@@ -5,7 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
-from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
+from mloda.provider import (
+    DEFAULT_TIME_RULE,
+    Cause,
+    ComputeFramework,
+    Divergence,
+    DivergenceKind,
+    FeatureSet,
+    Implementation,
+)
 from mloda.user import Options
 from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
 
@@ -22,6 +30,8 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
 )
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_zone,
+    unfixed_window_error,
 )
 
 _PANDAS_FRAME_AGG_FUNCS: dict[str, str] = {
@@ -163,6 +173,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     "contains null/NaT values, which pandas groupby().rolling(on=...) does "
                     "not support. See known-divergences.md."
                 )
+            cls._assert_fixed_span_matches_calendar(data[order_by], order_by, size, unit)
             data[feature_name] = cls._compute_fixed_freq_time(
                 data, agg_col, partition_by, order_by, agg_type, size, unit
             )
@@ -196,6 +207,16 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         data = data.drop(columns=drop_cols)
 
         return data
+
+    @classmethod
+    def _assert_fixed_span_matches_calendar(cls, order: pd.Series, order_by: str, size: int, unit: str) -> None:
+        """Reject a wall-clock day/week window when a row's UTC offset differs from one span of elapsed time earlier."""
+        zone = time_rule_zone(order.dt.tz) if pd.api.types.is_datetime64_any_dtype(order) else None
+        if zone is None or DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is not None:
+            return
+        span = pd.Timedelta(days=size * (7 if unit == "week" else 1))
+        if ((order.dt.tz_localize(None) - (order - span).dt.tz_localize(None)) != span).any():
+            raise unfixed_window_error("Pandas", order_by, zone, unit)
 
     @classmethod
     def _compute_fixed_freq_time(

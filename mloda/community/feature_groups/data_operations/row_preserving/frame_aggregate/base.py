@@ -5,7 +5,9 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable
+from datetime import timedelta, timezone, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from mloda.provider import (
     DefaultOptionKeys,
@@ -87,6 +89,26 @@ _FRAME_OPTIONS_USED: dict[str, frozenset[str]] = {
     "expanding": frozenset(),
 }
 _TIME_UNITS = {"second", "minute", "hour", "day", "week", "month", "year"}
+
+
+def time_rule_zone(zone: str | tzinfo | None) -> tzinfo | None:
+    """A zone name or tzinfo as a tzinfo (``+hh:mm`` becomes a fixed offset); None stays None."""
+    if zone is None or isinstance(zone, tzinfo):
+        return zone
+    if zone[0] in "+-":
+        hours, minutes = zone[1:].split(":")
+        offset = timedelta(hours=int(hours), minutes=int(minutes))
+        return timezone(-offset if zone[0] == "-" else offset)
+    return ZoneInfo(zone)
+
+
+def unfixed_window_error(framework: str, order_by: str, zone: str | tzinfo, unit: str) -> ValueError:
+    """The ValueError for a ``unit`` window that has no fixed length on the order column's zone."""
+    return ValueError(
+        f"{framework} frame aggregate (time frame): a {unit} window on order_by column {order_by!r} with time zone "
+        f"{str(zone)!r} follows the zone's wall clock, which {framework} cannot compute here. "
+        "Use an hour window, convert the column to UTC, or use another backend."
+    )
 
 
 def _option_token(options: Options, key: str) -> str | None:

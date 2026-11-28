@@ -5,23 +5,28 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
 pytest.importorskip("polars")
 
-from mloda.user import Options
+from mloda.user import DataType, Options
 
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.polars_lazy_frame_aggregate import (
     PolarsLazyFrameAggregate,
 )
+from mloda.testing.feature_groups.data_operations.helpers import arrow_table_of, calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.helpers import extract_column as _extract_column
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import PolarsLazyTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
     config_frame_options,
 )
+from mloda.testing.typed_data import TypedTestData
 
 
 class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin, FrameAggregateTestBase):
@@ -35,6 +40,19 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
     def supports_null_order_in_time_window(cls) -> bool:
         # polars rolling_*_by(ts) panics on null timestamps in the order_by column.
         return False
+
+    @classmethod
+    def time_rule_rejected_cases(cls) -> frozenset[str]:
+        # rolling_*_by never moves a window start back, and polars cannot hold a +05:30 offset.
+        return frozenset(
+            {
+                "starts_back_bound_in_gap",
+                "starts_back_source_in_repeated_hour",
+                "fixed_offset_day",
+                "fixed_offset_month",
+                "fixed_offset_month_start",
+            }
+        )
 
     @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
@@ -61,3 +79,27 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
                 for ft in ("cumulative", "expanding")
             ),
         )
+
+    def test_interleaved_partitions_whose_global_window_start_steps_back(self) -> None:
+        """Per partition the 1-day window start never steps back, so polars computes it and matches the reference."""
+        ny = ZoneInfo("America/New_York")
+        # Globally sorted, the third row's start (03-12 07:30Z) is later than the fourth's (07:00Z); within A and B it rises.
+        stamps = ["2023-03-12 07:10", "2023-03-12 07:40", "2023-03-13 06:30", "2023-03-13 07:00"]
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A", "B", "A", "B"]),
+                "ts": (
+                    DataType.TIMESTAMP_MICROS_TZ,
+                    [datetime.fromisoformat(t).replace(tzinfo=timezone.utc).astimezone(ny) for t in stamps],
+                ),
+                "value": (DataType.INT64, [1, 10, 100, 1000]),
+            }
+        )
+        feature_name = "value__sum_1_day_window"
+        fs = make_feature_set(feature_name, ["region"], "ts")
+
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+
+        assert self.extract_column(result, feature_name) == [1, 10, 100, 1010]
+        assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)

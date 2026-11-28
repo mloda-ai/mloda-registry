@@ -358,6 +358,25 @@ regression_test:
 - **Mitigation kind**: Excluded test + explicit runtime error.
 - **How**: `pandas.DataFrame.groupby(...).rolling(on=ts)` raises `"ts values must not have NaT"`; Polars `rolling_*_by` panics. Both `PandasFrameAggregate._compute_frame` and `PolarsLazyFrameAggregate._compute_frame` pre-check the `order_by` column for nulls when `frame_type == "time"` and raise a `ValueError` naming the framework and column, turning the cryptic native error into an explicit refusal. `FrameAggregateTestBase.supports_null_order_in_time_window()` defaults `True`; pandas + polars-lazy override to `False`, skipping `test_cross_framework_time_window_with_null_cutoff`. DuckDB and SQLite implement the reference behavior (window = `[self]`) and run the test.
 
+### Pandas, SQLite and Polars-lazy reject day/week time windows they cannot place on a DST zone
+
+<!-- machine-checked
+operation: frame_aggregate
+framework: pandas, sqlite, polars_lazy
+condition: a day or week window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/base.py
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/sqlite_frame_aggregate.py
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/polars_lazy_frame_aggregate.py
+regression_test:
+- mloda/testing/feature_groups/data_operations/row_preserving/frame_aggregate/frame_aggregate.py::FrameAggregateTestBase::test_time_window_follows_core_time_rule
+-->
+
+- **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type on a zone-aware `order_by` column).
+- **Mitigation kind**: Explicit runtime error.
+- **How**: Following core's time rule, `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows run on the column's own wall clock, so a 1-day window over a spring-forward day is 23 hours long. The reference, Python dict and DuckDB compute this. Pandas rolling windows are fixed-length, so `PandasFrameAggregate` raises a `ValueError` naming the column and the zone only when a row's UTC offset differs from the offset one span of elapsed time earlier; data that never crosses an offset change still runs. SQLite has no zone database, so `SqliteFrameAggregate` raises on any named zone without a fixed length. Polars `rolling_*_by` never moves a window start back, so `PolarsLazyFrameAggregate` raises when a calendar window start steps back within a partition (a bound in a gap or a start in a repeated hour). The error suggests an hour window or converting the column to UTC.
+
 ### Pandas frame_aggregate rejects min, max and median over a datetime or timedelta source
 
 <!-- machine-checked

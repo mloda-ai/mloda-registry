@@ -5,7 +5,9 @@ Uses the shared DataOpsIntegrationTestBase from the testing library.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pyarrow as pa
 import pytest
@@ -362,3 +364,40 @@ class TestFrameAggregateResolveTimeRejection:
             PyArrowDataOpsTestDataCreator,
             [PyArrowTable, PolarsLazyDataFrame],
         )
+
+
+class _NewYorkOrderColumnCreator(PandasDataOpsTestDataCreator):
+    """Pandas source whose order column is America/New_York and crosses the 2023-03-12 spring-forward change."""
+
+    @classmethod
+    def get_raw_data(cls) -> dict[str, list[Any]]:
+        new_york = ZoneInfo("America/New_York")
+        stamps = ["2023-03-11 16:30", "2023-03-12 16:00", "2023-03-13 16:00"]
+        return {
+            "region": ["A", "A", "A"],
+            "ts": [datetime.fromisoformat(t).replace(tzinfo=timezone.utc).astimezone(new_york) for t in stamps],
+            "value": [1, 10, 100],
+        }
+
+
+class TestFrameAggregateDstWindowRejection:
+    """A frame the framework cannot compute on the column's zone fails the run with the column and the zone."""
+
+    def test_pandas_day_window_across_a_dst_change_raises_naming_column_and_zone(self) -> None:
+        pytest.importorskip("pandas")
+        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+
+        collector = enabled_with_implementations({_NewYorkOrderColumnCreator, FrameAggregateFeatureGroup})
+        options = Options(
+            group={"allow_variants": "nan_as_null"}, context={"partition_by": ["region"], "order_by": "ts"}
+        )
+
+        with pytest.raises(ValueError) as exc:
+            mloda.run_all(
+                [Feature("value__sum_1_day_window", options=options)],
+                compute_frameworks=[PandasDataFrame],
+                plugin_collector=collector,
+                output_framework=PandasDataFrame,
+            )
+        assert "'ts'" in str(exc.value)
+        assert "America/New_York" in str(exc.value)

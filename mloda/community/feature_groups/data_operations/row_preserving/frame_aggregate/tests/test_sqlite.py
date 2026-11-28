@@ -21,6 +21,7 @@ from mloda.testing.feature_groups.data_operations.mixins.capability import Capab
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import SqliteTestMixin, SqliteViewTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
+    calendar_zone_case_ids,
     config_frame_options,
 )
 from mloda.testing.typed_data import TypedTestData
@@ -56,6 +57,11 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
             # No frame_type axis: the resolved agg type alone decides.
             ("totally_unrelated", Options(context={"aggregation_type": "median"})),
         )
+
+    @classmethod
+    def time_rule_rejected_cases(cls) -> frozenset[str]:
+        # SQLite has no zone database: a day or week on a named or fixed-offset calendar zone is refused.
+        return calendar_zone_case_ids()
 
     # -- Regression tests for PR #202 review bugs -----------------------------
 
