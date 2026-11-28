@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 import tempfile
 from collections import Counter
 from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
@@ -297,6 +298,9 @@ def _carry_pending(
 def _lock_staged(temp: str) -> Iterator[None]:
     """Hold an exclusive flock on the staged file until the block ends: the lock follows the inode through
     os.replace, so a sealer opening the new live file waits for it. No lock without fcntl."""
+    if sys.platform == "win32":
+        yield
+        return
     try:
         import fcntl
     except ImportError:

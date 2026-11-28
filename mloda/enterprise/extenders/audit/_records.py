@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +39,8 @@ def _utc_now() -> str:
 def _open_locked(path: str | Path, flags: int, *, exclusive: bool) -> int | None:
     """Open and flock `path`, reopening if it was replaced meanwhile. A shared lock is best effort, an exclusive one
     raises. None without fcntl."""
+    if sys.platform == "win32":
+        return None
     try:
         import fcntl
     except ImportError:

@@ -1,10 +1,10 @@
 """The gate env splits into a pytest part and a lint part that CI runs as parallel jobs.
 
 Locally ``tox -e python3XX`` stays the whole gate: pytest, ``ruff format --check``, ``ruff check``,
-``mypy --strict`` and ``bandit``. The ``tests`` factor (``python3XX-tests``) selects only pytest and the
-``lint`` factor (``python3XX-lint``) only the four lint steps, through tox 4 factor conditions on the
-shared ``[testenv]`` commands. CI's ``build`` job runs both parts for every gate env, so the lint steps
-no longer sit on the critical path after pytest.
+``mypy --strict`` (once per target platform) and ``bandit``. The ``tests`` factor (``python3XX-tests``)
+selects only pytest and the ``lint`` factor (``python3XX-lint``) only the lint steps, through tox 4 factor
+conditions on the shared ``[testenv]`` commands. CI's ``build`` job runs both parts for every gate env, so the
+lint steps no longer sit on the critical path after pytest.
 
 tox.ini and ci.yaml are read as text (configparser for tox.ini, a small reader for the one matrix block),
 and the factor conditions and the GitHub matrix are evaluated here rather than by running tox.
@@ -31,7 +31,9 @@ _PACKAGES_TOML = _REPO_ROOT / "config" / "packages.toml"
 _UV_LOCK = _REPO_ROOT / "uv.lock"
 
 _PYTEST = "pytest"
-_LINT_STEPS = ("ruff format --check", "ruff check", "mypy --strict", "bandit")
+_MYPY_LINUX = "mypy --strict --platform linux"
+_MYPY_WIN32 = "mypy --strict --platform win32"
+_LINT_STEPS = ("ruff format --check", "ruff check", _MYPY_LINUX, _MYPY_WIN32, "bandit")
 _GATE_STEPS = (_PYTEST, *_LINT_STEPS)
 _PARTS = ("tests", "lint")
 
@@ -100,6 +102,13 @@ def _step(command: str) -> str:
     if tokens[:2] == ["ruff", "check"]:
         return "ruff check"
     if tokens[:1] == ["mypy"] and "--strict" in tokens:
+        platform = (
+            tokens[tokens.index("--platform") + 1 : tokens.index("--platform") + 2] if "--platform" in tokens else []
+        )
+        if platform == ["linux"]:
+            return _MYPY_LINUX
+        if platform == ["win32"]:
+            return _MYPY_WIN32
         return "mypy --strict"
     if tokens[:1] == ["bandit"]:
         return "bandit"
@@ -123,7 +132,7 @@ def _steps_run_by(env: str) -> list[str]:
     return steps
 
 
-def test_bare_gate_env_runs_all_five_steps() -> None:
+def test_bare_gate_env_runs_every_gate_step() -> None:
     """``tox -e python3XX`` stays the full local gate."""
     for env in _gate_envs():
         assert Counter(_steps_run_by(env)) == Counter(_GATE_STEPS), (
@@ -136,13 +145,13 @@ def test_tests_factor_selects_only_pytest() -> None:
     for env in _gate_envs():
         steps = _steps_run_by(f"{env}-tests")
         assert steps == [_PYTEST], (
-            f"tox -e {env}-tests must run only pytest, runs {steps}: prefix the four lint lines of "
+            f"tox -e {env}-tests must run only pytest, runs {steps}: prefix the lint lines of "
             "[testenv] commands with the factor condition '!tests: '"
         )
 
 
-def test_lint_factor_selects_only_the_four_lint_steps() -> None:
-    """``tox -e python3XX-lint`` runs the four lint steps and not pytest."""
+def test_lint_factor_selects_only_the_lint_steps() -> None:
+    """``tox -e python3XX-lint`` runs every lint step and not pytest."""
     for env in _gate_envs():
         steps = _steps_run_by(f"{env}-lint")
         assert Counter(steps) == Counter(_LINT_STEPS), (
@@ -297,7 +306,7 @@ def test_ci_build_keeps_pytest_workers() -> None:
     )
 
 
-def test_duckdb1_env_runs_all_five_steps() -> None:
+def test_duckdb1_env_runs_every_gate_step() -> None:
     """``tox -e duckdb1`` inherits the [testenv] commands and runs the whole gate once."""
     assert Counter(_steps_run_by("duckdb1")) == Counter(_GATE_STEPS), (
         f"tox -e duckdb1 must run each of {list(_GATE_STEPS)} exactly once, runs {_steps_run_by('duckdb1')}"
