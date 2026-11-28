@@ -86,10 +86,9 @@ expected set from each manifest, reads core's extras from its installed metadata
 build on drift. A leaf may raise its `polars` floor above core's only through
 `_POLARS_FLOOR_OVERRIDES` in that same test (today `mloda-community-frame-aggregate`, `>=1.38`,
 because its time window's `rolling_*_by` rejects null values on older polars).
-Its `pandas` extra uses core's own floor too (core's is bare). A leaf may raise its `pandas` floor
-only through `_PANDAS_FLOOR_OVERRIDES` in that same test (today `mloda-community-frame-aggregate`,
-`>=2.2`, for lowercase frequency codes, and `mloda-community-time-bucketization`, `>=2`, for
-`Series.dt.unit` / `dt.as_unit`).
+The `pandas` extra follows core's floor too. A leaf may raise it only through
+`_PANDAS_FLOOR_OVERRIDES` in that same test (today `mloda-community-frame-aggregate`, `>=2.2`, and
+`mloda-community-time-bucketization`, `>=2`).
 A leaf's `pandas` extra may also carry `pyarrow` only through `_PANDAS_EXTRA_DEPS` in that same
 test (today `mloda-community-string`).
 

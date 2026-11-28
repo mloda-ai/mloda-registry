@@ -32,9 +32,9 @@ _CORE_MIRRORED_BACKENDS = {"duckdb", "sqlite"}
 # frame-aggregate: time-window rolling_*_by rejects null values below polars 1.38.
 _POLARS_FLOOR_OVERRIDES: dict[str, str] = {"mloda-community-frame-aggregate": ">=1.38"}
 
-# Per-package pandas floors above mloda core's (bare), where a leaf needs a newer pandas.
+# Per-package pandas floors above mloda core's.
 # frame-aggregate: lowercase frequency codes ('s', 'min', 'h') need pandas 2.2.
-# time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.0.
+# time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.
 _PANDAS_FLOOR_OVERRIDES: dict[str, str] = {
     "mloda-community-frame-aggregate": ">=2.2",
     "mloda-community-time-bucketization": ">=2",
@@ -142,7 +142,7 @@ def test_leaf_package_extras_match_registered_backends(package_name: str, entry:
             pandas_expected = (
                 SpecifierSet(pandas_override) if pandas_override is not None else _CORE_PANDAS_REQUIREMENT.specifier
             )
-            # Core's pandas extra is bare today: no floor to compare against then.
+            # A bare core extra has no floor to compare against.
             if pandas_override is not None and any(s.operator == ">=" for s in _CORE_PANDAS_REQUIREMENT.specifier):
                 assert _min_version(pandas_expected) >= _min_version(_CORE_PANDAS_REQUIREMENT.specifier), (
                     f"{package_name}: pandas floor override {pandas_expected} must not be below mloda core's floor "
