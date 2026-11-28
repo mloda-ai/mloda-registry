@@ -37,6 +37,7 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationCase,
     InputValidationTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.mask_integration import MaskIntegrationTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
@@ -367,6 +368,7 @@ class TestMixinIsolation:
         host_bases: dict[type, type] = {
             CapabilityHookTestMixin: DataOpsTestBase,
             InputValidationTestMixin: DataOpsTestBase,
+            IntegerOverflowTestMixin: DataOpsTestBase,
             NanPolicyTestMixin: DataOpsTestBase,
             ReservedColumnsTestMixin: DataOpsTestBase,
             SingleValueStdVarTestMixin: DataOpsTestBase,
