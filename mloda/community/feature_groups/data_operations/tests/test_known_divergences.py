@@ -189,7 +189,7 @@ def _parse_block(title: str, body: str) -> dict[str, Any]:
 
 
 def _collected_entries() -> list[tuple[str, dict[str, Any]]]:
-    doc = DOC_PATH.read_text()
+    doc = DOC_PATH.read_text(encoding="utf-8")
     entries = _split_entries(_entries_section(doc))
     assert entries, f"no '### ' entries found under {ENTRIES_HEADING!r} in {DOC_PATH}"
     return [(title, _parse_block(title, body)) for title, body in entries]
@@ -337,7 +337,7 @@ def _slug(heading: str) -> str:
 
 def test_declared_divergences_section_is_in_sync() -> None:
     generated = render_declared_block(ordered_operations())
-    current = DOC_PATH.read_text()
+    current = DOC_PATH.read_text(encoding="utf-8")
     expected = splice_into_doc(current, generated, BEGIN_MARKER, END_MARKER)
     assert expected == current, "known-divergences.md is out of sync with the declared records.\n" + _REGENERATION_HINT
 
@@ -361,7 +361,11 @@ def test_every_declared_record_has_an_entry() -> None:
 
 def test_record_docs_links_resolve_to_a_heading() -> None:
     page = "known-divergences.md#"
-    anchors = {_slug(line.lstrip("#").strip()) for line in DOC_PATH.read_text().splitlines() if line.startswith("#")}
+    anchors = {
+        _slug(line.lstrip("#").strip())
+        for line in DOC_PATH.read_text(encoding="utf-8").splitlines()
+        if line.startswith("#")
+    }
     checked = 0
     for info in ordered_operations():
         for fw_key, records in info.divergences.items():
