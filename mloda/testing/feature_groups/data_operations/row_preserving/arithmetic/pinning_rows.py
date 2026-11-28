@@ -24,8 +24,10 @@ ARITHMETIC_RULES: Mapping[str, str] = MappingProxyType(
         ),
         "signed_zero": "A zero result keeps its IEEE sign, so 0.0 * -1.0 is -0.0.",
         "dtype": (
-            "Integer operands of any width, signed or unsigned, give int64; float64 when either operand is a float "
-            "or the op is divide; an integer result outside its operands' integer range raises instead of wrapping; "
+            "Operands of one type keep it, and an integer constant that fits an integer source's type keeps that "
+            "type; an integer with a float64 operand or a float constant gives float64, and divide of integers gives "
+            "float64; other mixes (integer widths, an integer with float32, a constant outside the source range) are "
+            "backend-defined; an integer result outside its operands' integer range raises instead of wrapping; "
             "bool, string, decimal and null-typed sources are rejected."
         ),
         "row_order": "Output rows keep the input order, also for an empty input.",
@@ -118,25 +120,25 @@ POINT_ARITHMETIC_PINNING = PinningTable(
             case="dtype",
             feature="a&b__add_point",
             inputs={"a": (DataType.INT32, (2147483646,)), "b": (DataType.INT32, (1,))},
-            expected={"a&b__add_point": (_I, (2147483647,))},
+            expected={"a&b__add_point": (DataType.INT32, (2147483647,))},
         ),
         PinningRow(
             case="dtype",
             feature="a&b__multiply_point",
             inputs={"a": (DataType.INT8, (12, -12)), "b": (DataType.INT8, (10, 10))},
-            expected={"a&b__multiply_point": (_I, (120, -120))},
+            expected={"a&b__multiply_point": (DataType.INT8, (120, -120))},
         ),
         PinningRow(
             case="dtype",
             feature="a&b__subtract_point",
             inputs={"a": (DataType.UINT8, (3,)), "b": (DataType.UINT8, (2,))},
-            expected={"a&b__subtract_point": (_I, (1,))},
+            expected={"a&b__subtract_point": (DataType.UINT8, (1,))},
         ),
         PinningRow(
             case="dtype",
             feature="a&b__add_point",
             inputs={"a": (DataType.UINT64, (5,)), "b": (DataType.UINT64, (7,))},
-            expected={"a&b__add_point": (_I, (12,))},
+            expected={"a&b__add_point": (DataType.UINT64, (12,))},
         ),
         PinningRow(
             case="dtype",
@@ -147,8 +149,8 @@ POINT_ARITHMETIC_PINNING = PinningTable(
         PinningRow(
             case="dtype",
             feature="a&b__add_point",
-            inputs={"a": (DataType.INT32, (1,)), "b": (DataType.FLOAT, (0.5,))},
-            expected={"a&b__add_point": (_D, (1.5,))},
+            inputs={"a": (DataType.FLOAT, (0.5,)), "b": (DataType.FLOAT, (0.25,))},
+            expected={"a&b__add_point": (DataType.FLOAT, (0.75,))},
         ),
         PinningRow(
             case="dtype",
@@ -221,7 +223,7 @@ SCALAR_ARITHMETIC_PINNING = PinningTable(
             case="dtype",
             feature="a__add_constant",
             inputs={"a": (DataType.INT32, (2147483646,))},
-            expected={"a__add_constant": (_I, (2147483647,))},
+            expected={"a__add_constant": (DataType.INT32, (2147483647,))},
             context={"constant": 1},
         ),
         PinningRow(
@@ -242,7 +244,7 @@ SCALAR_ARITHMETIC_PINNING = PinningTable(
             case="dtype",
             feature="a__subtract_constant",
             inputs={"a": (DataType.UINT8, (3,))},
-            expected={"a__subtract_constant": (_I, (1,))},
+            expected={"a__subtract_constant": (DataType.UINT8, (1,))},
             context={"constant": 2},
         ),
         PinningRow(

@@ -533,6 +533,27 @@ class TestLostFixtureType:
         with pytest.raises(AssertionError, match=r"a__f.*INT64"):
             host.test_mixin_pinned_row(_CASE_ID)
 
+    @pytest.mark.parametrize(("result_native", "fails"), [("float64", False), ("int64", True)])
+    def test_lost_type_of_the_second_input_of_a_multi_input_column(self, result_native: str, fails: bool) -> None:
+        row = PinningRow(
+            case="c",
+            feature="f",
+            inputs={"a": (DataType.INT64, (1, 2)), "b": (DataType.INT64, (1, None))},
+            expected={"a&b__f": (DataType.INT64, (2, None))},
+        )
+        table = PinningTable(operation="op", rules={}, rows=(row,))
+        adapter = _PerColumnAdapter(
+            fixture={"a": (True, "int64"), "b": (False, "float64")},
+            result={"a&b__f": (False, result_native), "a": (True, "int64"), "b": (True, "float64")},
+        )
+        result: dict[str, list[Any]] = {"a&b__f": [2, None], "a": [1, 2], "b": [1, None]}
+        host = _make_host(_returns(result), None, table=table, adapter=adapter, checks_types=True)
+        if fails:
+            with pytest.raises(AssertionError, match=r"a&b__f.*INT64"):
+                host.test_mixin_pinned_row(_CASE_ID)
+        else:
+            host.test_mixin_pinned_row(_CASE_ID)
+
 
 _TYPE_RESULT: dict[str, list[Any]] = {"f": [10, 20], "a": [1, 2]}
 

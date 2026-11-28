@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import pytest
-from mloda.provider import Divergence, DivergenceKind, Implementation
+from mloda.provider import CHAIN_SEPARATOR, INPUT_SEPARATOR, Divergence, DivergenceKind, Implementation
 from mloda.user import DataType, Options
 
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
@@ -171,12 +171,12 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
     def _lost_input_type(
         adapter: Any, row: PinningRow, created: Any, column: str, data_type: DataType
     ) -> tuple[Any] | None:
-        """Return a 1-tuple with the fixture column type if the source input lost the declared type, else None."""
-        source = column.split("__", 1)[0]
-        if source in row.inputs:
-            input_type = row.inputs[source][0]
-            if input_type == data_type and adapter.has_type(created, source, input_type) is False:
-                return (adapter.column_type(created, source),)
+        """Return a 1-tuple with the fixture type of the first source input that lost the declared type, else None."""
+        for source in column.split(CHAIN_SEPARATOR, 1)[0].split(INPUT_SEPARATOR):
+            if source in row.inputs:
+                input_type = row.inputs[source][0]
+                if input_type == data_type and adapter.has_type(created, source, input_type) is False:
+                    return (adapter.column_type(created, source),)
         return None
 
     def test_mixin_pinned_row(self, pinned_row_case: str) -> None:

@@ -54,7 +54,7 @@ The source column must be numeric; passing a string or boolean column raises `Va
 
 Type semantics across backends:
 
-- `add`, `subtract`, `multiply`: source dtype is preserved for in-range results. An integer overflow does not raise on PyArrow, Pandas, Polars lazy, PythonDict or SQLite (DuckDB raises); see [Integer arithmetic does not raise on overflow](known-divergences.md#integer-arithmetic-does-not-raise-on-overflow). Pandas and SQLite also need `allow_variants: "nan_as_null"` (see [Point arithmetic](#point-arithmetic)).
+- `add`, `subtract`, `multiply`: source dtype is preserved for in-range results. An integer overflow does not raise on Pandas, Polars lazy, PythonDict or SQLite (DuckDB and PyArrow raise); see [Integer arithmetic does not raise on overflow](known-divergences.md#integer-arithmetic-does-not-raise-on-overflow). Pandas and SQLite also need `allow_variants: "nan_as_null"` (see [Point arithmetic](#point-arithmetic)).
 - `divide`: result is always `float64`. PyArrow casts the source via `pc.cast`, DuckDB and SQLite wrap the source in `CAST(... AS DOUBLE/REAL)`, and Pandas / Polars / Python dict rely on Python's `/` semantics. This is the [cross-backend type-drift mitigation](known-divergences.md) for integer division.
 
 Scalar arithmetic does **not** accept the `mask` option in this initial cut; the source column is passed through unfiltered.

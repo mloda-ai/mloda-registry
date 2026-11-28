@@ -750,7 +750,6 @@ regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_polars_lazy.py::TestPolarsLazyPointArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_python_dict.py::TestPythonDictPointArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_sqlite.py::TestSqlitePointArithmetic::test_mixin_integer_overflow
-- mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic/tests/test_pyarrow.py::TestPyArrowScalarArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic/tests/test_pandas.py::TestPandasScalarArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic/tests/test_polars_lazy.py::TestPolarsLazyScalarArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic/tests/test_python_dict.py::TestPythonDictScalarArithmetic::test_mixin_integer_overflow
@@ -760,7 +759,7 @@ regression_test:
 - **Operations**: `point_arithmetic` and `scalar_arithmetic` `add`/`subtract`/`multiply`.
 - **Where it lives**: the overflow records in `arithmetic/base.py`.
 - **Reference behavior**: Integer overflow is an error, as on DuckDB.
-- **Native behavior**: PyArrow (point), Pandas and Polars lazy wrap at the operand width; PyArrow scalar wraps int64 and widens narrower results; PythonDict returns the unbounded result; SQLite turns an int64 overflow into REAL.
+- **Native behavior**: PyArrow (point), Pandas and Polars lazy wrap at the operand width; PythonDict returns the unbounded result; SQLite turns an int64 overflow into REAL.
 - **Mitigation kind**: Accepted divergence, declared as `GAP` records so DuckDB is not preferred for every arithmetic step.
 - **Regression signal**: `test_mixin_integer_overflow` fails if a backend starts raising.
 
@@ -1075,7 +1074,6 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 
 | Framework | Kind | Variant | Cause | Applies to | Reason |
 |---|---|---|---|---|---|
-| PyArrow | gap |  | backend | `add`, `multiply`, `subtract` | wraps an int64 overflow and widens a narrower result instead of raising |
 | Pandas | gap |  | backend | `add`, `multiply`, `subtract` | wraps an integer overflow at the operand width instead of raising |
 | Polars lazy | gap |  | backend | `add`, `multiply`, `subtract` | wraps an integer overflow at the operand width instead of raising |
 | SQLite | gap |  | backend | `add`, `multiply`, `subtract` | keeps 64-bit integers and turns an int64 overflow into REAL instead of raising |

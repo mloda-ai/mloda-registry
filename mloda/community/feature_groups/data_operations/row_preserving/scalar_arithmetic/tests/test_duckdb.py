@@ -19,10 +19,5 @@ from mloda.testing.feature_groups.data_operations.row_preserving.scalar_arithmet
 
 class TestDuckdbScalarArithmetic(DuckdbTestMixin, ScalarArithmeticTestBase):
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """Integer operands keep their width instead of the int64 the table pins."""
-        return False
-
-    @classmethod
     def implementation_class(cls) -> Any:
         return DuckdbScalarArithmetic

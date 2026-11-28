@@ -15,9 +15,6 @@ if TYPE_CHECKING:
 
 ARITHMETIC_OPS = frozenset({"add", "subtract", "multiply", "divide"})
 
-_INT64_MIN = -(2**63)
-_INT64_MAX = 2**63 - 1
-
 
 def _non_numeric(table: pa.Table, col: str) -> pa.DataType | None:
     """The column type when it is not integer or floating (bool, string, null and decimal included), else None."""
@@ -29,10 +26,12 @@ def _non_numeric(table: pa.Table, col: str) -> pa.DataType | None:
     return arrow_type
 
 
-def _declared_type(op: str, *is_float: bool) -> pa.DataType:
+def _declared_type(op: str, operand_types: list[pa.DataType]) -> pa.DataType:
     import pyarrow as pa
 
-    return pa.float64() if op == "divide" or any(is_float) else pa.int64()
+    if op != "divide" and all(t == operand_types[0] for t in operand_types):
+        return operand_types[0]
+    return pa.float64() if op == "divide" or any(pa.types.is_floating(t) for t in operand_types) else pa.int64()
 
 
 def _divide(a: float, b: float) -> float:
@@ -70,11 +69,24 @@ def _int_range(arrow_type: pa.DataType) -> tuple[int, int]:
     return 0, 2**bits - 1
 
 
-def _allowed_range(operand_types: list[pa.DataType]) -> tuple[int, int, str]:
-    """Union of the operand types' ranges intersected with int64, and the name of the type(s) it comes from."""
+def _constant_type(source_type: pa.DataType, constant: int | float) -> pa.DataType:
+    """The source type for an int constant that fits an integer source, int64 for one that does not, else float64."""
+    import pyarrow as pa
+
+    if isinstance(constant, float):
+        return pa.float64()
+    if pa.types.is_integer(source_type):
+        low, high = _int_range(source_type)
+        return source_type if low <= constant <= high else pa.int64()
+    return pa.int64()
+
+
+def _allowed_range(operand_types: list[pa.DataType], declared: pa.DataType) -> tuple[int, int, str]:
+    """Union of the operand types' ranges intersected with the declared type's, and the name of the type(s)."""
     ranges = [_int_range(t) for t in operand_types]
-    low = max(min(r[0] for r in ranges), _INT64_MIN)
-    high = min(max(r[1] for r in ranges), _INT64_MAX)
+    declared_low, declared_high = _int_range(declared)
+    low = max(min(r[0] for r in ranges), declared_low)
+    high = min(max(r[1] for r in ranges), declared_high)
     return low, high, "/".join(dict.fromkeys(str(t).upper() for t in operand_types))
 
 
@@ -91,7 +103,7 @@ def _append(
 
     values = [_element(x, y, op) for x, y in zip(a, b)]
     if pa.types.is_integer(declared):
-        low, high, type_name = _allowed_range(operand_types)
+        low, high, type_name = _allowed_range(operand_types, declared)
         for value in values:
             if value is not None and not low <= value <= high:
                 raise ValueError(
@@ -102,24 +114,22 @@ def _append(
 
 
 def _compute_point(table: pa.Table, feature_name: str, col_a: str, col_b: str, op: str) -> pa.Table:
-    import pyarrow as pa
-
     _check_op(op)
     types = [table.column(col).type for col in (col_a, col_b)]
-    declared = _declared_type(op, *(pa.types.is_floating(t) for t in types))
+    declared = _declared_type(op, types)
     return _append(
         table, feature_name, op, table.column(col_a).to_pylist(), table.column(col_b).to_pylist(), declared, types
     )
 
 
 def _compute_scalar(table: pa.Table, feature_name: str, source_col: str, op: str, constant: int | float) -> pa.Table:
-    import pyarrow as pa
-
     _check_op(op)
     source_type = table.column(source_col).type
-    declared = _declared_type(op, pa.types.is_floating(source_type), isinstance(constant, float))
+    constant_type = _constant_type(source_type, constant)
+    operand_types = [source_type, constant_type]
+    declared = _declared_type(op, operand_types)
     values = table.column(source_col).to_pylist()
-    return _append(table, feature_name, op, values, [constant] * len(values), declared, [source_type])
+    return _append(table, feature_name, op, values, [constant] * len(values), declared, operand_types)
 
 
 def reference_point_arithmetic(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:

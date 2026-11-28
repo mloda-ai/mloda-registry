@@ -22,11 +22,6 @@ from mloda.testing.feature_groups.data_operations.row_preserving.point_arithmeti
 
 class TestPandasPointArithmetic(PandasTestMixin, PointArithmeticTestBase):
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """Integer operands keep their width instead of the int64 the table pins; an int64 with a null gives float64."""
-        return False
-
-    @classmethod
     def implementation_class(cls) -> Any:
         return PandasPointArithmetic
 
