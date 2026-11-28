@@ -860,7 +860,7 @@ def test_pipeline_compute_frameworks_defaults_to_the_compute_framework_class() -
         "pyarrow",
         "python_dict",
         "pandas_only_in_pipeline",
-        "pandas_output_pyarrow_pipeline",
+        "pandas_output_overrides_pipeline",
         "non_framework",
     ],
 )
@@ -887,18 +887,24 @@ def test_nan_is_null_defaults_from_the_run_frameworks(
         "_Marker": _Marker,
     }
 
-    class _IntegrationStub(DataOpsIntegrationTestBase):
+    class _DefaultPipelineStub(DataOpsIntegrationTestBase):
         @classmethod
         def compute_framework_class(cls) -> type:
             return classes[output]
 
+    class _OverridePipelineStub(_DefaultPipelineStub):
         @classmethod
         def pipeline_compute_frameworks(cls) -> list[type]:
-            if pipeline is None:
-                return [classes[output]]
+            assert pipeline is not None
             return [classes[name] for name in pipeline]
 
-    assert _IntegrationStub.nan_is_null() is expected
+    stub = _DefaultPipelineStub if pipeline is None else _OverridePipelineStub
+    assert stub.nan_is_null() is expected
+
+
+def test_nan_is_null_is_false_on_the_abstract_base() -> None:
+    from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase
+
     assert DataOpsIntegrationTestBase.nan_is_null() is False
 
 
