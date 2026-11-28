@@ -315,8 +315,7 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         "month",
         ((1,), (10,)),
     ),
-    # Row 1: Mar 3 12:00 minus 30 days is Feb 1 12:00, so Feb 2 is in (a calendar month back, Feb 3 12:00, drops it).
-    # Row 2: Mar 5 12:00 minus 30 days is Feb 3 12:00, so Feb 2 is out.
+    # 30 days back from Mar 3 keeps Feb 2 (a calendar month would drop it); from Mar 5 it is out.
     WindowCase(
         "fixed_length_month_is_30_days",
         "UTC",
@@ -326,8 +325,7 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (1, 10), (10, 100)),
         TimeRule(calendar_units="fixed_length"),
     ),
-    # Row 1: 2024-03-01 12:00 minus 365 days is 2023-03-02 12:00, so 2023-03-01 18:00 is out (a calendar year keeps it).
-    # Row 2: 2024-03-02 12:00 minus 365 days is 2023-03-03 12:00, so row 0 is out and row 1 is in.
+    # 365 days back from 2024-03-01 drops row 0 (a calendar year keeps it).
     WindowCase(
         "fixed_length_year_is_365_days",
         None,
@@ -401,7 +399,7 @@ def offset_change_case_ids() -> frozenset[str]:
 def time_rule_knob_case_ids(knobs: frozenset[str]) -> frozenset[str]:
     """Ids of cases whose rule sets a non-default knob in ``knobs`` that can move the window bound.
 
-    ``gap`` and ``repeated`` matter on a calendar clock in a named zone, ``month_end`` on a calendar month or year.
+    ``gap`` and ``repeated`` matter in a named zone, ``month_end`` on a calendar month or year.
     """
     ids: set[str] = set()
     for case in TIME_RULE_WINDOW_CASES:

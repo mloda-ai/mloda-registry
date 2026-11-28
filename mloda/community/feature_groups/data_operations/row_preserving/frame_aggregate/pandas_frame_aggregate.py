@@ -242,8 +242,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     ) -> pd.Series:
         """Time window using pandas native rolling on a fixed-frequency offset.
 
-        Uses ``closed="right"`` so the window excludes the lower bound, matching
-        the reference's ``ts_other > ts - delta`` (left-open) semantics.
+        Uses ``closed="right"`` to match the reference's left-open window.
 
         ``data`` is already sorted by ``[*partition_by, order_by]``. The
         ``groupby().rolling()`` output preserves that order positionally, so

@@ -152,7 +152,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     def _lower_bound_sql(
         cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule, order_by: str
     ) -> str:
-        """The window's (exclusive) lower bound for row ``t``: the time rule on the order column's zone."""
+        """The window's exclusive lower bound for row ``t`` under the time rule."""
         zone = None if zone_name is None else time_rule_zone(zone_name)
         knob = time_rule_knob_in_effect(time_rule, unit.lower(), zone)
         if knob is not None:
@@ -161,7 +161,6 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         elapsed = f"t.{quoted_order} - {interval}"
         fixed_ns = time_rule.fixed_ns(size, unit.lower(), None)
         if time_rule.clock(unit.lower()) == "elapsed" and fixed_ns is not None:
-            # Fixed-length spans (a month is 30 days, a year 365) never use a calendar INTERVAL.
             return f"t.{quoted_order} - INTERVAL '{fixed_ns // 1000}' MICROSECOND"
         if zone_name is None:
             return elapsed
@@ -205,10 +204,8 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         the reference, the input-order tag from ``preserve_row_order`` is the
         tiebreaker in a correlated subquery.
 
-        The window is left-open: ``(lower_bound, t.order_by]``.
-
         When the outer row's ``order_by`` is NULL, the reference returns just
-        the row's own source value (see reference.py:115-116). The NULL branch
+        the row's own source value (see ``_time_window`` in the reference). The NULL branch
         below matches only the self-row for that case.
         """
         size = int(frame_size) if frame_size is not None else 1

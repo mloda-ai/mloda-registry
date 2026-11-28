@@ -245,9 +245,9 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
             ),
         )
 
-    A time window is left-open: row t aggregates rows with ``t - span < ts <= t`` (ties at t stay in the frame).
-    The ``time_rule`` group option (a mapping of ``TimeRule`` knobs) sets how the span is shifted; a backend that
-    cannot follow a knob that moves the bound rejects it.
+    A time window is left-open: row t aggregates rows with ``t - span < ts <= t``. The ``time_rule`` group
+    option (a mapping of ``TimeRule`` knobs) sets how the span is shifted; a backend that cannot follow a knob
+    that moves the bound rejects it.
 
     ## Parameter Classification
 

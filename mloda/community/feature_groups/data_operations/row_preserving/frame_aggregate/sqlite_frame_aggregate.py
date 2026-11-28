@@ -189,9 +189,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         the inner SELECT aggregates rows ``s`` in the same partition whose
         ``order_by`` value falls in the left-open ``(t.order_by - delta, t.order_by]``.
 
-        The bound is ``julianday(t.order_by, '-N units')`` compared as a Julian day (millisecond
-        precision); ``datetime()`` would strip fractional seconds. There is no ``weeks`` modifier,
-        so a week is ``7N days``.
+        The bound is ``julianday(t.order_by, '-N units')``; ``datetime()`` would strip fractional seconds.
 
         Only second/minute/hour/day/week units reach this path. Month/year are
         rejected at ``match_feature_group_criteria`` time via
@@ -229,8 +227,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
         quoted_rn = quote_ident(rn)
 
-        # Safety: identifiers via quote_ident(); agg_func from whitelist; the modifier is
-        # built from a sanitized integer and a whitelisted unit.
+        # Safety: identifiers via quote_ident(); agg_func from whitelist; modifier from an int and a whitelisted unit.
         #
         # Peer handling: the reference uses ``rows[:pos+1]`` after a stable
         # sort by order_by, so peers at the same order_by but later physical position
@@ -243,7 +240,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         # When the outer row's order_by is NULL, ``julianday(NULL)`` is NULL and the
         # comparison short-circuits to NULL, which would leave the row with a NULL
         # aggregate. The reference returns the source value of just the current
-        # row in that case (see reference.py:115-116). The OR branch matches the
+        # row in that case (see ``_time_window`` in the reference). The OR branch matches the
         # self-row only when ``t.{order_by}`` is NULL, restoring reference parity.
         tagged: SqliteRelation | None = None
         tmp_table = f"_frame_agg_{uuid.uuid4().hex}"
