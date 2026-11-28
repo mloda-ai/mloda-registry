@@ -53,8 +53,9 @@ This module parses those blocks and asserts:
   records is named by at least one entry's machine block.
 - ``test_record_docs_links_resolve_to_a_heading`` -- a record's ``docs`` link into this page
   names an existing heading anchor.
-- ``test_every_pinned_twin_is_declared`` -- every twin with ``pinned_divergences()`` pins is
-  named by an entry's ``regression_test`` (itself or an identical-pins ``Test*`` ancestor).
+- ``test_every_pinned_row_is_declared`` -- every pinned row of a twin is named by an entry's
+  ``regression_test`` as ``...::test_mixin_pinned_row[<row id>]`` (the twin's or an identical-pin
+  ``Test*`` ancestor's row).
 
 When the entry checks fail, the doc references a test or file that no longer exists:
 either restore the guard or update the entry's machine block to point at the
@@ -229,12 +230,24 @@ def _assert_leaf_is_live(cls: type, method_name: str, ref: str) -> None:
 def _resolve_test_ref(ref: str) -> None:
     """Resolve a ``path.py::Class[::method]`` reference to a real test symbol.
 
+    ``<path>::<Class>::test_mixin_pinned_row[<row id>]`` is also allowed; the row id must be a
+    key of the class's ``pinned_row_cases()``.
+
     Raises ``AssertionError`` if the file, module, attribute chain, or leaf-test
     shape does not resolve. For a concrete ``Test*`` class citing an inherited
     ``(self)``-only ``test`` method, also asserts the method is live (does not
     skip) for that class via ``_assert_leaf_is_live``.
     """
     parts = ref.split("::")
+    row_id: str | None = None
+    suffixed = re.fullmatch(r"(\w+)\[(.+)\]", parts[-1])
+    if suffixed:
+        leaf_name, row_id = suffixed.group(1), suffixed.group(2)
+        if leaf_name != "test_mixin_pinned_row" or len(parts) != 3:
+            raise AssertionError(
+                f"a [row id] suffix is only allowed on <path>::<TestClass>::test_mixin_pinned_row: {ref!r}"
+            )
+        parts[-1] = leaf_name
     rel = parts[0]
     if not rel.endswith(".py"):
         raise AssertionError(f"reference path must be a .py file: {ref!r}")
@@ -277,6 +290,10 @@ def _resolve_test_ref(ref: str) -> None:
         cls = getattr(module, parts[1])
         if inspect.isclass(cls):
             _assert_leaf_is_live(cls, leaf, ref)
+    if row_id is not None:
+        cls = getattr(module, parts[1])
+        if row_id not in cls.pinned_row_cases():
+            raise AssertionError(f"unknown pinned row id {row_id!r} for {parts[1]}: {ref!r}")
 
 
 def _applies_to_cell(record: Divergence) -> str:
@@ -522,6 +539,23 @@ def test_cited_capability_mixin_refs_are_live() -> None:
     _assert_leaf_is_live(TestSqliteFrameAggregate, "test_mixin_capability_hook_rejects", "ref")
 
 
+def test_resolve_test_ref_checks_pinned_row_suffix() -> None:
+    """A `[row id]` suffix is accepted only on `test_mixin_pinned_row` and only for a row the twin pins."""
+    from mloda.community.feature_groups.data_operations.row_preserving.rank.tests.test_python_dict import (
+        TestPythonDictRank,
+    )
+
+    row_id = "3-order_tiers-o__row_number_ranked"
+    assert row_id in TestPythonDictRank.pinned_row_cases()
+    path = "mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py"
+    base = f"{path}::TestPythonDictRank::test_mixin_pinned_row"
+    _resolve_test_ref(f"{base}[{row_id}]")
+    with pytest.raises(AssertionError, match="no-such-row"):
+        _resolve_test_ref(f"{base}[no-such-row]")
+    with pytest.raises(AssertionError, match="test_mixin_pinned_row"):
+        _resolve_test_ref(f"{path}::TestPythonDictRank::test_mixin_pinned_divergences_name_rows[{row_id}]")
+
+
 # --- every twin with pins is declared ----------------------------------------
 
 
@@ -533,20 +567,18 @@ def _pins(cls: type) -> Any:
     return cls.pinned_divergences()  # type: ignore[attr-defined]
 
 
-def undeclared_pinned_twins(twins: Iterable[type], named_refs: set[str]) -> list[str]:
-    """Node ids of pinned twins named neither directly nor via an identical-pins ``Test*`` ancestor (``repr`` equality)."""
+def undeclared_pinned_rows(twins: Iterable[type], named_refs: set[str]) -> list[str]:
+    """Row node ids of pinned rows named neither directly nor via an identical-pin ``Test*`` ancestor's row."""
     missing: list[str] = []
     for twin in twins:
-        pins = _pins(twin)
-        if not pins:
-            continue
         covering = [c for c in twin.__mro__ if c is twin or c.__name__.startswith("Test")]
-        if not any(
-            _node_id(c) in named_refs
-            for c in covering
-            if issubclass(c, PinnedRowTestMixin) and repr(_pins(c)) == repr(pins)
-        ):
-            missing.append(_node_id(twin))
+        covering = [c for c in covering if issubclass(c, PinnedRowTestMixin)]
+        for row_id, pin in _pins(twin).items():
+            if not any(
+                row_id in _pins(c) and repr(_pins(c)[row_id]) == repr(pin) and f"{_node_id(c)}[{row_id}]" in named_refs
+                for c in covering
+            ):
+                missing.append(f"{_node_id(twin)}[{row_id}]")
     return missing
 
 
@@ -571,20 +603,21 @@ def _discovered_twins() -> list[type]:
     return twins
 
 
-def test_every_pinned_twin_is_declared() -> None:
-    """Every twin with pins is named by an entry (per twin, not per pinned row)."""
+def test_every_pinned_row_is_declared() -> None:
+    """Every pinned row is named by an entry's `regression_test` (its own or an identical-pin ancestor's row)."""
     twins = _discovered_twins()
     assert any(t.__name__ == "TestPandasRank" for t in twins), "twin discovery found no known pinned twin"
     named = {ref for _title, data in _collected_entries() for ref in data.get("regression_test", [])}
-    missing = undeclared_pinned_twins(twins, named)
+    missing = undeclared_pinned_rows(twins, named)
     assert missing == [], (
-        "twins with pinned_divergences() but no entry naming them; add each to an entry's regression_test:\n  "
-        + "\n  ".join(missing)
+        "pinned rows with no entry naming them; add each to an entry's regression_test:\n  " + "\n  ".join(missing)
     )
 
 
-def test_undeclared_pinned_twins_coverage_rule() -> None:
-    """Unnamed twins are reported; identical inherited pins are covered; extra or changed pins are not.
+def test_undeclared_pinned_rows_coverage_rule() -> None:
+    """Unnamed pinned rows are reported; a bare node id declares nothing.
+
+    Identical inherited rows are covered by the parent's row ref; extra or changed rows are not.
 
     The probes are local so the module-level ``Test*`` scans in the mixin isolation checks skip them."""
 
@@ -610,10 +643,14 @@ def test_undeclared_pinned_twins_coverage_rule() -> None:
     class TestProbeNoPins(_PinsProbe):
         pass
 
-    named = {_node_id(TestProbeNamed)}
-    assert undeclared_pinned_twins([TestProbeNamed], set()) == [_node_id(TestProbeNamed)]
-    assert undeclared_pinned_twins([TestProbeNamed], named) == []
-    assert undeclared_pinned_twins([TestProbeSame], named) == []
-    assert undeclared_pinned_twins([TestProbeExtra], named) == [_node_id(TestProbeExtra)]
-    assert undeclared_pinned_twins([TestProbeChanged], named) == [_node_id(TestProbeChanged)]
-    assert undeclared_pinned_twins([TestProbeNoPins], set()) == []
+    def row(cls: type, r: str) -> str:
+        return _node_id(cls) + f"[{r}]"
+
+    named = {row(TestProbeNamed, "0-a-f")}
+    assert undeclared_pinned_rows([TestProbeNamed], set()) == [row(TestProbeNamed, "0-a-f")]
+    assert undeclared_pinned_rows([TestProbeNamed], {_node_id(TestProbeNamed)}) == [row(TestProbeNamed, "0-a-f")]
+    assert undeclared_pinned_rows([TestProbeNamed], named) == []
+    assert undeclared_pinned_rows([TestProbeSame], named) == []
+    assert undeclared_pinned_rows([TestProbeExtra], named) == [row(TestProbeExtra, "1-a-f")]
+    assert undeclared_pinned_rows([TestProbeChanged], named) == [row(TestProbeChanged, "0-a-f")]
+    assert undeclared_pinned_rows([TestProbeNoPins], set()) == []
