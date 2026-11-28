@@ -95,7 +95,7 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
                 curr = vals[pos]
                 if pos >= offset_n and curr is not None and vals[pos - offset_n] is not None:
                     diff = curr - vals[pos - offset_n]
-                    if isinstance(diff, int) and not isinstance(diff, bool) and not -(2**63) <= diff <= 2**63 - 1:
+                    if isinstance(diff, int) and not -(2**63) <= diff <= 2**63 - 1:
                         raise ValueError(
                             f"Integer result {diff} of feature {feature_name!r} is outside the int64 range "
                             f"[{-(2**63)}, {2**63 - 1}]"
