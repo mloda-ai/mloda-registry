@@ -31,8 +31,9 @@ _PACKAGES_TOML = _REPO_ROOT / "config" / "packages.toml"
 _UV_LOCK = _REPO_ROOT / "uv.lock"
 
 _PYTEST = "pytest"
+_MYPY_LINUX = "mypy --strict --platform linux"
 _MYPY_WIN32 = "mypy --strict --platform win32"
-_LINT_STEPS = ("ruff format --check", "ruff check", "mypy --strict", _MYPY_WIN32, "bandit")
+_LINT_STEPS = ("ruff format --check", "ruff check", _MYPY_LINUX, _MYPY_WIN32, "bandit")
 _GATE_STEPS = (_PYTEST, *_LINT_STEPS)
 _PARTS = ("tests", "lint")
 
@@ -100,9 +101,14 @@ def _step(command: str) -> str:
         return "ruff format --check"
     if tokens[:2] == ["ruff", "check"]:
         return "ruff check"
-    if tokens[:1] == ["mypy"] and "--strict" in tokens and "--platform" in tokens and "win32" in tokens:
-        return _MYPY_WIN32
     if tokens[:1] == ["mypy"] and "--strict" in tokens:
+        platform = (
+            tokens[tokens.index("--platform") + 1 : tokens.index("--platform") + 2] if "--platform" in tokens else []
+        )
+        if platform == ["linux"]:
+            return _MYPY_LINUX
+        if platform == ["win32"]:
+            return _MYPY_WIN32
         return "mypy --strict"
     if tokens[:1] == ["bandit"]:
         return "bandit"

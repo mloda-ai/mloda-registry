@@ -37,14 +37,13 @@ def pid_running(pid: int) -> bool:
 
 
 def kill_descendant_if_running(pid_file: Path, child_pid: int | None) -> None:
-    """SIGKILL the descendant named in ``pid_file`` if it is still running, tolerating an exit race."""
+    """SIGKILL the descendant named in ``pid_file`` if it is still running (POSIX only), tolerating an exit race."""
+    if sys.platform == "win32":
+        return
     if child_pid is None and pid_file.exists():
         child_pid = int(pid_file.read_text(encoding="utf-8"))
     if child_pid is not None and pid_running(child_pid):
         try:
-            if sys.platform == "win32":
-                os.kill(child_pid, signal.SIGTERM)
-            else:
-                os.kill(child_pid, signal.SIGKILL)
+            os.kill(child_pid, signal.SIGKILL)
         except OSError:
             pass

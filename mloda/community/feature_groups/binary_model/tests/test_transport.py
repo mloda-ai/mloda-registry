@@ -1426,6 +1426,7 @@ class TestTerminateTimedOutProcess:
         proc = _FakeProcess(wait_effects=[KeyboardInterrupt()])
         with pytest.raises(KeyboardInterrupt):
             _terminate_timed_out_process(proc)  # type: ignore[arg-type]
+        # The sys.platform half is only for mypy: the posix param is skipped on hosts without SIGKILL.
         if sys.platform != "win32" and os_name == "posix":
             assert (proc.pid, signal.SIGKILL) in killpg_calls, (
                 f"hard kill must be issued even when the grace wait is interrupted; calls were {killpg_calls}"

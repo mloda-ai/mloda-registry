@@ -409,7 +409,7 @@ def minimal_environment(
 def default_parent() -> Path:
     """The default parent directory, per user so users sharing a temp directory never share one."""
     base = Path(tempfile.gettempdir())
-    # sys.platform lets mypy narrow; os.name lets tests fake Windows (see test_conformance_win32_env).
+    # Where a POSIX-only API follows: sys.platform first so mypy narrows, os.name so tests can fake Windows.
     if sys.platform == "win32" or os.name == "nt":
         try:
             user = re.sub(r"[^A-Za-z0-9_.-]", "_", getpass.getuser())
