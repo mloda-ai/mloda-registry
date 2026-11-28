@@ -383,7 +383,7 @@ class TestFrameAggregateDstWindowRejection:
 
     def test_pandas_day_window_across_a_dst_change_raises_naming_column_and_zone(self) -> None:
         pytest.importorskip("pandas")
-        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+        from mloda.user.pandas import PandasDataFrame
 
         collector = enabled_with_implementations({_NewYorkOrderColumnCreator, FrameAggregateFeatureGroup})
         options = Options(
