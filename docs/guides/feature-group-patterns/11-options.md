@@ -58,7 +58,9 @@ The push is one hop: an input feature does not push the keys on to its own input
 
 A key that a consumer and its input both read is declared only on the group the user requests; the input reads the forwarded value from `feature.options`, and declaring it on both logs a warning. A credential handle key is the exception: each group that reads it declares it, and the consumer sets it on the input itself (see [A Credential Handle the Input Reads Too](26-input-feature-forwarding.md#a-credential-handle-the-input-reads-too)).
 
-Planning logs a warning (logger `mloda.core.core.engine`) when a requested feature's own context key, not cascaded and not declared by the feature's own group, does not reach an input group (at any depth) that declares it as an optional group-scoped option (`property_spec(..., context=False)`; a required one fails resolution instead). It names the keys, the requested features and the input groups, and suggests `Options(group=...)` or `cascade_context_keys`; a group-only or credential handle key gets only the group remedy, since the context refuses it. A pull or push that reaches the group, the consumer setting the key on the input, or an equal value keeps it quiet.
+Use the push sparingly; most context should remain local. Typical use: a key the direct input features need, such as a trace ID or a tenant identifier.
+
+Planning logs a warning (logger `mloda.core.core.engine`) when a requested feature's own context key, not cascaded and not declared by the feature's own group, does not reach an input group (at any depth) that declares it as an optional group-scoped option (`property_spec(..., context=False)`; a required one the input does not receive fails resolution instead). It names the keys, the requested features and the input groups, and suggests `Options(group=...)` or `cascade_context_keys`. A group-only or credential handle key gets only the group remedy, since the context refuses it. A pull or push that reaches the group, the consumer setting the key on the input, or an equal value keeps it quiet.
 
 ```python
 import logging
@@ -120,8 +122,6 @@ def test_uncascaded_context_key_warns(caplog: pytest.LogCaptureFixture) -> None:
     assert _reach_warnings(caplog, cascaded) == []
     assert _reach_warnings(caplog, Options(group={"region": "eu"})) == []
 ```
-
-Use the push sparingly; most context should remain local. Typical use: a key the direct input features need, such as a trace ID or a tenant identifier.
 
 ## Secrets
 

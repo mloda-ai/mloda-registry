@@ -124,8 +124,7 @@ class Guide26Candidates(DataCreatorFeatureGroup):
     @classmethod
     def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
         guide26_calls.append(sorted((str(f.name), f.options.get("top_k")) for f in features.features))
-        top_k = next(iter(features.features)).options.get("top_k")
-        return {str(f.name): [top_k] for f in features.features}
+        return {str(f.name): [f.options.get("top_k")] for f in features.features}
 
 
 class Guide26Ranker(FeatureGroup):
@@ -165,10 +164,12 @@ def test_split_context_keys_splits_a_renamed_key() -> None:
     result = _run_split(3)
     assert sorted(guide26_calls) == [[("guide26_candidate_count", 3)], [("guide26_candidates", 2)]]
     assert result.frame_for("guide26_ranked")["guide26_ranked"] == [2]
+    assert result.frame_for("guide26_candidate_count")["guide26_candidate_count"] == [3]
 
     result = _run_split(2)
     assert guide26_calls == [[("guide26_candidate_count", 2), ("guide26_candidates", 2)]]
     assert result.frame_for("guide26_ranked")["guide26_ranked"] == [2]
+    assert result.frame_for("guide26_candidate_count")["guide26_candidate_count"] == [2]
 
 
 def test_split_context_keys_validates_its_keys() -> None:

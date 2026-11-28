@@ -51,7 +51,7 @@ A feature requested directly and also as another requested feature's input reach
 
 One call receives the requested features of your group that agree on:
 
-- group options (context does not split, except a key a feature received from its consumer through `inherit_context_keys`, `propagate_context_keys` or `cascade_context_keys`, or a key any of the group's features marks with `split_context_keys` (see [Hand-Set or Renamed Context Keys](26-input-feature-forwarding.md#hand-set-or-renamed-context-keys)); either splits all of the group's features by value)
+- group options (context does not split, except a key a feature received from its consumer through `inherit_context_keys`, `propagate_context_keys` or `cascade_context_keys`, or a key any of the group's features marks with `split_context_keys`; either splits all of the group's features by value; see [Hand-Set or Renamed Context Keys](26-input-feature-forwarding.md#hand-set-or-renamed-context-keys))
 - the compute framework they run on
 - the data source the group matched, and for API input data the API source
 - the variant of a source class their inputs read from
