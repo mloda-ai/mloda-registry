@@ -6,9 +6,8 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
-from mloda.user.duckdb import DuckdbRelation
-from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_mask_engine import DuckDBMaskEngine
-from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_mask_engine import SqliteMaskEngine
+from mloda.user.duckdb import DuckDBFramework, DuckdbRelation
+from mloda.user.sqlite import SqliteFramework
 
 from mloda.community.feature_groups.data_operations.mask_utils import (
     build_polars_mask_expr,
@@ -146,12 +145,12 @@ class TestBuildSqlCaseWhen:
         ],
     )
     def test_single_condition(self, column: str, operator: str, value: str | int, expected: str) -> None:
-        result = build_sql_case_when(SqliteMaskEngine, None, [(column, operator, value)], '"value"')
+        result = build_sql_case_when(SqliteFramework.mask_engine(), None, [(column, operator, value)], '"value"')
         assert result == expected
 
     def test_multiple_conditions(self) -> None:
         result = build_sql_case_when(
-            SqliteMaskEngine,
+            SqliteFramework.mask_engine(),
             None,
             [("cat", "equal", "X"), ("val", "greater_equal", 10)],
             '"source"',
@@ -161,11 +160,11 @@ class TestBuildSqlCaseWhen:
         assert "AND" in result
 
     def test_is_in(self) -> None:
-        result = build_sql_case_when(SqliteMaskEngine, None, [("col", "is_in", ["a", "b"])], '"src"')
+        result = build_sql_case_when(SqliteFramework.mask_engine(), None, [("col", "is_in", ["a", "b"])], '"src"')
         assert "IN ('a', 'b')" in result
 
     def test_equal_none_produces_is_null(self) -> None:
-        result = build_sql_case_when(SqliteMaskEngine, None, [("col", "equal", None)], '"src"')
+        result = build_sql_case_when(SqliteFramework.mask_engine(), None, [("col", "equal", None)], '"src"')
         assert "IS NULL" in result
         assert "= NULL" not in result
 
@@ -185,7 +184,9 @@ class TestBuildSqlCaseWhen:
         connection = duckdb_test_connection()
         try:
             relation = DuckdbRelation.from_arrow(connection, arrow)
-            case_expr = build_sql_case_when(DuckDBMaskEngine, relation, [("score", operator, threshold)], '"value"')
+            case_expr = build_sql_case_when(
+                DuckDBFramework.mask_engine(), relation, [("score", operator, threshold)], '"value"'
+            )
             result = relation.project(f"{case_expr} AS masked_value").to_arrow_table()
         finally:
             connection.close()

@@ -27,12 +27,6 @@ _ALLOWED_INTERNAL_IMPORTS: set[tuple[str, str]] = set()
 
 # (module, name) pairs with no public mloda.user.<backend> export. A pair nothing imports fails the guard.
 _ALLOWED_DEEP_BACKEND_IMPORTS: set[tuple[str, str]] = {
-    (f"{_BASE}.duckdb.duckdb_mask_engine", "DuckDBMaskEngine"),
-    (f"{_BASE}.pandas.pandas_mask_engine", "PandasMaskEngine"),
-    (f"{_BASE}.polars.polars_expr_mask_engine", "PolarsExprMaskEngine"),
-    (f"{_BASE}.pyarrow.pyarrow_mask_engine", "PyArrowMaskEngine"),
-    (f"{_BASE}.python_dict.python_dict_mask_engine", "PythonDictMaskEngine"),
-    (f"{_BASE}.sqlite.sqlite_mask_engine", "SqliteMaskEngine"),
     (f"{_BASE}.sqlite.sqlite_relation", "_next_table_name"),
 }
 

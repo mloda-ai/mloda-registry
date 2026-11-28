@@ -715,12 +715,12 @@ def test_masked_column_rejects_an_unknown_operator() -> None:
 
 
 def test_masked_column_does_not_use_the_pyarrow_mask_engine(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.pyarrow_mask_engine import PyArrowMaskEngine
+    from mloda.user.pyarrow import PyArrowTable
 
     def boom(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("PyArrowMaskEngine used")
 
-    monkeypatch.setattr(PyArrowMaskEngine, "all_true", boom)
+    monkeypatch.setattr(PyArrowTable.mask_engine(), "all_true", boom)
     assert helpers.masked_column(_MASK_TABLE, "v", [("c", "equal", "X")]).to_pylist() == [1, None, 3, None]
 
 

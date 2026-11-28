@@ -11,9 +11,6 @@ from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.python_dict import PythonDictFramework
-from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_mask_engine import (
-    PythonDictMaskEngine,
-)
 
 from mloda.community.feature_groups.data_operations.aggregation.base import (
     AggregationFeatureGroup,
@@ -53,7 +50,7 @@ class PythonDictAggregation(Implementation[AggregationFeatureGroup]):
         for spec in specs:
             values = data[spec.source_col]
             if spec.mask_spec is not None:
-                mask = build_mask_from_spec(PythonDictMaskEngine, data, spec.mask_spec)
+                mask = build_mask_from_spec(PythonDictFramework.mask_engine(), data, spec.mask_spec)
                 values = [v if m else None for v, m in zip(values, mask)]
             source_values.append(values)
 

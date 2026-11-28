@@ -139,11 +139,9 @@ def build_polars_mask_expr(data: Any, mask_spec: list[tuple[str, str, Any]]) -> 
     upstream ``PolarsExprMaskEngine``, which reads ``data.collect_schema()``
     for null/NaN-aware conditions, so *data* must be the LazyFrame/DataFrame.
     """
-    from mloda_plugins.compute_framework.base_implementations.polars.polars_expr_mask_engine import (
-        PolarsExprMaskEngine,
-    )
+    from mloda.user.polars import PolarsLazyDataFrame
 
-    return build_mask_from_spec(PolarsExprMaskEngine, data, mask_spec)
+    return build_mask_from_spec(PolarsLazyDataFrame.mask_engine(), data, mask_spec)
 
 
 MASKED_SOURCE_HELPER = "__mloda_masked_src__"
@@ -178,10 +176,10 @@ def apply_pandas_mask(
 
     Returns ``(data_copy, temp_name)``. The source column and all keys are left unchanged.
     """
-    from mloda_plugins.compute_framework.base_implementations.pandas.pandas_mask_engine import PandasMaskEngine
+    from mloda.user.pandas import PandasDataFrame
 
     temp_name = unique_helper_name(MASKED_SOURCE_HELPER, set(data.columns) | set(taken))
-    mask = build_mask_from_spec(PandasMaskEngine, data, mask_spec)
+    mask = build_mask_from_spec(PandasDataFrame.mask_engine(), data, mask_spec)
     data = data.copy()
     data[temp_name] = data[source_col].where(mask)
     return data, temp_name
@@ -195,11 +193,9 @@ def apply_pyarrow_mask(
     """Return the *source_col* array of a PyArrow table with non-matching rows set to null."""
     import pyarrow as pa
     import pyarrow.compute as pc
-    from mloda_plugins.compute_framework.base_implementations.pyarrow.pyarrow_mask_engine import (
-        PyArrowMaskEngine,
-    )
+    from mloda.user.pyarrow import PyArrowTable
 
-    mask = build_mask_from_spec(PyArrowMaskEngine, table, mask_spec)
+    mask = build_mask_from_spec(PyArrowTable.mask_engine(), table, mask_spec)
     null_scalar = pa.scalar(None, type=table.schema.field(source_col).type)
     return pc.if_else(mask, table.column(source_col), null_scalar)
 
