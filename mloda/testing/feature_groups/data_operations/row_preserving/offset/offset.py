@@ -102,11 +102,6 @@ class OffsetTestBase(
         return OFFSET_PINNING
 
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """Every pinned row keeps its declared type, or the fixture type where its input lost it."""
-        return True
-
-    @classmethod
     def holds_uint64_above_int64(cls) -> bool:
         """False when the framework cannot store a uint64 value of 2**63 or more at ingest."""
         return True

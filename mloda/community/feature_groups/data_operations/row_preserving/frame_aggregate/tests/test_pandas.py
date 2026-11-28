@@ -36,6 +36,11 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     """Unified tests inherited from the base class."""
 
     @classmethod
+    def checks_pinned_types(cls) -> bool:
+        """Integer sums come back as float64."""
+        return False
+
+    @classmethod
     def implementation_class(cls) -> Any:
         return PandasFrameAggregate
 

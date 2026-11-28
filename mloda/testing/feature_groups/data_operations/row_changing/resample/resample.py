@@ -346,10 +346,6 @@ class ResampleTestBase(
         )
 
     @classmethod
-    def checks_pinned_timestamp_types(cls) -> bool:
-        return True
-
-    @classmethod
     def nan_divergent_agg_types(cls) -> frozenset[str]:
         """The default plus ``min`` and ``max``, which a framework holding NaN as null returns as null for 1-day buckets."""
         divergent = super().nan_divergent_agg_types()

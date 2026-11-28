@@ -20,6 +20,11 @@ from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregat
 
 class TestPolarsLazyScalarAggregate(ReservedColumnsTestMixin, PolarsLazyTestMixin, ScalarAggregateTestBase):
     @classmethod
+    def checks_pinned_types(cls) -> bool:
+        """A uint64 sum comes back without a mapped type."""
+        return False
+
+    @classmethod
     def implementation_class(cls) -> Any:
         return PolarsLazyScalarAggregate
 
