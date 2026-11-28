@@ -648,17 +648,20 @@ def test_every_pinned_row_is_declared() -> None:
 def test_every_pinned_row_ref_names_a_pinned_row() -> None:
     """Every row-suffixed ref in the doc covers a pinned row, except refs pinned only under DuckDB 1.x."""
     stale = _doc_coverage()[1]
+    # A stale ref into a module that skips on import (missing backend) skips the test here instead of failing.
     for ref in stale:
         _resolve_test_ref(ref)
     expected = frozenset() if duckdb_below_2() else DUCKDB1_ONLY_ROW_REFS
     unexpected = sorted(set(stale) - expected)
     not_stale = sorted(expected - set(stale))
     assert not unexpected, (
-        "row refs naming no pinned row; remove the ref, restore the pin, or if the pin is DuckDB 1.x-only "
-        "add it to DUCKDB1_ONLY_ROW_REFS:\n  " + "\n  ".join(unexpected)
+        "row refs naming no pinned row; remove the ref (and its DUCKDB1_ONLY_ROW_REFS entry, if any), "
+        "restore the pin, or if the pin is DuckDB 1.x-only add it to DUCKDB1_ONLY_ROW_REFS:\n  "
+        + "\n  ".join(unexpected)
     )
-    assert not not_stale, "DUCKDB1_ONLY_ROW_REFS entries that are not stale; drop from DUCKDB1_ONLY_ROW_REFS:\n  " + (
-        "\n  ".join(not_stale)
+    assert not not_stale, (
+        "DUCKDB1_ONLY_ROW_REFS entries that are not stale or not in the doc; drop them from DUCKDB1_ONLY_ROW_REFS:\n  "
+        + "\n  ".join(not_stale)
     )
 
 
@@ -715,5 +718,7 @@ def test_pinned_row_coverage_rule() -> None:
     assert stale([TestProbeSame], {row(TestProbeNamed, "0-a-f"), row(TestProbeSame, "0-a-f")}) == []
     assert stale([TestProbeChanged], named) == [row(TestProbeNamed, "0-a-f")]
     assert stale([TestProbeNoPins], named) == [row(TestProbeNamed, "0-a-f")]
+    assert stale([TestProbeChanged], {row(TestProbeChanged, "0-a-f")}) == []
+    assert stale([TestProbeExtra], {row(TestProbeExtra, "1-a-f")}) == []
     assert stale([TestProbeNamed], {_node_id(TestProbeNamed)}) == []
     assert stale([TestProbeNamed], {_node_id(TestProbeNamed).rsplit("::", 1)[0] + "::test_other[x]"}) == []
