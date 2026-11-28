@@ -24,11 +24,12 @@ ARITHMETIC_RULES: Mapping[str, str] = MappingProxyType(
         ),
         "signed_zero": "A zero result keeps its IEEE sign, so 0.0 * -1.0 is -0.0.",
         "dtype": (
-            "Operands of one type keep it, and an integer constant that fits an integer source's type keeps that "
-            "type; an integer with a float64 operand or a float constant gives float64, and divide of integers gives "
-            "float64; other mixes (integer widths, an integer with float32, a constant outside the source range) are "
-            "backend-defined; an integer result outside its operands' integer range raises instead of wrapping; "
-            "bool, string, decimal and null-typed sources are rejected."
+            "Except divide, operands of one type keep it, and an integer constant that fits an integer source's type "
+            "keeps that type; an integer with a float64 operand or a float constant gives float64, and divide gives "
+            "float64 for integer operands; other mixes (integer widths, an integer with float32, a float32 source "
+            "with a constant, a constant outside the source range) are backend-defined; an integer result outside "
+            "its operands' integer range raises instead of wrapping; bool, string, decimal and null-typed sources "
+            "are rejected."
         ),
         "row_order": "Output rows keep the input order, also for an empty input.",
     }
