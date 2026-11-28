@@ -166,9 +166,6 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     operation="rolling",
                 )
         elif frame_type == "time":
-            # polars rolling_*_by(ts) panics when ``order_by`` contains nulls. Surface
-            # this as an explicit ValueError so users see a clean message instead of a
-            # cryptic panic. See known-divergences.md.
             size = int(frame_size) if frame_size is not None else 1
             unit = str(frame_unit or "day")
             # Polars duration strings: 's', 'm', 'h', 'd', 'w', 'mo', 'y'.
@@ -191,9 +188,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 start = pl.col(order_by).dt.offset_by(f"-{size}{unit_code}")
                 checks.append((start < _over(start.shift(1), partition_by)).any().alias("steps_back"))
             null_count, *steps_back = sorted_data.select(checks).collect().row(0)
-            # polars rolling_*_by(ts) panics when ``order_by`` contains nulls. Surface
-            # this as an explicit ValueError so users see a clean message instead of a
-            # cryptic panic. See known-divergences.md.
+            # polars rolling_*_by(ts) panics on null order_by values: raise a clean ValueError instead.
             if null_count:
                 raise ValueError(
                     f"Polars frame aggregate (time frame): order_by column {order_by!r} "
