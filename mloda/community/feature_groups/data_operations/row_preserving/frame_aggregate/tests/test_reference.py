@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pyarrow as pa
 import pytest
-from mloda.provider import FeatureSet
+from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, TimeRule
 from mloda.user import Feature, Options
 
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
@@ -34,11 +34,12 @@ class TestReferenceTimeWindow:
         assert FrameAggregateFeatureGroup.match_feature_group_criteria("value_int__avg_7_day_window", options)
 
     @staticmethod
-    def _time_sum(table: pa.Table, size: int, unit: str) -> list[int]:
+    def _time_sum(table: pa.Table, size: int, unit: str, rule: TimeRule = DEFAULT_TIME_RULE) -> list[int]:
         """Sum of `value` over a time frame of `size` units, ordered by `ts` within `region`."""
         feature = Feature(
             "my_time_sum",
             options=Options(
+                group={TimeRule.OPTION_KEY: rule.as_option()} if rule != DEFAULT_TIME_RULE else {},
                 context={
                     "aggregation_type": "sum",
                     "frame_type": "time",
@@ -47,7 +48,7 @@ class TestReferenceTimeWindow:
                     "in_features": "value",
                     "partition_by": ["region"],
                     "order_by": "ts",
-                }
+                },
             ),
         )
         fs = FeatureSet()
@@ -60,9 +61,12 @@ class TestReferenceTimeWindow:
     @pytest.mark.parametrize("case", TIME_RULE_WINDOW_CASES, ids=lambda c: c.id)
     def test_time_window_members_follow_core_time_rule(self, case: WindowCase) -> None:
         """The reference sums exactly the rows core's time rule puts inside each window."""
-        assert case.members is not None
         table = arrow_table_of(time_rule_case_table(case))
-        assert self._time_sum(table, case.size, case.unit) == [sum(m) for m in case.members]
+        if case.members is None:
+            with pytest.raises(ValueError):
+                self._time_sum(table, case.size, case.unit, case.rule)
+            return
+        assert self._time_sum(table, case.size, case.unit, case.rule) == [sum(m) for m in case.members]
 
 
 class TestReferenceNullHandling:

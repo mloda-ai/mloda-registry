@@ -399,3 +399,24 @@ class TestFrameAggregateDstWindowRejection:
             )
         assert "'ts'" in str(exc.value)
         assert "America/New_York" in str(exc.value)
+
+    def test_pandas_fixed_length_day_window_across_a_dst_change_sums_elapsed_hours(self) -> None:
+        """With fixed_length days the same data runs: each window is the 24 elapsed hours up to the row."""
+        pytest.importorskip("pandas")
+        from mloda.user.pandas import PandasDataFrame
+
+        collector = enabled_with_implementations({_NewYorkOrderColumnCreator, FrameAggregateFeatureGroup})
+        options = Options(
+            group={"allow_variants": "nan_as_null", "time_rule": {"calendar_units": "fixed_length"}},
+            context={"partition_by": ["region"], "order_by": "ts"},
+        )
+
+        result = mloda.run_all(
+            [Feature("value__sum_1_day_window", options=options)],
+            compute_frameworks=[PandasDataFrame],
+            plugin_collector=collector,
+            output_framework=PandasDataFrame,
+        )
+
+        # 03-11 16:30Z is within 24h of 03-12 16:00Z (row 1 sums 1 + 10); 03-12 16:00Z sits on the bound of 03-13 16:00Z.
+        assert result[0]["value__sum_1_day_window"].tolist() == [1, 11, 100]

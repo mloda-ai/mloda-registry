@@ -305,7 +305,7 @@ regression_test:
 
 - **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type).
 - **Mitigation kind**: Accepted complexity (correctness preserved).
-- **How**: Both backends issue a correlated subquery `SELECT agg(s.{col}) FROM t s WHERE s.{partition}=t.{partition} AND s.{ts} >= t.{ts} - delta AND (s.{ts} < t.{ts} OR (s.{ts}=t.{ts} AND s.{tiebreak}<=t.{tiebreak}))`. SQLite uses `julianday()` arithmetic (preserves sub-second precision; `datetime()` would truncate) with a `ROW_NUMBER()` input position as the peer tiebreaker. DuckDB uses `INTERVAL '{N}' {unit}` arithmetic with `ROW_NUMBER()` as the tiebreaker. The tiebreaker is required to match the reference's positional `rows[:pos+1]` semantics on same-ts peers; SQL `RANGE` windows and `BETWEEN` predicates without a tiebreaker include all peers (both earlier and later in physical position).
+- **How**: Both backends issue a correlated subquery `SELECT agg(s.{col}) FROM t s WHERE s.{partition}=t.{partition} AND s.{ts} > t.{ts} - delta AND (s.{ts} < t.{ts} OR (s.{ts}=t.{ts} AND s.{tiebreak}<=t.{tiebreak}))`. SQLite compares `julianday(s.{ts}) > julianday(t.{ts}, '-N units')` (millisecond precision; `datetime()` would truncate; there is no `weeks` modifier, so a week is `7N days`) with a `ROW_NUMBER()` input position as the peer tiebreaker. DuckDB uses `INTERVAL '{N}' {unit}` arithmetic (a fixed-length `time_rule` uses `INTERVAL '{N}' MICROSECOND`) with `ROW_NUMBER()` as the tiebreaker. The tiebreaker is required to match the reference's positional `rows[:pos+1]` semantics on same-ts peers; SQL `RANGE` windows and `BETWEEN` predicates without a tiebreaker include all peers (both earlier and later in physical position).
 
 ### Polars time-frame adds 1ns-per-row offset to break same-ts peer ties
 
@@ -321,7 +321,7 @@ regression_test:
 
 - **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type).
 - **Mitigation kind**: Accepted complexity (correctness preserved).
-- **How**: Polars `rolling_*_by` with `closed="both"` is value-based and includes every row whose `by` value equals the current row's value, even peers that come later in physical position. The reference uses `rows[:pos+1]` after a stable sort, excluding later peers. `polars_lazy_frame_aggregate.py` casts the `order_by` column to `datetime[ns]` and adds `pl.duration(nanoseconds=row_index)` into a temporary `__mloda_synth_ts__` column, then runs `rolling_*_by` on the synthetic column; the preceding sort passes `maintain_order=True`, so tied rows keep input order. The window string is extended by `{N}ns` (where N is total row count) so a peer at the exact lower bound is not lost to the offset. The synthetic column is dropped before returning. See `polars_lazy_frame_aggregate.py`.
+- **How**: Polars `rolling_*_by` with `closed="right"` is value-based and includes every row whose `by` value equals the current row's value, even peers that come later in physical position. The reference uses `rows[:pos+1]` after a stable sort, excluding later peers. `polars_lazy_frame_aggregate.py` casts the `order_by` column to `datetime[ns]` and adds `pl.duration(nanoseconds=row_index)` into a temporary `__mloda_synth_ts__` column, then runs `rolling_*_by` on the synthetic column; the preceding sort passes `maintain_order=True`, so tied rows keep input order. The window is left-open, so a peer at the exact lower bound is excluded without any window extension; this assumes rows inside one window sit fewer than 1000 rows apart in global row order (the offset must stay below the 1us timestamp resolution). The synthetic column is dropped before returning. See `polars_lazy_frame_aggregate.py`.
 
 ### SQLite + Pandas reject month/year time windows
 
@@ -358,24 +358,25 @@ regression_test:
 - **Mitigation kind**: Excluded test + explicit runtime error.
 - **How**: `pandas.DataFrame.groupby(...).rolling(on=ts)` raises `"ts values must not have NaT"`; Polars `rolling_*_by` panics. Both `PandasFrameAggregate._compute_frame` and `PolarsLazyFrameAggregate._compute_frame` pre-check the `order_by` column for nulls when `frame_type == "time"` and raise a `ValueError` naming the framework and column, turning the cryptic native error into an explicit refusal. `FrameAggregateTestBase.supports_null_order_in_time_window()` defaults `True`; pandas + polars-lazy override to `False`, skipping `test_cross_framework_time_window_with_null_cutoff`. DuckDB and SQLite implement the reference behavior (window = `[self]`) and run the test.
 
-### Pandas, SQLite and Polars-lazy reject calendar time windows they cannot place on a zone
+### Pandas, SQLite, Polars-lazy and DuckDB reject time windows they cannot place on a zone
 
 <!-- machine-checked
 operation: frame_aggregate
-framework: pandas, sqlite, polars_lazy
+framework: pandas, sqlite, polars_lazy, duckdb
 condition: a day, week, month or year window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/base.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/sqlite_frame_aggregate.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/polars_lazy_frame_aggregate.py
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/duckdb_frame_aggregate.py
 regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/frame_aggregate/frame_aggregate.py::FrameAggregateTestBase::test_time_window_follows_core_time_rule
 -->
 
 - **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type on a zone-aware `order_by` column).
 - **Mitigation kind**: Explicit runtime error.
-- **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC.
+- **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC. The `time_rule` group option (core's `TimeRule` knobs) changes the span: with `calendar_units="fixed_length"` every unit is elapsed (month 30 days, year 365), so day and week windows run on pandas, SQLite and Polars even on DST zones. A `gap` or `repeated` knob that moves a calendar bound on a named zone is rejected by Polars and DuckDB (Pandas rejects `repeated`; its offset check already covers `gap`), and `month_end="raise"` on a month or year window is declined by Polars and DuckDB through `accepts`. Python dict follows every knob.
 
 ### Pandas frame_aggregate rejects min, max and median over a datetime or timedelta source
 

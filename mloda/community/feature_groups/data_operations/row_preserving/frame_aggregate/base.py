@@ -15,6 +15,7 @@ from mloda.provider import (
     FeatureSet,
     OperationFeatureGroup,
     SubtypeDeclaration,
+    TimeRule,
     escalate_match_abort,
     property_spec,
     record_match_rejection,
@@ -84,7 +85,7 @@ _AGGREGATION_TYPES = frozenset({"sum", "avg", "count", "min", "max", "std", "var
 # Options each frame type uses; any other own frame_size/frame_unit is rejected.
 _FRAME_OPTIONS_USED: dict[str, frozenset[str]] = {
     "rolling": frozenset({_FRAME_SIZE_KEY}),
-    "time": frozenset({_FRAME_SIZE_KEY, _FRAME_UNIT_KEY}),
+    "time": frozenset({_FRAME_SIZE_KEY, _FRAME_UNIT_KEY, TimeRule.OPTION_KEY}),
     "cumulative": frozenset(),
     "expanding": frozenset(),
 }
@@ -108,6 +109,30 @@ def unfixed_window_error(framework: str, order_by: str, zone: str | tzinfo, unit
         f"{framework} frame aggregate (time frame): a {unit} window on order_by column {order_by!r} with time zone "
         f"{str(zone)!r} follows the zone's wall clock, which {framework} cannot compute here. "
         "Use an hour window, convert the column to UTC, or use another backend."
+    )
+
+
+def time_rule_knob_in_effect(rule: TimeRule, unit: str, zone: tzinfo | None) -> str | None:
+    """The first non-default knob of ``rule`` that can move a ``unit`` window bound on ``zone``, else None."""
+    if rule.clock(unit) != "calendar":
+        return None
+    named_zone = zone is not None and zone.utcoffset(None) is None
+    in_effect = {"gap": named_zone, "repeated": named_zone, "month_end": unit in ("month", "year")}
+    for knob, effective in in_effect.items():
+        if effective and getattr(rule, knob) != TimeRule.KNOBS[knob][0]:
+            return knob
+    return None
+
+
+def unsupported_time_rule_error(
+    framework: str, order_by: str, zone: tzinfo | None, unit: str, knob: str, value: str
+) -> ValueError:
+    """The ValueError for a time_rule knob that moves the ``unit`` window bound and the backend cannot follow."""
+    zone_text = "" if zone is None else f" with time zone {str(zone)!r}"
+    return ValueError(
+        f"{framework} frame aggregate (time frame): time_rule {knob}={value!r} changes a {unit} window on order_by "
+        f"column {order_by!r}{zone_text}, which {framework} cannot follow. "
+        f"Use the default {knob} or use the PythonDict backend."
     )
 
 
@@ -220,6 +245,10 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
             ),
         )
 
+    A time window is left-open: row t aggregates rows with ``t - span < ts <= t`` (ties at t stay in the frame).
+    The ``time_rule`` group option (a mapping of ``TimeRule`` knobs) sets how the span is shifted; a backend that
+    cannot follow a knob that moves the bound rejects it.
+
     ## Parameter Classification
 
     ### Context Parameters
@@ -232,7 +261,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
     - ``order_by``: Column to order by (required for all frame types)
     """
 
-    CONTRACT_VERSION = 1
+    CONTRACT_VERSION = 2
     VARIANTS = frozenset({"nan_as_null"})
 
     SUBTYPES = SubtypeDeclaration(universe=_AGGREGATION_TYPES, resolver=_resolve_frame_agg_type)
@@ -314,6 +343,15 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
             match_guard=is_column_ref,
             expected=COLUMN_REF_EXPECTED,
             required_when=always_required,
+        ),
+        TimeRule.OPTION_KEY: property_spec(
+            "Time zone computation rule knobs as a mapping; applies to time frames only",
+            default=None,
+            context=False,
+            group_only=True,
+            forward_to_inputs=False,
+            match_guard=TimeRule.from_option,
+            expected=f"a mapping of the knobs {', '.join(TimeRule.KNOBS)} to allowed values",
         ),
         MASK_KEY: property_spec(
             "Conditional mask: (column, operator, value) tuple or list of tuples",
@@ -414,7 +452,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         used = _FRAME_OPTIONS_USED.get(frame_type)
         if used is None:
             return
-        for key in (cls.FRAME_SIZE, cls.FRAME_UNIT):
+        for key in (cls.FRAME_SIZE, cls.FRAME_UNIT, TimeRule.OPTION_KEY):
             if key not in used and is_own_option(options, key):
                 msg = f"Feature '{feature_name}': option '{key}' is not used by a '{frame_type}' frame; remove the option."
                 # Marked: user misconfiguration; the option would be silently ignored otherwise.
@@ -441,9 +479,11 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         *,
         time_units: set[str] | frozenset[str] = frozenset(_TIME_UNITS),
         agg_types_by_frame: dict[str, frozenset[str]] | None = None,
+        month_end_raise: bool = True,
     ) -> bool:
-        """For Implementations' ``accepts``: reject a time unit outside ``time_units`` and an aggregation
-        outside ``agg_types_by_frame[frame_type]``; anything unresolved stays True."""
+        """For Implementations' ``accepts``: reject a time unit outside ``time_units``, an aggregation
+        outside ``agg_types_by_frame[frame_type]``, and (with ``month_end_raise=False``) ``month_end="raise"``
+        on a calendar month or year window; anything unresolved stays True."""
         parsed = cls._parse_frame_feature(feature_name)
         if parsed is not None:
             frame_type, frame_unit, agg_type = parsed["frame_type"], parsed["frame_unit"], parsed["agg_type"]
@@ -454,6 +494,13 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
             agg_type = _resolve_frame_agg_type(feature_name, options)
         if frame_type == "time" and frame_unit is not None and frame_unit not in time_units:
             return False
+        if not month_end_raise and frame_type == "time" and frame_unit in ("month", "year"):
+            try:
+                rule = TimeRule.from_option(options.get(TimeRule.OPTION_KEY))
+            except ValueError:
+                return True
+            if rule.clock(frame_unit) == "calendar" and rule.month_end == "raise":
+                return False
         if agg_types_by_frame is not None and frame_type in agg_types_by_frame and agg_type is not None:
             return bool(agg_type in agg_types_by_frame[frame_type])
         return True
@@ -469,6 +516,8 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         if order_by is None:
             raise ValueError("frame_aggregate requires an 'order_by' column in Options context.")
 
+        time_rule = TimeRule.from_option(feature.options.get(TimeRule.OPTION_KEY))
+
         if parsed is not None:
             return {
                 "source_col": parsed["source_col"],
@@ -478,6 +527,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
                 "frame_unit": parsed["frame_unit"],
                 "partition_by": feature.options.get(cls.PARTITION_BY),
                 "order_by": order_by,
+                "time_rule": time_rule,
             }
 
         return {
@@ -488,6 +538,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
             "frame_unit": _option_token(feature.options, cls.FRAME_UNIT),
             "partition_by": feature.options.get(cls.PARTITION_BY),
             "order_by": order_by,
+            "time_rule": time_rule,
         }
 
     @classmethod
@@ -528,6 +579,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
                 params.get("frame_size"),
                 params.get("frame_unit"),
                 mask_spec,
+                time_rule=params["time_rule"],
             )
 
         return table

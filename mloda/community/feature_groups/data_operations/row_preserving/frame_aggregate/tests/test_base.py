@@ -774,6 +774,74 @@ class TestFrameNameAgreement:
             FrameAggregateFeatureGroup.match_feature_group_criteria("sales__cumsum", options, None)
 
 
+class TestTimeRuleOption:
+    """The time_rule group option is validated at match time and belongs to time frames only."""
+
+    _BASE = {"partition_by": ["region"], "order_by": "timestamp"}
+
+    @pytest.mark.parametrize(
+        "group",
+        [
+            {},
+            {"time_rule": None},
+            {"time_rule": {"calendar_units": "fixed_length"}},
+            {"time_rule": {"gap": "raise", "repeated": "later", "month_end": "raise"}},
+            {
+                "time_rule": {
+                    "calendar_units": "wall_clock",
+                    "gap": "forward",
+                    "repeated": "source",
+                    "month_end": "clamp",
+                }
+            },
+        ],
+        ids=["absent", "none", "fixed_length", "several_knobs", "explicit_defaults"],
+    )
+    def test_accepts_valid_time_rule_on_a_time_frame(self, group: dict[str, Any]) -> None:
+        options = Options(group=group, context=dict(self._BASE))
+        assert FrameAggregateFeatureGroup.match_feature_group_criteria("sales__sum_3_day_window", options, None) is True
+
+    @pytest.mark.parametrize(
+        "value",
+        [{"timezone": "UTC"}, {"gap": "bogus"}, "fixed_length", ["gap"]],
+        ids=["unknown_knob", "bad_knob_value", "string", "list"],
+    )
+    def test_rejects_invalid_time_rule_on_a_time_frame(self, value: Any) -> None:
+        options = Options(group={"time_rule": value}, context=dict(self._BASE))
+        assert (
+            FrameAggregateFeatureGroup.match_feature_group_criteria("sales__sum_3_day_window", options, None) is False
+        )
+
+    def test_accepts_valid_time_rule_on_the_config_path(self) -> None:
+        options = Options(
+            group={"time_rule": {"month_end": "raise"}},
+            context={
+                "aggregation_type": "sum",
+                "frame_type": "time",
+                "frame_size": 1,
+                "frame_unit": "month",
+                "in_features": "sales",
+                **self._BASE,
+            },
+        )
+        assert FrameAggregateFeatureGroup.match_feature_group_criteria("my_result", options, None) is True
+
+    @pytest.mark.parametrize(
+        ("feature_name", "frame_type"),
+        [
+            ("sales__cumsum", "cumulative"),
+            ("sales__expanding_avg", "expanding"),
+            ("sales__sum_rolling_3", "rolling"),
+        ],
+    )
+    def test_own_time_rule_on_a_non_time_frame_raises(self, feature_name: str, frame_type: str) -> None:
+        options = Options(group={"time_rule": {"calendar_units": "fixed_length"}}, context=dict(self._BASE))
+        with pytest.raises(ValueError, match=rf"option 'time_rule'.*'{frame_type}'.*remove") as exc_info:
+            FrameAggregateFeatureGroup.match_feature_group_criteria(feature_name, options, None)
+        assert feature_name in str(exc_info.value)
+        assert is_match_abort(exc_info.value)
+
+
 #: Each frame name shape, its configuration equivalent, and the same shape with a malformed agg token.
 _FRAME_SHAPE_PAIRS: list[tuple[str, dict[str, Any], str]] = [
     (

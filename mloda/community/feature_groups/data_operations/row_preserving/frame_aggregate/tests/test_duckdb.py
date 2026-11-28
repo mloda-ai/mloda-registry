@@ -21,6 +21,7 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import Duckd
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
     time_frame_options,
+    time_rule_knob_case_ids,
 )
 
 
@@ -37,8 +38,17 @@ class TestDuckdbFrameAggregate(CapabilityHookTestMixin, DuckdbTestMixin, FrameAg
         return DuckdbFrameAggregate
 
     @classmethod
+    def time_rule_rejected_cases(cls) -> frozenset[str]:
+        # A gap, repeated or month_end knob that can move the bound is refused.
+        return time_rule_knob_case_ids(frozenset({"gap", "repeated", "month_end"}))
+
+    @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
         return (
             ("value_time_frame", time_frame_options("month")),
             ("value__median_rolling_3", Options()),
         )
+
+    @classmethod
+    def capability_unsupported(cls) -> tuple[tuple[str, Options], ...]:
+        return (("value_time_frame", time_frame_options("month", {"month_end": "raise"})),)

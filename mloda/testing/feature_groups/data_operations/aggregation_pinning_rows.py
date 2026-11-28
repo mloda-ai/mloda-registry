@@ -23,7 +23,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "none": "A None source value is skipped by the aggregate.",
         "order": "order_by sorts real values ascending, then NaN, then None.",
         "ties": "Rows tied on order_by keep their input order.",
-        "time_window": "A time frame holds the rows up to the current one whose stamp is not before the window start.",
+        "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
         "dtype": "sum of an unsigned or bool column widens to UINT64.",
     }
 )
@@ -268,7 +268,7 @@ FRAME_AGGREGATE_PINNING = PinningTable(
                 "ts": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 4), _utc(2023, 1, 5))),
                 "value": (_I, (10, 20, 30, 40)),
             },
-            expected={"my_time_sum": (_I, (10, 30, 50, 70))},
+            expected={"my_time_sum": (_I, (10, 30, 30, 70))},
             context={
                 "aggregation_type": "sum",
                 "frame_type": "time",
@@ -289,9 +289,9 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             expected={"value__sum_3_day_window": (_I, (10, 30, 30))},
             context=_BY_REGION_ORDER_TS,
         ),
-        _calendar_row((_utc(2023, 2, 27), _utc(2023, 2, 28), _utc(2023, 3, 31)), "month"),
-        _calendar_row((_utc(2024, 2, 28), _utc(2024, 2, 29), _utc(2024, 3, 31)), "month"),
-        _calendar_row((_utc(2023, 2, 27), _utc(2023, 2, 28), _utc(2024, 2, 29)), "year"),
+        _calendar_row((_utc(2023, 2, 27), _utc(2023, 2, 28, 1), _utc(2023, 3, 31)), "month"),
+        _calendar_row((_utc(2024, 2, 28), _utc(2024, 2, 29, 1), _utc(2024, 3, 31)), "month"),
+        _calendar_row((_utc(2023, 2, 27), _utc(2023, 2, 28, 1), _utc(2024, 2, 29)), "year"),
         _calendar_row((_utc(2023, 2, 28, 11), _utc(2023, 2, 28, 13), _utc(2023, 3, 31, 12)), "month"),
         PinningRow(
             case="none",
@@ -330,9 +330,21 @@ FRAME_AGGREGATE_PINNING = PinningTable(
         ),
         PinningRow(
             case="ties",
-            feature="v__sum_1_day_window",
+            feature="v__sum_2_day_window",
             inputs=_TIED_SMALL,
-            expected={"v__sum_1_day_window": (_I, (4, 6, 3))},
+            expected={"v__sum_2_day_window": (_I, (4, 6, 3))},
+            context=_BY_G_ORDER_O,
+        ),
+        # Peers at the window start (Jan 1, out) and at the current row (Jan 3, only the earlier one is in).
+        PinningRow(
+            case="ties",
+            feature="v__sum_2_day_window",
+            inputs={
+                "g": (_S, ("a",) * 4),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 1), _utc(2023, 1, 3), _utc(2023, 1, 3))),
+                "v": (_I, (1, 10, 100, 1000)),
+            },
+            expected={"v__sum_2_day_window": (_I, (1, 11, 100, 1100))},
             context=_BY_G_ORDER_O,
         ),
         PinningRow(

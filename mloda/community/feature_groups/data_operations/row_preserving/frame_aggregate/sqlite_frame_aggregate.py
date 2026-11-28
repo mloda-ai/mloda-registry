@@ -14,6 +14,7 @@ from mloda.provider import (
     DivergenceKind,
     FeatureSet,
     Implementation,
+    TimeRule,
 )
 from mloda.user import Options
 from mloda.user.sqlite import (
@@ -104,6 +105,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_size: int | None = None,
         frame_unit: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
+        time_rule: TimeRule = DEFAULT_TIME_RULE,
     ) -> SqliteRelation:
         agg_func = _SQLITE_AGG_FUNCS.get(agg_type)
         if agg_func is None:
@@ -133,6 +135,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 frame_size=frame_size,
                 frame_unit=frame_unit,
                 mask_spec=mask_spec,
+                time_rule=time_rule,
             )
 
         frame: WindowFrame
@@ -178,17 +181,17 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_size: int | None,
         frame_unit: str | None,
         mask_spec: list[tuple[str, str, Any]] | None,
+        time_rule: TimeRule,
     ) -> SqliteRelation:
         """Compute a time-based window aggregate via a correlated subquery.
 
         SQLite lacks RANGE BETWEEN INTERVAL window frames, so for each row ``t``
         the inner SELECT aggregates rows ``s`` in the same partition whose
-        ``order_by`` value falls in ``[t.order_by - delta, t.order_by]``.
+        ``order_by`` value falls in the left-open ``(t.order_by - delta, t.order_by]``.
 
-        Bounds use ``julianday()`` arithmetic (a floating-point day count)
-        rather than ``datetime(ts, '-N units')``. The latter strips fractional
-        seconds and would lose sub-second precision; the former preserves
-        microseconds via the fractional component of the Julian day.
+        The bound is ``julianday(t.order_by, '-N units')`` compared as a Julian day (millisecond
+        precision); ``datetime()`` would strip fractional seconds. There is no ``weeks`` modifier,
+        so a week is ``7N days``.
 
         Only second/minute/hour/day/week units reach this path. Month/year are
         rejected at ``match_feature_group_criteria`` time via
@@ -198,19 +201,12 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day")
         order_type = dict(zip(data.columns, data.types, strict=True))[order_by]
-        zone = None if DEFAULT_TIME_RULE.clock(unit) == "elapsed" else time_rule_zone(getattr(order_type, "tz", None))
+        zone = None if time_rule.clock(unit) == "elapsed" else time_rule_zone(getattr(order_type, "tz", None))
         # SQLite has no zone database: a span that follows a zone's wall clock cannot be computed.
-        if zone is not None and DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is None:
+        if zone is not None and time_rule.fixed_ns(size, unit, zone) is None:
             raise unfixed_window_error("SQLite", order_by, zone, unit)
-        # Convert window span to fractional days for julianday() arithmetic.
-        unit_to_days: dict[str, float] = {
-            "second": size / 86400.0,
-            "minute": size / 1440.0,
-            "hour": size / 24.0,
-            "day": float(size),
-            "week": float(size * 7),
-        }
-        n_days = unit_to_days[unit]
+        # SQLite date modifiers have no weeks: a week is 7N days.
+        modifier = f"-{size * 7 if unit == 'week' else size} {'day' if unit == 'week' else unit}s"
 
         # Build the inner aggregate expression with the ``s.`` alias prefix.
         inner_source = f"s.{quoted_source}"
@@ -233,9 +229,8 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
         quoted_rn = quote_ident(rn)
 
-        # Safety: identifiers via quote_ident(); agg_func from whitelist; n_days is
-        # computed in Python from sanitized integer/unit values, embedded as a
-        # numeric literal.
+        # Safety: identifiers via quote_ident(); agg_func from whitelist; the modifier is
+        # built from a sanitized integer and a whitelisted unit.
         #
         # Peer handling: the reference uses ``rows[:pos+1]`` after a stable
         # sort by order_by, so peers at the same order_by but later physical position
@@ -268,7 +263,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     f"WHERE {partition_eq}",
                     "AND (",
                     f"(t.{quoted_order} IS NOT NULL AND s.{quoted_order} IS NOT NULL",
-                    f"AND julianday(s.{quoted_order}) >= julianday(t.{quoted_order}) - {n_days}",
+                    f"AND julianday(s.{quoted_order}) > julianday(t.{quoted_order}, '{modifier}')",
                     f"AND (julianday(s.{quoted_order}) < julianday(t.{quoted_order})",
                     f"OR (julianday(s.{quoted_order}) = julianday(t.{quoted_order}) AND s.{quoted_rn} <= t.{quoted_rn})))",
                     f"OR (t.{quoted_order} IS NULL AND s.{quoted_rn} = t.{quoted_rn})",

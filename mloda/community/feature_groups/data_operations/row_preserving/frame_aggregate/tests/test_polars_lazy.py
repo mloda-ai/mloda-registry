@@ -25,6 +25,8 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import Polar
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
     config_frame_options,
+    time_frame_options,
+    time_rule_knob_case_ids,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -44,6 +46,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
         # rolling_*_by never moves a window start back, and polars cannot hold a +05:30 offset.
+        # A gap, repeated or month_end knob that can move the bound is refused too.
         return frozenset(
             {
                 "starts_back_bound_in_gap",
@@ -52,7 +55,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
                 "fixed_offset_month",
                 "fixed_offset_month_start",
             }
-        )
+        ) | time_rule_knob_case_ids(frozenset({"gap", "repeated", "month_end"}))
 
     @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
@@ -73,6 +76,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             ("value__expanding_std", Options()),
             ("value__expanding_var", Options()),
             ("value__expanding_median", Options()),
+            ("value_time_frame", time_frame_options("month", {"month_end": "raise"})),
             *(
                 ("value_frame", config_frame_options(t, ft))
                 for t in ("std", "var", "median")

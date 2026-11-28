@@ -13,6 +13,7 @@ from mloda.provider import (
     DivergenceKind,
     FeatureSet,
     Implementation,
+    TimeRule,
 )
 from mloda.user import Options
 from mloda.user.pandas import PandasDataFrame
@@ -30,8 +31,10 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
 )
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_knob_in_effect,
     time_rule_zone,
     unfixed_window_error,
+    unsupported_time_rule_error,
 )
 
 _PANDAS_FRAME_AGG_FUNCS: dict[str, str] = {
@@ -102,6 +105,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_size: int | None = None,
         frame_unit: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
+        time_rule: TimeRule = DEFAULT_TIME_RULE,
     ) -> pd.DataFrame:
         pandas_func = _PANDAS_FRAME_AGG_FUNCS.get(agg_type)
         if pandas_func is None:
@@ -173,7 +177,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     "contains null/NaT values, which pandas groupby().rolling(on=...) does "
                     "not support. See known-divergences.md."
                 )
-            cls._assert_fixed_span_matches_calendar(data[order_by], order_by, size, unit)
+            cls._assert_time_rule_supported(data[order_by], order_by, size, unit, time_rule)
             data[feature_name] = cls._compute_fixed_freq_time(
                 data, agg_col, partition_by, order_by, agg_type, size, unit
             )
@@ -209,12 +213,17 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return data
 
     @classmethod
-    def _assert_fixed_span_matches_calendar(cls, order: pd.Series, order_by: str, size: int, unit: str) -> None:
-        """Reject a wall-clock day/week window when a row's UTC offset differs from one span of elapsed time earlier."""
-        if DEFAULT_TIME_RULE.clock(unit) == "elapsed" or not pd.api.types.is_datetime64_any_dtype(order):
+    def _assert_time_rule_supported(
+        cls, order: pd.Series, order_by: str, size: int, unit: str, time_rule: TimeRule
+    ) -> None:
+        """Reject a ``repeated`` knob that moves the bound, and a wall-clock day/week window when a row's UTC
+        offset differs from one span of elapsed time earlier."""
+        if time_rule.clock(unit) == "elapsed" or not pd.api.types.is_datetime64_any_dtype(order):
             return
         zone = time_rule_zone(order.dt.tz)
-        if zone is None or DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is not None:
+        if time_rule_knob_in_effect(TimeRule(repeated=time_rule.repeated), unit, zone) == "repeated":
+            raise unsupported_time_rule_error("Pandas", order_by, zone, unit, "repeated", time_rule.repeated)
+        if zone is None or time_rule.fixed_ns(size, unit, zone) is not None:
             return
         span = pd.Timedelta(days=size * (7 if unit == "week" else 1))
         if ((order.dt.tz_localize(None) - (order - span).dt.tz_localize(None)) != span).any():
@@ -233,8 +242,8 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     ) -> pd.Series:
         """Time window using pandas native rolling on a fixed-frequency offset.
 
-        Uses ``closed="both"`` so the window includes the lower bound, matching
-        the reference's ``ts_other >= ts - delta`` (inclusive) semantics.
+        Uses ``closed="right"`` so the window excludes the lower bound, matching
+        the reference's ``ts_other > ts - delta`` (left-open) semantics.
 
         ``data`` is already sorted by ``[*partition_by, order_by]``. The
         ``groupby().rolling()`` output preserves that order positionally, so
@@ -252,7 +261,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             rolling_obj = data.rolling(
                 window=window_str,
                 on=order_by,
-                closed="both",
+                closed="right",
                 min_periods=1,
             )[source_col]
         else:
@@ -260,7 +269,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             rolling_obj = data.groupby(by, dropna=False).rolling(
                 window=window_str,
                 on=order_by,
-                closed="both",
+                closed="right",
                 min_periods=1,
             )[source_col]
 
