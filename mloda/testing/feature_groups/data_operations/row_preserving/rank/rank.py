@@ -40,6 +40,7 @@ from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import Pinn
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.rank.pinning_rows import RANK_PINNING
+from mloda.testing.feature_groups.data_operations.tie_layouts import TIE_LONG, TIE_SMALL
 from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
@@ -413,6 +414,32 @@ class RankTestBase(
         if skip_rank_type is not None:
             self._skip_if_unsupported(skip_rank_type)
         self._compare_with_reference(feature_name, partition_by=["region"], order_by="value_int", use_approx=use_approx)
+
+    @pytest.mark.parametrize(
+        "g,t,rank_type,expected",
+        [
+            pytest.param(*TIE_LONG[:2], "row_number", list(range(1, 26)), id="long-row_number"),
+            pytest.param(*TIE_LONG[:2], "ntile_5", [b for b in range(1, 6) for _ in range(5)], id="long-ntile_5"),
+            pytest.param(*TIE_LONG[:2], "rank", [1] * 25, id="long-rank"),
+            pytest.param(*TIE_SMALL[:2], "row_number", [2, 3, 1], id="small-row_number"),
+            pytest.param(*TIE_SMALL[:2], "ntile_2", [1, 2, 1], id="small-ntile_2"),
+        ],
+    )
+    def test_tied_order_matches_reference(
+        self, g: list[str], t: list[int], rank_type: str, expected: list[int]
+    ) -> None:
+        """Tied order values keep input order for row_number and ntile; rank stays tied."""
+        self._skip_if_unsupported(rank_type.split("_")[0] if rank_type.startswith("ntile") else rank_type)
+        table = TypedTestData({"g": (DataType.STRING, g), "t": (DataType.INT64, t)})
+        data = self.create_test_data(table)
+        feature_name = f"t__{rank_type}_ranked"
+        fs = make_feature_set(feature_name, ["g"], "t")
+        result = calculate_with(self.implementation_class(), data, fs)
+
+        result_col = self.extract_column(result, feature_name)
+        assert result_col == expected
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+        assert result_col == _extract_column(ref, feature_name)
 
     # -- All-null column tests -----------------------------------------------
 
