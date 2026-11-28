@@ -68,7 +68,7 @@ Feature(
 
 ## Offset
 
-`OffsetFeatureGroup` shifts a column by a fixed number of rows inside each partition. It is one `OperationFeatureGroup` (shared `offset` loop, `SUBTYPES` on `offset_type`) with `Implementation` classes such as `PandasOffset`; there is no PyArrow implementation. Pandas and SQLite tie NaN and null in `order_by` and treat a NaN value as null because they hold NaN as null (`nan_is_null()`), see [known divergences](known-divergences.md).
+`OffsetFeatureGroup` shifts a column by a fixed number of rows inside each partition. It is one `OperationFeatureGroup` (shared `offset` loop, `SUBTYPES` on `offset_type`) with `Implementation` classes such as `PandasOffset`; there is no PyArrow implementation. Pandas and SQLite tie NaN and null in `order_by` and treat a NaN value as null because they hold NaN as null (`nan_is_null()`), see [known divergences](known-divergences.md). A `diff_N` outside the int64 range raises, except on pandas (wraps) and SQLite (REAL), see [Offset diff does not raise on int64 overflow](known-divergences.md#offset-diff-does-not-raise-on-int64-overflow).
 
 | Pattern | Example |
 |---|---|

@@ -764,6 +764,26 @@ regression_test:
 - **Mitigation kind**: Accepted divergence, declared as `GAP` records so DuckDB is not preferred for every arithmetic step.
 - **Regression signal**: `test_mixin_integer_overflow` fails if a backend starts raising.
 
+### Offset diff does not raise on int64 overflow
+
+<!-- machine-checked
+operation: offset
+framework: pandas, sqlite
+condition: diff_N on an integer source whose difference is outside the int64 range returns a wrapped or REAL value instead of raising
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/base.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_pandas.py::TestPandasOffset::test_mixin_integer_overflow
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_mixin_integer_overflow
+-->
+
+- **Operations**: `offset` `diff_N` on an integer source.
+- **Where it lives**: the diff overflow records in `offset/base.py`.
+- **Reference behavior**: An int64 overflow is an error, as on DuckDB, Polars and PythonDict.
+- **Native behavior**: Pandas wraps the overflow; SQLite turns it into REAL. Pandas rejects uint64 values of 2**63 or more up front and SQLite cannot ingest them.
+- **Mitigation kind**: Accepted divergence, declared as `gap` records rather than `value` because a ranking penalty would move every diff off pandas and SQLite.
+- **Regression signal**: `test_mixin_integer_overflow` fails if a backend starts raising.
+
 ### DuckDB datetime extraction reads a non-UTC zone as UTC
 
 <!-- machine-checked
@@ -1007,6 +1027,13 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 | Pandas | variant | `nan_as_null` | backend | `count` | does not count NaN |
 | SQLite | variant | `nan_as_null` | backend | `avg`, `sum` | skips NaN |
 | SQLite | variant | `nan_as_null` | backend | `count` | does not count NaN |
+
+### offset
+
+| Framework | Kind | Variant | Cause | Applies to | Reason |
+|---|---|---|---|---|---|
+| Pandas | gap |  | backend | `diff` | wraps an int64 diff overflow instead of raising |
+| SQLite | gap |  | backend | `diff` | turns an int64 diff overflow into REAL instead of raising |
 
 ### rank
 

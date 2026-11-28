@@ -59,8 +59,9 @@ class PolarsLazyOffset(Implementation[OffsetFeatureGroup]):
             expr = pl.col(source_col).shift(-offset_n).over(partition_by).alias(feature_name)
         elif offset_type.startswith("diff_"):
             offset_n = int(offset_type[len("diff_") :])
-            diff = numeric_source - numeric_source.shift(offset_n)
-            if schema[source_col] == pl.UInt64:
+            diff_source = pl.col(source_col).cast(pl.Int128) if schema[source_col] == pl.Int64 else numeric_source
+            diff = diff_source - diff_source.shift(offset_n)
+            if schema[source_col] in (pl.UInt64, pl.Int64):
                 diff = diff.cast(pl.Int64)  # strict: a result outside int64 raises like the reference
             expr = diff.over(partition_by).alias(feature_name)
         elif offset_type.startswith("pct_change_"):

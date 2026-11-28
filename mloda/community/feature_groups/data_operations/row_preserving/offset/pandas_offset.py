@@ -12,6 +12,7 @@ from mloda.user.pandas import PandasDataFrame
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.pandas_helpers import null_safe_groupby
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
+    DIFF_OVERFLOW_WRAPS,
     OffsetFeatureGroup,
 )
 
@@ -45,6 +46,7 @@ def _nullable(series: pd.Series) -> pd.Series:
 class PandasOffset(Implementation[OffsetFeatureGroup]):
     feature_group = OffsetFeatureGroup
     compute_framework = PandasDataFrame
+    divergences = (DIFF_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(

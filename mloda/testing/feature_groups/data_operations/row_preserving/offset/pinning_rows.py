@@ -8,6 +8,7 @@ from types import MappingProxyType
 from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 
 NAN = float("nan")
 
@@ -20,7 +21,7 @@ OFFSET_RULES: Mapping[str, str] = MappingProxyType(
         "pct_change_zero": "pct_change with a previous value of zero gives None.",
         "first_last": "first_value and last_value skip None, give None for an all-None partition and broadcast.",
         "partition_keys": "NaN partition keys merge into one group; a None partition key is its own group.",
-        "dtype": "lag, lead, first_value and last_value keep the source type; diff is int64 for any integer source (exact for uint64, no wrap), float64 for a float source and a duration for a timestamp source; pct_change is float64.",
+        "dtype": "lag, lead, first_value and last_value keep the source type; diff is int64 for any integer source (exact for uint64, no wrap) and raises when the difference is outside the int64 range, float64 for a float source and a duration for a timestamp source; pct_change is float64.",
         "empty": "An empty input gives an empty column of the declared type.",
     }
 )
@@ -297,5 +298,28 @@ OFFSET_PINNING = PinningTable(
             expected={"v__diff_1_offset": (_I, (None, 1))},
             context=_CTX,
         ),
+    ),
+)
+
+_OVERFLOW_KEYS = {"p": (_S, ("a", "a")), "o": (_I, (1, 2))}
+
+OFFSET_OVERFLOW = (
+    OverflowRow(
+        case="int64-overflow",
+        feature="v__diff_1_offset",
+        inputs={**_OVERFLOW_KEYS, "v": (_I, (-(2**63), 2**63 - 1))},
+        context=_CTX,
+    ),
+    OverflowRow(
+        case="int64-underflow",
+        feature="v__diff_1_offset",
+        inputs={**_OVERFLOW_KEYS, "v": (_I, (2**63 - 1, -(2**63)))},
+        context=_CTX,
+    ),
+    OverflowRow(
+        case="uint64-overflow",
+        feature="v__diff_1_offset",
+        inputs={**_OVERFLOW_KEYS, "v": (DataType.UINT64, (0, 2**64 - 1))},
+        context=_CTX,
     ),
 )

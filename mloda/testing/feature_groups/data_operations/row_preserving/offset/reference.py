@@ -94,6 +94,14 @@ def _compute_offset(
         else:
             raise ValueError(f"Unsupported offset type: {offset_type}")
 
+    if diff_type == pa.int64():
+        low, high = -(2**63), 2**63 - 1
+        for value in result_values:
+            if value is not None and not low <= value <= high:
+                raise ValueError(
+                    f"Integer result {value} of feature {feature_name!r} is outside the int64 range [{low}, {high}]"
+                )
+
     declared = pa.float64() if offset_type.startswith("pct_change_") else diff_type or source_type
     return table.append_column(feature_name, pa.array(result_values, type=declared))
 

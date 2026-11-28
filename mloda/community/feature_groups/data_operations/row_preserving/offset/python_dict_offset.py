@@ -59,7 +59,7 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
         result_values: list[Any] = [None] * num_rows
 
         for rows in groups.values():
-            cls._apply_offset(rows, offset_type, result_values)
+            cls._apply_offset(rows, offset_type, result_values, feature_name)
 
         result = dict(data)
         result[feature_name] = result_values
@@ -71,6 +71,7 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
         sorted_rows: list[tuple[int, Any, Any]],
         offset_type: str,
         result_values: list[Any],
+        feature_name: str,
     ) -> None:
         """Compute one offset type for a single (already order-sorted) partition group."""
         n = len(sorted_rows)
@@ -93,7 +94,13 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
             for pos in range(n):
                 curr = vals[pos]
                 if pos >= offset_n and curr is not None and vals[pos - offset_n] is not None:
-                    result_values[sorted_rows[pos][0]] = curr - vals[pos - offset_n]
+                    diff = curr - vals[pos - offset_n]
+                    if isinstance(diff, int) and not -(2**63) <= diff <= 2**63 - 1:
+                        raise ValueError(
+                            f"Integer result {diff} of feature {feature_name!r} is outside the int64 range "
+                            f"[{-(2**63)}, {2**63 - 1}]"
+                        )
+                    result_values[sorted_rows[pos][0]] = diff
 
         elif offset_type.startswith("pct_change_"):
             offset_n = int(offset_type[len("pct_change_") :])

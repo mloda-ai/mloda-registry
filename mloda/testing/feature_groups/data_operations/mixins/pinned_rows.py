@@ -55,6 +55,17 @@ def _is_float32_exact(value: float) -> bool:
 _INTEGER_TYPES = (DataType.INT8, DataType.INT32, DataType.INT64, DataType.UINT8, DataType.UINT64)
 
 
+def serves_feature(impl: Any, feature: str, context: Mapping[str, Any]) -> bool:
+    """Whether ``impl`` serves ``feature`` with these context options; a non-Implementation backend always does."""
+    if not (isinstance(impl, type) and issubclass(impl, Implementation)):
+        return True
+    options = Options(context=dict(context))
+    subtype = impl.canonical_subtype(impl.feature_group, feature, options)
+    if impl.supported is not None and subtype not in impl.supported:
+        return False
+    return bool(impl.accepts(feature, options))
+
+
 class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
     """Share collection and execution; hosts supply the table and any declared divergent expectations."""
 
@@ -89,16 +100,10 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
     def pinned_row_cases(cls) -> dict[str, PinningRow]:
         """Rows keyed ``{index}-{case}-{feature}``; an Implementation's unsupported or refused rows are dropped."""
         impl = cls.implementation_class()
-        checked = isinstance(impl, type) and issubclass(impl, Implementation)
         cases: dict[str, PinningRow] = {}
         for i, row in enumerate(cls.pinning_table().rows):
-            if checked:
-                options = Options(context=dict(row.context))
-                subtype = impl.canonical_subtype(impl.feature_group, row.feature, options)
-                if impl.supported is not None and subtype not in impl.supported:
-                    continue
-                if not impl.accepts(row.feature, options):
-                    continue
+            if not serves_feature(impl, row.feature, row.context):
+                continue
             cases[f"{i}-{row.case}-{row.feature}"] = row
         return cases
 

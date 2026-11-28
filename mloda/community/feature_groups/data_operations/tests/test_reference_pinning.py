@@ -96,7 +96,10 @@ from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate
 from mloda.testing.feature_groups.data_operations.row_preserving.lookup.lookup import HOOK_REASONS, NutsMappingHook
 from mloda.testing.feature_groups.data_operations.row_preserving.lookup.pinning_rows import LOOKUP_PINNING
 from mloda.testing.feature_groups.data_operations.row_preserving.lookup.reference import reference_lookup
-from mloda.testing.feature_groups.data_operations.row_preserving.offset.pinning_rows import OFFSET_PINNING
+from mloda.testing.feature_groups.data_operations.row_preserving.offset.pinning_rows import (
+    OFFSET_OVERFLOW,
+    OFFSET_PINNING,
+)
 from mloda.testing.feature_groups.data_operations.row_preserving.offset.reference import reference_offset
 from mloda.testing.feature_groups.data_operations.row_preserving.percentile.pinning_rows import PERCENTILE_PINNING
 from mloda.testing.feature_groups.data_operations.row_preserving.percentile.reference import reference_percentile
@@ -306,6 +309,7 @@ def _overflow_params(
 _OVERFLOW_PARAMS = [
     *_overflow_params(*_POINT, "point", POINT_ARITHMETIC_OVERFLOW),
     *_overflow_params(*_SCALAR, "scalar", SCALAR_ARITHMETIC_OVERFLOW),
+    *_overflow_params(*_OFFSET, "offset", OFFSET_OVERFLOW),
 ]
 _STRING = (reference_string, StringFeatureGroup)
 _DATETIME = (reference_datetime, DateTimeFeatureGroup)
