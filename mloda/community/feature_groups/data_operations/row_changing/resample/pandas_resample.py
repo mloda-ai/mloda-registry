@@ -93,7 +93,7 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
             if spec.agg == "sum":
                 # Widen into a helper column: data is shared and the source may be a key.
                 source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
-                frame = data.assign(**{source_col: sum_source(data[spec.source_col])})
+                frame = data[keys].assign(**{source_col: sum_source(data[spec.source_col])})
             grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)
