@@ -205,22 +205,8 @@ class TestSumSource:
     def test_sum_source_widens_to_the_reference_sum_type(
         self, values: list[object], source_dtype: str, expected_dtype: str
     ) -> None:
-        result = sum_source(pd.Series(values, dtype=source_dtype))
-        assert str(result.dtype) == expected_dtype
-
-    @pytest.mark.parametrize(
-        ("values", "source_dtype"),
-        [
-            pytest.param([1, 2, 3], "int32", id="int32"),
-            pytest.param([1, None, 3], "Int32", id="nullable_int32"),
-            pytest.param([1, None, 3], "UInt32", id="nullable_uint32"),
-            pytest.param([True, None, False], "boolean", id="nullable_bool"),
-            pytest.param([1.5, None, 3.5], "float32", id="float32"),
-            pytest.param([1.5, None, 3.5], "Float32", id="nullable_float32"),
-        ],
-    )
-    def test_sum_source_preserves_values_and_nulls(self, values: list[object], source_dtype: str) -> None:
         source = pd.Series(values, dtype=source_dtype)
         result = sum_source(source)
+        assert str(result.dtype) == expected_dtype
         assert result.isna().tolist() == source.isna().tolist()
         assert result.dropna().tolist() == source.dropna().tolist()
