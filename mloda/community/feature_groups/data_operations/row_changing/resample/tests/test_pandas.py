@@ -27,11 +27,6 @@ class TestPandasResample(PandasTestMixin, ResampleTestBase):
     """All tests inherited from the base class."""
 
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """Value columns come back without a mapped type."""
-        return False
-
-    @classmethod
     def implementation_class(cls) -> Any:
         return PandasResample
 

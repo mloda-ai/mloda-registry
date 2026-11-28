@@ -742,6 +742,30 @@ class ResampleTestBase(
         ts_map = {k: self._normalize_bucket_key(v) for k, v in ts_map.items()}
         self._assert_map_equals(ts_map, {k: k[-1] for k in EXPECTED_1_HOUR_MEAN})
 
+    def test_multiple_features_keep_types(self) -> None:
+        """Features computed together keep the column type each has alone, and none loses its type."""
+        ts = datetime(2023, 1, 1, 8, 5, tzinfo=timezone.utc)
+        table = TypedTestData(
+            {
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, [ts, ts, ts]),
+                "v": (DataType.INT32, [1, None, 3]),
+            }
+        )
+        names = ["v__resample_1_hour_sum", "v__resample_1_hour_min"]
+        combined = calculate_with(
+            self.implementation_class(),
+            self.create_test_data(table),
+            self._multi_feature_set(names, []),
+        )
+        for name in names:
+            alone = calculate_with(
+                self.implementation_class(),
+                self.create_test_data(table),
+                self._resample_fs(name, []),
+            )
+            assert self.adapter.column_type(combined, name) == self.adapter.column_type(alone, name), name
+            assert not self.adapter.lost_type(combined, name), name
+
     def test_empty_feature_set_returns_input(self) -> None:
         """A FeatureSet without features returns the input unchanged and runs no callback."""
 

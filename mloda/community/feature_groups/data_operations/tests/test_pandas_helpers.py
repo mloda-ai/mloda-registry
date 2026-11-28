@@ -12,6 +12,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_count_dtype,
     coerce_spread_dtype,
     null_safe_groupby,
+    sum_source,
 )
 
 
@@ -174,3 +175,52 @@ class TestCoerceSpreadDtype:
         df = pd.DataFrame({"feature": pd.Series(values, dtype=source_dtype)})
         coerce_spread_dtype(df, "feature", agg_type)
         assert str(df["feature"].dtype) == source_dtype
+
+
+class TestSumSource:
+    @pytest.mark.parametrize(
+        ("values", "source_dtype", "expected_dtype"),
+        [
+            pytest.param([1, 2], "int8", "int64", id="int8"),
+            pytest.param([1, 2], "int32", "int64", id="int32"),
+            pytest.param([1, 2], "int64", "int64", id="int64"),
+            pytest.param([1, None], "Int8", "Int64", id="nullable_int8"),
+            pytest.param([1, None], "Int32", "Int64", id="nullable_int32"),
+            pytest.param([1, None], "Int64", "Int64", id="nullable_int64"),
+            pytest.param([1, 2], "uint8", "uint64", id="uint8"),
+            pytest.param([1, 2], "uint32", "uint64", id="uint32"),
+            pytest.param([1, 2], "uint64", "uint64", id="uint64"),
+            pytest.param([1, None], "UInt32", "UInt64", id="nullable_uint32"),
+            pytest.param([1, None], "UInt64", "UInt64", id="nullable_uint64"),
+            pytest.param([True, False], "bool", "uint64", id="bool"),
+            pytest.param([True, None], "boolean", "UInt64", id="nullable_bool"),
+            pytest.param([1.5, 2.5], "float32", "float64", id="float32"),
+            pytest.param([1.5, None], "Float32", "Float64", id="nullable_float32"),
+            pytest.param([1.5, 2.5], "float64", "float64", id="float64"),
+            pytest.param([1.5, None], "Float64", "Float64", id="nullable_float64"),
+            pytest.param(["a", "b"], "object", "object", id="object"),
+            pytest.param(["a", None], "string", "string", id="string"),
+        ],
+    )
+    def test_sum_source_widens_to_the_reference_sum_type(
+        self, values: list[object], source_dtype: str, expected_dtype: str
+    ) -> None:
+        result = sum_source(pd.Series(values, dtype=source_dtype))
+        assert str(result.dtype) == expected_dtype
+
+    @pytest.mark.parametrize(
+        ("values", "source_dtype"),
+        [
+            pytest.param([1, 2, 3], "int32", id="int32"),
+            pytest.param([1, None, 3], "Int32", id="nullable_int32"),
+            pytest.param([1, None, 3], "UInt32", id="nullable_uint32"),
+            pytest.param([True, None, False], "boolean", id="nullable_bool"),
+            pytest.param([1.5, None, 3.5], "float32", id="float32"),
+            pytest.param([1.5, None, 3.5], "Float32", id="nullable_float32"),
+        ],
+    )
+    def test_sum_source_preserves_values_and_nulls(self, values: list[object], source_dtype: str) -> None:
+        source = pd.Series(values, dtype=source_dtype)
+        result = sum_source(source)
+        assert result.isna().tolist() == source.isna().tolist()
+        assert result.dropna().tolist() == source.dropna().tolist()
