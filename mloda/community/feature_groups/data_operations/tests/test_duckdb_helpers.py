@@ -12,7 +12,11 @@ duckdb = pytest.importorskip("duckdb")
 import pyarrow as pa
 from mloda.user.duckdb import DuckdbRelation
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_agg_sql, nan_to_null_sql
+from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    nan_policy_agg_sql,
+    nan_to_null_sql,
+    sum_cast_type,
+)
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import duckdb_test_connection
 
 
@@ -151,3 +155,33 @@ class TestNanPolicyAggSql:
         rel = _relation(self.conn, [1.0, 2.0])
         with pytest.raises(ValueError, match="order"):
             nan_policy_agg_sql(rel, "v", '"v"', "mode", "MODE")
+
+
+class TestSumCastType:
+    """The pinned sum type: signed integer -> BIGINT, unsigned integer or boolean -> UBIGINT, float -> no cast."""
+
+    def setup_method(self) -> None:
+        self.conn = duckdb_test_connection()
+
+    def teardown_method(self) -> None:
+        self.conn.close()
+
+    @pytest.mark.parametrize(
+        ("dtype", "expected"),
+        [
+            pytest.param(pa.int8(), "BIGINT", id="int8"),
+            pytest.param(pa.int16(), "BIGINT", id="int16"),
+            pytest.param(pa.int32(), "BIGINT", id="int32"),
+            pytest.param(pa.int64(), "BIGINT", id="int64"),
+            pytest.param(pa.uint8(), "UBIGINT", id="uint8"),
+            pytest.param(pa.uint16(), "UBIGINT", id="uint16"),
+            pytest.param(pa.uint32(), "UBIGINT", id="uint32"),
+            pytest.param(pa.uint64(), "UBIGINT", id="uint64"),
+            pytest.param(pa.bool_(), "UBIGINT", id="bool"),
+            pytest.param(pa.float32(), None, id="float32"),
+            pytest.param(pa.float64(), None, id="float64"),
+        ],
+    )
+    def test_cast_target_of_the_source_column(self, dtype: pa.DataType, expected: str | None) -> None:
+        values = [True, False] if pa.types.is_boolean(dtype) else [1, 2]
+        assert sum_cast_type(_relation(self.conn, values, dtype=dtype), "v") == expected

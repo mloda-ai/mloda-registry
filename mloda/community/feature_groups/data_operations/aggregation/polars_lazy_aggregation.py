@@ -14,7 +14,7 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
 )
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, two_pass_variance
+from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, sum_source, two_pass_variance
 from mloda.community.feature_groups.data_operations.polars_mode_helpers import (
     ModeHelperCols,
     add_mode_helper_cols,
@@ -78,12 +78,9 @@ class PolarsLazyAggregation(Implementation[AggregationFeatureGroup]):
             elif spec.agg_type == "sum":
                 # Polars sum() returns 0 for all-null groups; correct to null.
                 has_values = pl.col(actual_source).count() > 0
-                exprs.append(
-                    pl.when(has_values)
-                    .then(_POLARS_AGG_EXPRS["sum"](actual_source))
-                    .otherwise(None)
-                    .alias(feature_name)
-                )
+                dtype = data.collect_schema()[actual_source]
+                total = sum_source(pl.col(actual_source), dtype).sum()
+                exprs.append(pl.when(has_values).then(total).otherwise(None).alias(feature_name))
             else:
                 exprs.append(_POLARS_AGG_EXPRS[spec.agg_type](actual_source).alias(feature_name))
 

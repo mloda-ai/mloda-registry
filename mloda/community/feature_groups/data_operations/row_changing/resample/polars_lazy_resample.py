@@ -14,7 +14,7 @@ import polars as pl
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.polars import PolarsLazyDataFrame
 
-from mloda.community.feature_groups.data_operations.polars_helpers import duration_token
+from mloda.community.feature_groups.data_operations.polars_helpers import duration_token, sum_source
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
     ResampleAgg,
@@ -75,7 +75,8 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
             if spec.agg == "sum":
                 # Polars sum() returns 0 for all-null groups; correct to None.
                 has_values = pl.col(spec.source_col).count() > 0
-                expr = pl.when(has_values).then(pl.col(spec.source_col).sum()).otherwise(None).alias(spec.feature_name)
+                total = sum_source(pl.col(spec.source_col), data.collect_schema()[spec.source_col]).sum()
+                expr = pl.when(has_values).then(total).otherwise(None).alias(spec.feature_name)
             else:
                 expr = _POLARS_AGG_EXPRS[spec.agg](spec.source_col).alias(spec.feature_name)
             exprs.append(expr)

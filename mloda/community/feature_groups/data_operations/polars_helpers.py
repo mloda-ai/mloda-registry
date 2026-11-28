@@ -39,6 +39,17 @@ def nan_to_null(expr: pl.Expr, dtype: pl.DataType) -> pl.Expr:
     return expr
 
 
+def sum_source(expr: pl.Expr, dtype: pl.DataType) -> pl.Expr:
+    """``expr`` cast so its sum has the pinned type: signed -> Int64, unsigned or Boolean -> UInt64, Float32 -> Float64."""
+    if dtype == pl.Boolean or dtype.is_unsigned_integer():
+        return expr.cast(pl.UInt64)
+    if dtype.is_signed_integer():
+        return expr.cast(pl.Int64)
+    if dtype == pl.Float32:
+        return expr.cast(pl.Float64)
+    return expr
+
+
 def two_pass_variance(expr: pl.Expr, ddof: int, sqrt: bool = False) -> pl.Expr:
     """Variance (or std) by the two-pass formula: Polars var/std is nondeterministic in the last bit across runs."""
     f = expr.cast(pl.Float64)

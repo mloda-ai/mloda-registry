@@ -29,11 +29,6 @@ class TestPandasAggregation(CapabilityHookTestMixin, PandasTestMixin, Aggregatio
     """All tests inherited from the base class."""
 
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """A masked integer sum comes back as float64."""
-        return False
-
-    @classmethod
     def implementation_class(cls) -> Any:
         return PandasAggregation
 

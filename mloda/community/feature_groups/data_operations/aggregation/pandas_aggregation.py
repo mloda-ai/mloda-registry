@@ -22,6 +22,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_spread_dtype,
     compute_mode_winners,
     null_safe_groupby,
+    nullable,
 )
 
 _SUPPORTED_AGG_TYPES = {*PANDAS_AGG_FUNCS.keys(), "mode"}
@@ -83,6 +84,9 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
     def _compute_single(cls, data: pd.DataFrame, spec: AggregationSpec, partition_by: list[str]) -> pd.DataFrame:
         feature_name, source_col, agg_type, mask_spec = spec
         if mask_spec is not None:
+            if agg_type == "sum" and source_col not in partition_by:
+                # where() on a numpy integer column gives float64; a nullable one keeps the integer type.
+                data = data.assign(**{source_col: nullable(data[source_col])})
             data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name})
         else:
             agg_source = source_col

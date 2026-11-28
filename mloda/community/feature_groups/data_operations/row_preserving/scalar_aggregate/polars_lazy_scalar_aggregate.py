@@ -10,7 +10,7 @@ from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, two_pass_variance
+from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, sum_source, two_pass_variance
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
     ScalarAggregateFeatureGroup,
 )
@@ -46,7 +46,7 @@ class PolarsLazyScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
         col = pl.col(actual_source)
 
         if agg_type == "sum":
-            raw = col.sum()
+            raw = sum_source(col, data.collect_schema()[actual_source]).sum()
             # Polars sum() returns 0 for all-null columns; correct to null.
             has_values = pl.col(actual_source).count() > 0
             expr = pl.when(has_values).then(raw).otherwise(None)

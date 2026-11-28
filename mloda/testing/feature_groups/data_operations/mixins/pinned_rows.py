@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import pytest
-from mloda.provider import Implementation
+from mloda.provider import Divergence, DivergenceKind, Implementation
 from mloda.user import DataType, Options
 
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
@@ -88,7 +88,7 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
 
     @classmethod
     def checks_pinned_types(cls) -> bool:
-        """True when each expected column must keep its declared type, or the fixture type where its input lost it."""
+        """True when each expected column keeps its declared type; an Implementation's TYPE record excuses output columns."""
         return True
 
     @classmethod
@@ -204,18 +204,62 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
             if self.pinning_table().row_preserving:
                 expected_columns |= set(row.inputs)
             assert set(adapter.column_names(result)) == expected_columns
-            check_all = self.checks_pinned_types()
-            check_timestamps = self.checks_pinned_timestamp_types()
-            for column, (data_type, _) in row.expected.items():
-                if check_all or (check_timestamps and data_type.name.startswith("TIMESTAMP")):
-                    lost = self._lost_input_type(adapter, row, created, column, data_type)
-                    if lost is not None:
-                        kept = adapter.has_type(result, column, data_type) is True
-                        assert kept or adapter.column_type(result, column) == lost[0], (
-                            f"{column}: expected {data_type.name} or the fixture type {lost[0]}, "
-                            f"got {adapter.column_type(result, column)}"
-                        )
-                        continue
-                    assert adapter.has_type(result, column, data_type) is not False, (
-                        f"{column}: expected {data_type.name}, got {adapter.exact_type(result, column)}"
+            failures = self._type_failures(adapter, row, created, result)
+            covering = bool(self._covering_type_records(row))
+            for column, message in failures.items():
+                assert covering and column not in row.inputs, message
+
+    def _covering_type_records(self, row: PinningRow) -> list[int]:
+        """Indexes of the Implementation's TYPE records, subtype-scoped or scopeless, that cover this row."""
+        impl = self.implementation_class()
+        if not (isinstance(impl, type) and issubclass(impl, Implementation)):
+            return []
+        subtype = impl.canonical_subtype(impl.feature_group, row.feature, Options(context=dict(row.context)))
+        records: tuple[Divergence, ...] = impl.divergences
+        return [
+            i
+            for i, record in enumerate(records)
+            if record.kind is DivergenceKind.TYPE and not record.outputs and record.applies_to(subtype, None)
+        ]
+
+    def _type_failures(self, adapter: Any, row: PinningRow, created: Any, result: Any) -> dict[str, str]:
+        """Column -> message for each expected column whose declared type, or lost fixture type, is not kept."""
+        failures: dict[str, str] = {}
+        check_all = self.checks_pinned_types()
+        check_timestamps = self.checks_pinned_timestamp_types()
+        for column, (data_type, _) in row.expected.items():
+            if not (check_all or (check_timestamps and data_type.name.startswith("TIMESTAMP"))):
+                continue
+            lost = self._lost_input_type(adapter, row, created, column, data_type)
+            if lost is not None:
+                kept = adapter.has_type(result, column, data_type) is True
+                if not (kept or adapter.column_type(result, column) == lost[0]):
+                    failures[column] = (
+                        f"{column}: expected {data_type.name} or the fixture type {lost[0]}, "
+                        f"got {adapter.column_type(result, column)}"
                     )
+            elif adapter.has_type(result, column, data_type) is False:
+                failures[column] = f"{column}: expected {data_type.name}, got {adapter.exact_type(result, column)}"
+        return failures
+
+    def test_mixin_pinned_type_divergences_excuse_a_column(self) -> None:
+        """Every TYPE record covering a served pinned row must excuse an output column of some covered row."""
+        adapter = getattr(self, "adapter", None)
+        if adapter is None or not self.checks_pinned_types():
+            return
+        covered: set[int] = set()
+        excusing: set[int] = set()
+        for row in self.pinned_row_cases().values():
+            records = self._covering_type_records(row)
+            if not records or self.rejection_match(row) is not None:
+                continue
+            created = self._create_pinned_data(row)
+            result = calculate_with(self.implementation_class(), created, make_feature_set(row.feature, **row.context))
+            covered.update(records)
+            if any(column not in row.inputs for column in self._type_failures(adapter, row, created, result)):
+                excusing.update(records)
+        stale = sorted(covered - excusing)
+        if stale:
+            impl = self.implementation_class()
+            reasons = [impl.divergences[i].reason for i in stale]
+            pytest.fail(f"stale TYPE divergence covering served pinned rows but excusing no column: {reasons}")

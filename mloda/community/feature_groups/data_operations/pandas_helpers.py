@@ -20,6 +20,15 @@ FIXED_FREQ_ALIASES: dict[str, str] = {
     "day": "D",
 }
 
+
+def nullable(series: pd.Series) -> pd.Series:
+    """Map a numpy integer series to its nullable extension dtype so shifts and masks keep the integer type."""
+    dtype = series.dtype
+    if isinstance(dtype, pd.api.extensions.ExtensionDtype) or not pd.api.types.is_integer_dtype(dtype):
+        return series
+    return series.astype(("U" if dtype.kind == "u" else "") + "Int" + str(dtype.itemsize * 8))
+
+
 PANDAS_AGG_FUNCS: dict[str, str] = {
     "sum": "sum",
     "avg": "mean",

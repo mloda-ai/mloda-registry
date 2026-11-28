@@ -22,11 +22,6 @@ class TestPolarsLazyAggregation(ReservedColumnsTestMixin, PolarsLazyTestMixin, A
     """All tests inherited from the base class."""
 
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """A uint64 sum comes back as int64."""
-        return False
-
-    @classmethod
     def implementation_class(cls) -> Any:
         return PolarsLazyAggregation
 

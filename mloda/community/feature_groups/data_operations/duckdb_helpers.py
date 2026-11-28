@@ -85,6 +85,20 @@ def is_float(data: "DuckdbRelation", source_col: str) -> bool:
     return column_types(data).get(source_col, "").upper() in _FLOAT_TYPES
 
 
+_SIGNED_INTEGER_TYPES = frozenset({"TINYINT", "SMALLINT", "INTEGER", "BIGINT"})
+_UNSIGNED_INTEGER_TYPES = frozenset({"UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "BOOLEAN"})
+
+
+def sum_cast_type(data: "DuckdbRelation", source_col: str) -> str | None:
+    """The pinned SUM type of ``source_col`` (BIGINT signed, UBIGINT unsigned or boolean), None to leave it uncast."""
+    source_type = column_types(data).get(source_col, "").upper()
+    if source_type in _SIGNED_INTEGER_TYPES:
+        return "BIGINT"
+    if source_type in _UNSIGNED_INTEGER_TYPES:
+        return "UBIGINT"
+    return None
+
+
 def nan_to_null_sql(expr: str, column_type: str) -> str:
     """Wrap ``expr`` so NaN counts as null in aggregate functions, float columns only."""
     if column_type.upper() in _FLOAT_TYPES:
@@ -107,8 +121,13 @@ def nan_policy_agg_sql(
     agg_type: str,
     agg_func: str,
     order_sql: str | None = None,
+    *,
+    cast_sum: bool = True,
 ) -> str:
     """Full aggregate call for ``agg_type``, applying the NaN policy natively.
+
+    An integer or boolean ``sum`` is cast to its pinned type (HUGEINT otherwise), raising natively out of range;
+    ``cast_sum=False`` leaves that to the caller (``OVER`` cannot wrap a cast).
 
     ``mode`` returns a struct, so callers must extract ``.v``. It also needs ``order_sql``
     (a row-position order), because DuckDB's ``MODE`` breaks ties by the largest value.
@@ -132,6 +151,9 @@ def nan_policy_agg_sql(
         return f"SQRT({nan_policy_agg_sql(data, source_col, source_sql, _FLOAT_STD_TO_VAR[agg_type], agg_func)})"
     if float_source and agg_type in _FLOAT_VAR_COVAR:
         return f"{_FLOAT_VAR_COVAR[agg_type]}({source_sql}, {source_sql})"
+    sum_type = sum_cast_type(data, source_col) if cast_sum and agg_type == "sum" else None
+    if sum_type is not None:
+        return f"CAST({agg_func}({source_sql}) AS {sum_type})"
     return f"{agg_func}({source_sql})"
 
 
@@ -148,19 +170,21 @@ def nan_policy_window(
     """``data.window(...)`` applying the NaN policy.
 
     ``window()`` takes a single aggregate call, so std passes the variance call in and
-    wraps the resulting column in ``SQRT`` afterward.
+    wraps the resulting column in ``SQRT`` afterward; an integer or boolean sum is cast afterward the same way.
     """
     var_type = _FLOAT_STD_TO_VAR.get(agg_type) if is_float(data, source_col) else None
-    agg_call = nan_policy_agg_sql(data, source_col, source_sql, var_type or agg_type, agg_func, order_sql)
+    agg_call = nan_policy_agg_sql(
+        data, source_col, source_sql, var_type or agg_type, agg_func, order_sql, cast_sum=False
+    )
     result = data.window(agg_call, feature_name, **window_kwargs)
 
-    if var_type is None:
+    sum_type = sum_cast_type(data, source_col) if agg_type == "sum" else None
+    if var_type is None and sum_type is None:
         return result
 
     quoted_feature = quote_ident(feature_name)
-    keep = ", ".join(
-        f"SQRT({quoted_feature}) AS {quoted_feature}" if c == feature_name else quote_ident(c) for c in result.columns
-    )
+    wrapped = f"SQRT({quoted_feature})" if var_type is not None else f"CAST({quoted_feature} AS {sum_type})"
+    keep = ", ".join(f"{wrapped} AS {quoted_feature}" if c == feature_name else quote_ident(c) for c in result.columns)
     return result.project(keep)
 
 

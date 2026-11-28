@@ -27,11 +27,6 @@ from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregat
 
 class TestPandasScalarAggregate(CapabilityHookTestMixin, PandasTestMixin, ScalarAggregateTestBase):
     @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """A uint64 sum comes back as int64."""
-        return False
-
-    @classmethod
     def implementation_class(cls) -> Any:
         return PandasScalarAggregate
 
