@@ -139,9 +139,7 @@ from typing import Any, ClassVar
 
 from mloda.provider import ClaimRoute, ComputeFramework, FeatureSet, NamePolicy, SourceFeatureGroup, SourceMatch
 from mloda.user import DataAccessCollection, Feature, Options, mloda
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 
 class KgSourceFG(SourceFeatureGroup):

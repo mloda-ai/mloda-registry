@@ -189,9 +189,7 @@ def test_python_dict_setup_never_builds_arrow(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_compute_framework_class_works_before_setup() -> None:
-    from mloda.user.python_dict import (
-        PythonDictFramework,
-    )
+    from mloda.user.python_dict import PythonDictFramework
 
     probe = _probe(_mixin("PythonDictTestMixin", None))
     assert probe.compute_framework_class() is PythonDictFramework

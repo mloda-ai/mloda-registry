@@ -41,11 +41,15 @@ def _is_core_module(name: str) -> bool:
     return name == "mloda.core" or name.startswith("mloda.core.")
 
 
+def _skipped(rel: Path) -> bool:
+    return any(part.startswith(".") or part in _SKIP_DIRS or part.endswith(".egg-info") for part in rel.parts)
+
+
 def _parsed_modules(root: Path) -> Iterator[tuple[Path, ast.Module]]:
     """Yield (relative path, parsed tree) for each scannable .py file under root."""
     for path in root.rglob("*.py"):
         rel = path.relative_to(root)
-        if any(part.startswith(".") or part in _SKIP_DIRS or part.endswith(".egg-info") for part in rel.parts):
+        if _skipped(rel):
             continue
         if path.name == "test_no_internal_core_imports.py":
             continue
@@ -109,10 +113,13 @@ def find_deep_backend_imports(root: Path, allowlist: set[tuple[str, str]] = _ALL
         where = rel.as_posix()
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
-                if node.module is None or not _is_deep_backend_module(node.module):
+                if node.module is None:
                     continue
+                module_is_deep = _is_deep_backend_module(node.module)
                 for alias in node.names:
                     if (node.module, alias.name) in allowlist:
+                        continue
+                    if not module_is_deep and not _is_deep_backend_module(f"{node.module}.{alias.name}"):
                         continue
                     hits.append(f"{where}:{node.lineno}: {alias.name} from {node.module}; {hint}")
             elif isinstance(node, ast.Import):
@@ -130,7 +137,7 @@ def find_deep_backend_doc_mentions(root: Path) -> list[str]:
     hits: list[str] = []
     for path in found:
         rel = path.relative_to(root)
-        if any(part.startswith(".") or part in _SKIP_DIRS or part.endswith(".egg-info") for part in rel.parts):
+        if _skipped(rel):
             continue
         try:
             lines = path.read_text(encoding="utf-8").splitlines()
@@ -250,21 +257,37 @@ def test_allowlist_has_no_stale_entries() -> None:
     )
 
 
+_DUCKDB_FRAMEWORK = "mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework"
+
+
 @pytest.mark.parametrize(
-    "body",
+    ("body", "name"),
     [
-        "from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import X\n",
-        "from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import X as Y\n",
-        "def f():\n    from mloda_plugins.compute_framework.base_implementations.duckdb.duckdb_framework import X\n",
+        (f"from {_DUCKDB_FRAMEWORK} import X\n", "X"),
+        (f"from {_DUCKDB_FRAMEWORK} import X as Y\n", "X"),
+        (f"def f():\n    from {_DUCKDB_FRAMEWORK} import X\n", "X"),
+        ("from mloda_plugins.compute_framework import X\n", "X"),
+        ("from mloda_plugins import compute_framework\n", "compute_framework"),
+        (
+            f"from {_DUCKDB_FRAMEWORK} import _next_table_name\n",
+            "_next_table_name",
+        ),
     ],
-    ids=["plain", "aliased", "function_local"],
+    ids=[
+        "plain",
+        "aliased",
+        "function_local",
+        "root_package",
+        "root_package_submodule_name",
+        "allowlist_keyed_by_module",
+    ],
 )
-def test_deep_backend_import_flagged(tmp_path: Path, body: str) -> None:
+def test_deep_backend_import_flagged(tmp_path: Path, body: str, name: str) -> None:
     """A non-allowlisted deep from-import is flagged, aliased or function-local too."""
     _write(tmp_path / "m.py", body)
     hits = find_deep_backend_imports(tmp_path)
     assert len(hits) == 1
-    assert "X" in hits[0]
+    assert name in hits[0]
     assert "m.py" in hits[0]
     assert "mloda.user" in hits[0]
 

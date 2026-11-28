@@ -7,9 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.row_preserving.lookup.base import (
     LookupFeatureGroup,

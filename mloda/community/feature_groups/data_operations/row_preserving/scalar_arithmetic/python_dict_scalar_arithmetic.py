@@ -5,9 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_op_error
 from mloda.community.feature_groups.data_operations.python_dict_helpers import non_numeric_descriptor

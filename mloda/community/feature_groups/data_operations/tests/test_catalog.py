@@ -237,9 +237,7 @@ class TestAggregationFrameworksIgnoreUserSubclasses:
         from mloda.user.pandas import PandasDataFrame
         from mloda.user.polars import PolarsLazyDataFrame
         from mloda.user.pyarrow import PyArrowTable
-        from mloda.user.python_dict import (
-            PythonDictFramework,
-        )
+        from mloda.user.python_dict import PythonDictFramework
         from mloda.user.sqlite import SqliteFramework
 
         from mloda.community.feature_groups.data_operations.catalog import _load_catalog

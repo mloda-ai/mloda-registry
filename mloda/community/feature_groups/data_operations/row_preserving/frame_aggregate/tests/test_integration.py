@@ -13,9 +13,7 @@ import pyarrow as pa
 import pytest
 from mloda.user import Feature, FeatureResolutionError, Options, mloda
 from mloda.user.pyarrow import PyArrowTable
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,

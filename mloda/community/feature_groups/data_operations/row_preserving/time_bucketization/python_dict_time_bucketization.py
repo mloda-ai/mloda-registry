@@ -23,9 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     SECONDS_PER_UNIT,

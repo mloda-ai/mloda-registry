@@ -28,9 +28,7 @@ pd = pytest.importorskip("pandas")
 from mloda.user import Feature, FeatureResolutionError, Options, PluginCollector, mloda
 from mloda.user.pandas import PandasDataFrame
 from mloda.user.pyarrow import PyArrowTable
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 # Loads the Implementations that serve the group.
 from mloda.community.feature_groups.data_operations.row_preserving.ema import manifest as _manifest  # noqa: F401

@@ -12,9 +12,7 @@ from typing import Any
 import pytest
 from mloda.user import Options
 from mloda.user.pandas import PandasDataFrame
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     OffsetFeatureGroup,

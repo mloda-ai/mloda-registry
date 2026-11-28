@@ -6,9 +6,7 @@ import math
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
-from mloda.user.python_dict import (
-    PythonDictFramework,
-)
+from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import is_nan, non_numeric_descriptor
 from mloda.community.feature_groups.data_operations.row_preserving.binning.base import (

@@ -869,9 +869,7 @@ def test_nan_is_null_defaults_from_the_run_frameworks(
 ) -> None:
     from mloda.user.pandas import PandasDataFrame
     from mloda.user.pyarrow import PyArrowTable
-    from mloda.user.python_dict import (
-        PythonDictFramework,
-    )
+    from mloda.user.python_dict import PythonDictFramework
     from mloda.user.sqlite import SqliteFramework
 
     from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase

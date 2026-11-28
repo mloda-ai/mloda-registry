@@ -25,7 +25,7 @@ try:
     import pyarrow as pa
     from mloda.user.pyarrow import PyArrowTable
 except ImportError:  # pragma: no cover - exercised only without pyarrow installed
-    # mloda_plugins ships py.typed, so rebinding PyArrowTable to None needs the ignore.
+    # mloda ships py.typed, so rebinding PyArrowTable to None needs the ignore.
     # pyarrow 25 dropped its own py.typed, so `pa = None` no longer needs one.
     pa = None
     PyArrowTable = None  # type: ignore[assignment,misc]
