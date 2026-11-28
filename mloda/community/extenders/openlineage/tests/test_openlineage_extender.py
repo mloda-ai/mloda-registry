@@ -5042,7 +5042,7 @@ class TestOpenLineageExtenderSigterm:
 _NAN_NULL_PRIVATE = "PRIVATE_NAN_NULL_LOSS_VALUE"
 
 
-# SimpleNamespace because core's PlanStep has no potential_nan_null_loss field yet.
+# A namespace, because the flag is a read-only property on core's frozen PlanStep.
 def _nan_null_loss_step(
     *,
     kind: str = "transform",
@@ -5170,15 +5170,15 @@ class TestOpenLineageNanNullLoss:
 
         assert [_plan_facet(event)["potentialNanNullLoss"] for event in transport.events] == [expected, expected]
 
-    @pytest.mark.parametrize("mode", ["empty", "legacy", "false"])
-    def test_no_risk_and_legacy_steps_omit_the_serialized_field(
+    @pytest.mark.parametrize("mode", ["empty", "no_attribute", "false"])
+    def test_no_risk_and_attributeless_steps_omit_the_serialized_field(
         self, mode: str, ol_capture: tuple[OpenLineageClient, RecordingTransport]
     ) -> None:
         client, transport = ol_capture
         extender = OpenLineageExtender(client=client)
         run = RunContext(run_id=_RUN_A, plan_id=_PLAN_ID)
         step = _nan_null_loss_step(potential_loss=False)
-        if mode == "legacy":
+        if mode == "no_attribute":
             del step.potential_nan_null_loss
         steps = [] if mode == "empty" else [step]
 

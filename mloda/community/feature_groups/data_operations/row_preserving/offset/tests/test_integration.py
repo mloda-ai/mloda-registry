@@ -84,10 +84,6 @@ class TestOffsetIntegration(OperationGroupIntegrationTestMixin, DataOpsIntegrati
         return [PandasDataFrame, PolarsLazyDataFrame]
 
     @classmethod
-    def nan_is_null(cls) -> bool:
-        return True
-
-    @classmethod
     def primary_feature_name(cls) -> str:
         return "value_int__lag_1_offset"
 
