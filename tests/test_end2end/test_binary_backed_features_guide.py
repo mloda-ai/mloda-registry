@@ -98,7 +98,7 @@ def test_against_the_real_wheel_section_shows_the_uv_install_command() -> None:
 def test_real_wheel_tox_env_installs_the_wheel_and_probes_the_import() -> None:
     """The real-wheel env installs the wheel extra, probes the import first and runs the whole suite directory."""
     parser = configparser.ConfigParser(interpolation=None)
-    parser.read(_TOX_INI)
+    parser.read(_TOX_INI, encoding="utf-8")
     assert parser.has_section("testenv:real-wheel"), (
         "tox.ini must define [testenv:real-wheel] to run tests/test_binary_model_real against the real wheel"
     )

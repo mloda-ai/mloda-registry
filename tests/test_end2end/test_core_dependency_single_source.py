@@ -65,7 +65,7 @@ def test_shared_defines_core_dependency() -> None:
 
 def test_packages_config_has_no_literal_core_pin() -> None:
     """config/packages.toml must reference the core pin only via the placeholder."""
-    raw = _PACKAGES_CONFIG.read_text()
+    raw = _PACKAGES_CONFIG.read_text(encoding="utf-8")
     matches = _CORE_LITERAL_RE.findall(raw)
     assert matches == [], (
         f"config/packages.toml still contains {len(matches)} literal mloda-core pin(s); "
@@ -85,7 +85,7 @@ def test_root_pyproject_uses_core_dependency() -> None:
     assert core_entries == [core], (
         f"Root pyproject.toml must declare the mloda-core dependency exactly as {core!r}; got {core_entries!r}."
     )
-    lines = _ROOT_PYPROJECT.read_text().splitlines()
+    lines = _ROOT_PYPROJECT.read_text(encoding="utf-8").splitlines()
     entry_index = next(i for i, line in enumerate(lines) if f'"{core}"' in line)
     marker = load_script("generate_pyproject", _REPO_ROOT / "scripts" / "generate_pyproject.py").CORE_DEPENDENCY_MARKER
     assert lines[entry_index - 1].strip() == marker, (

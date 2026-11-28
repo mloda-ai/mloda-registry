@@ -38,7 +38,7 @@ _REPO_FLAG_RE = re.compile(r"--repo[ =]\"?\$\{\{\s*github\.repository\s*\}\}")
 
 def _steps() -> list[str]:
     """Text of every step in the workflow's job, in order, named or not."""
-    text = _WORKFLOW_PATH.read_text()
+    text = _WORKFLOW_PATH.read_text(encoding="utf-8")
     steps_key = _STEPS_KEY_RE.search(text)
     assert steps_key is not None, ".github/workflows/verify-published.yaml has no 'steps:' key"
     return [match.group("text") for match in _STEP_ITEM_RE.finditer(text, steps_key.end())]

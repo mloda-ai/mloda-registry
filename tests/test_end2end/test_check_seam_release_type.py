@@ -30,7 +30,7 @@ _DISPATCH_EXTENDED = '"_dispatch": (_p("self"), _p("context"), _p("func"), _p("a
 
 
 def _real_source() -> str:
-    return _SEAM_SOURCE_PATH.read_text()
+    return _SEAM_SOURCE_PATH.read_text(encoding="utf-8")
 
 
 def _edit(source: str, old: str, new: str) -> str:

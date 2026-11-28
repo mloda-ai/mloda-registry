@@ -62,7 +62,7 @@ def _sandbox_workspace(
     """Isolated generator workspace: real shared.toml, given packages.toml and root pyproject, chdir, argv."""
     (tmp_path / "config").mkdir()
     shutil.copy(_REPO_ROOT / "config" / "shared.toml", tmp_path / "config" / "shared.toml")
-    (tmp_path / "config" / "packages.toml").write_text(packages_toml)
+    (tmp_path / "config" / "packages.toml").write_text(packages_toml, encoding="utf-8")
     (tmp_path / "pyproject.toml").write_text(root_pyproject)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", *argv])
@@ -242,11 +242,11 @@ def test_write_mode_exits_nonzero_when_root_entry_missing(tmp_path: Path, monkey
     ``main()`` ignores that in write mode and returns 0; it must return 1.
     """
     # Snapshot the real root pyproject to prove the run never touches the repo.
-    real_root_before = _ROOT_PYPROJECT.read_text()
+    real_root_before = _ROOT_PYPROJECT.read_text(encoding="utf-8")
 
     # Root pyproject deliberately lacks any ``mloda`` core dependency entry,
     # so update_root_core_dependency cannot find one to sync.
-    packages_toml = (_REPO_ROOT / "config" / "packages.toml").read_text()
+    packages_toml = (_REPO_ROOT / "config" / "packages.toml").read_text(encoding="utf-8")
     _sandbox_workspace(
         tmp_path,
         monkeypatch,
@@ -267,7 +267,7 @@ def test_write_mode_exits_nonzero_when_root_entry_missing(tmp_path: Path, monkey
     )
 
     # The real repository must be untouched by the sandboxed run.
-    assert _ROOT_PYPROJECT.read_text() == real_root_before, (
+    assert _ROOT_PYPROJECT.read_text(encoding="utf-8") == real_root_before, (
         "the sandboxed generator run modified the real repository root pyproject.toml"
     )
 

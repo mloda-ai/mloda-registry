@@ -45,7 +45,9 @@ def _packages() -> dict[str, dict[str, Any]]:
 
 
 def _job_block(job: str) -> str:
-    match = re.search(rf"^  {re.escape(job)}:\n(.*?)(?=^  \w+:\n|\Z)", _RELEASE_WORKFLOW.read_text(), re.M | re.S)
+    match = re.search(
+        rf"^  {re.escape(job)}:\n(.*?)(?=^  \w+:\n|\Z)", _RELEASE_WORKFLOW.read_text(encoding="utf-8"), re.M | re.S
+    )
     assert match is not None, f".github/workflows/release.yaml has no job '{job}'"
     return match.group(1)
 

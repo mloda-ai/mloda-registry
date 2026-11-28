@@ -337,7 +337,7 @@ def discover_family_base_modules(root: Path = DATA_OPERATIONS_ROOT, repo_root: P
         rel = base_py.relative_to(repo_root)
         if is_artifact_path(rel):
             continue
-        if not _PREFIX_DEF_RE.search(base_py.read_text()):
+        if not _PREFIX_DEF_RE.search(base_py.read_text(encoding="utf-8")):
             continue
         modules.add(".".join(rel.with_suffix("").parts))
     return modules
@@ -806,7 +806,7 @@ def test_discover_uncovered_families_reports_planted_family(tmp_path: Path) -> N
     """A planted base.py defining a PREFIX_PATTERN under root is reported by its dotted path."""
     base_py = tmp_path / "pkg" / "some_family" / "base.py"
     base_py.parent.mkdir(parents=True)
-    base_py.write_text("PREFIX_PATTERN = r'__op$'\n")
+    base_py.write_text("PREFIX_PATTERN = r'__op$'\n", encoding="utf-8")
     uncovered = discover_uncovered_families(root=tmp_path / "pkg", repo_root=tmp_path)
     assert uncovered == ["pkg.some_family.base"]
 
@@ -817,9 +817,9 @@ def test_discover_uncovered_families_skips_build_artifact_dirs(tmp_path: Path, a
     body = "PREFIX_PATTERN = r'__op$'\n"
     real = tmp_path / "pkg" / "some_family" / "base.py"
     real.parent.mkdir(parents=True)
-    real.write_text(body)
+    real.write_text(body, encoding="utf-8")
     copy = tmp_path / "pkg" / "some_family" / artifact_part / "lib" / "pkg" / "some_family" / "base.py"
     copy.parent.mkdir(parents=True)
-    copy.write_text(body)
+    copy.write_text(body, encoding="utf-8")
     uncovered = discover_uncovered_families(root=tmp_path / "pkg", repo_root=tmp_path)
     assert uncovered == ["pkg.some_family.base"]

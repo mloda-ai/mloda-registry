@@ -292,7 +292,7 @@ def _workflow_step_body(step_name: str) -> str:
     """Body of the ``run:`` block of a named step in the release workflow."""
     match = re.search(
         rf"^(?P<indent>\s*)- name: {re.escape(step_name)}\n(?P<body>.*?)(?=^(?P=indent)- name:|\Z)",
-        _RELEASE_WORKFLOW.read_text(),
+        _RELEASE_WORKFLOW.read_text(encoding="utf-8"),
         re.MULTILINE | re.DOTALL,
     )
     assert match is not None, f".github/workflows/release.yaml has no '- name: {step_name}' step"

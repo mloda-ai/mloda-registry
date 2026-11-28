@@ -230,7 +230,7 @@ class TestOtelExtenderModuleImports:
         module = importlib.import_module(f"mloda.community.extenders.otel.{module_name}")
 
         assert module.__file__ is not None
-        source = Path(module.__file__).read_text()
+        source = Path(module.__file__).read_text(encoding="utf-8")
         tree = ast.parse(source)
 
         sdk_imports: list[str] = []

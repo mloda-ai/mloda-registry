@@ -219,7 +219,7 @@ _REGENERATION_HINT = (
 def test_framework_support_matrix_is_in_sync() -> None:
     generated = render_generated_block(ordered_operations())
 
-    current = DOC_PATH.read_text()
+    current = DOC_PATH.read_text(encoding="utf-8")
     expected = splice_into_doc(current, generated)
 
     assert expected == current, (
