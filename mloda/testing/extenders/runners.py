@@ -72,9 +72,13 @@ def run_value_int(
     raise AssertionError("No result table with value_int found")
 
 
-def prepare_value_int(*extenders: Extender, parallelization_modes: set[ParallelizationMode] | None = None) -> mloda:
+def prepare_value_int(
+    *extenders: Extender,
+    parallelization_modes: set[ParallelizationMode] | None = None,
+    output_framework: type[ComputeFramework] | None = None,
+) -> mloda:
     """Prepare (but do not run) `value_int` through the pipeline with the given extenders; call
-    session.run() to execute it. Optional parallelization_modes forwards straight to mloda.prepare."""
+    session.run() to execute it. Optional parallelization_modes and output_framework forward to mloda.prepare."""
     plugin_collector = PluginCollector.enabled_feature_groups({PyArrowDataOpsTestDataCreator})
     return mloda.prepare(
         ["value_int"],
@@ -82,6 +86,7 @@ def prepare_value_int(*extenders: Extender, parallelization_modes: set[Paralleli
         plugin_collector=plugin_collector,
         function_extender=set(extenders),
         parallelization_modes=parallelization_modes or {ParallelizationMode.SYNC},
+        output_framework=output_framework,
     )
 
 

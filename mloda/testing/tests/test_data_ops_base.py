@@ -843,9 +843,61 @@ def test_pipeline_compute_frameworks_defaults_to_the_compute_framework_class() -
     assert _IntegrationStub.pipeline_compute_frameworks() == [_Marker]
 
 
-def test_nan_is_null_defaults_to_false() -> None:
+@pytest.mark.parametrize(
+    ("output", "pipeline", "expected"),
+    [
+        ("PandasDataFrame", None, True),
+        ("SqliteFramework", None, True),
+        ("PyArrowTable", None, False),
+        ("PythonDictFramework", None, False),
+        ("PyArrowTable", ("PyArrowTable", "PandasDataFrame"), True),
+        ("PandasDataFrame", ("PyArrowTable",), True),
+        ("_Marker", None, False),
+    ],
+    ids=[
+        "pandas",
+        "sqlite",
+        "pyarrow",
+        "python_dict",
+        "pandas_only_in_pipeline",
+        "pandas_output_pyarrow_pipeline",
+        "non_framework",
+    ],
+)
+def test_nan_is_null_defaults_from_the_run_frameworks(
+    output: str, pipeline: tuple[str, ...] | None, expected: bool
+) -> None:
     from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase
+    from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+    from mloda_plugins.compute_framework.base_implementations.pyarrow.table import PyArrowTable
+    from mloda_plugins.compute_framework.base_implementations.python_dict.python_dict_framework import (
+        PythonDictFramework,
+    )
+    from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_framework import SqliteFramework
 
+    class _Marker:
+        pass
+
+    classes: dict[str, type] = {
+        "PandasDataFrame": PandasDataFrame,
+        "SqliteFramework": SqliteFramework,
+        "PyArrowTable": PyArrowTable,
+        "PythonDictFramework": PythonDictFramework,
+        "_Marker": _Marker,
+    }
+
+    class _IntegrationStub(DataOpsIntegrationTestBase):
+        @classmethod
+        def compute_framework_class(cls) -> type:
+            return classes[output]
+
+        @classmethod
+        def pipeline_compute_frameworks(cls) -> list[type]:
+            if pipeline is None:
+                return [classes[output]]
+            return [classes[name] for name in pipeline]
+
+    assert _IntegrationStub.nan_is_null() is expected
     assert DataOpsIntegrationTestBase.nan_is_null() is False
 
 

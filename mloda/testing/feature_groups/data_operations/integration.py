@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 import pytest
-from mloda.provider import FeatureGroup, OperationFeatureGroup
+from mloda.provider import ComputeFramework, FeatureGroup, OperationFeatureGroup
 from mloda.user import DataAccessCollection, Feature, FeatureResolutionError, Options, PluginCollector, mloda
 
 from mloda.testing.data_creator.base import column_selective
@@ -48,8 +48,9 @@ class DataOpsIntegrationTestBase(ABC):
     """Abstract base class for data-ops integration tests through mloda pipeline.
 
     Subclasses implement the abstract methods below. Override ``expected_row_count`` for reducing operations,
-    set ``compare_sorted`` where result order is not guaranteed, ``use_approx`` for floats, and ``nan_is_null``
-    if NaN stands for null.
+    set ``compare_sorted`` where result order is not guaranteed and ``use_approx`` for floats. ``nan_is_null``
+    defaults from the frameworks of the pipeline runs (``pipeline_compute_frameworks()`` and
+    ``compute_framework_class()``).
     """
 
     # -- Abstract methods: subclasses must implement --------------------------
@@ -138,8 +139,11 @@ class DataOpsIntegrationTestBase(ABC):
 
     @classmethod
     def nan_is_null(cls) -> bool:
-        """If True, a NaN in the result matches an expected None."""
-        return False
+        """True when any framework of the pipeline runs declares ``nan_is_null()``."""
+        frameworks = [*cls.pipeline_compute_frameworks(), cls.compute_framework_class()]
+        return any(
+            isinstance(fw, type) and issubclass(fw, ComputeFramework) and bool(fw.nan_is_null()) for fw in frameworks
+        )
 
     @classmethod
     def approx_rel(cls) -> float:

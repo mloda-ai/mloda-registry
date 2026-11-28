@@ -158,10 +158,6 @@ class TestEmaIntegration(OperationGroupIntegrationTestMixin, DataOpsIntegrationT
     def approx_rel(cls) -> float:
         return 1e-9
 
-    @classmethod
-    def nan_is_null(cls) -> bool:
-        return True
-
 
 class TestEmaMatchFeatureGroupCriteria:
     """match_feature_group_criteria cases the shared base does not carry."""

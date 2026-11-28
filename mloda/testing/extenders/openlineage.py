@@ -833,6 +833,7 @@ class OpenLineageExtenderTestMixin(ExtenderContractTestMixin, suite_base=True):
             assert engine["name"] == "mloda"
             assert engine["version"] == importlib.metadata.version("mloda")
             assert engine["_producer"] == event.producer
+            assert "potentialNanNullLoss" not in (_run_facet(event, "mlodaPlan") or {})
 
     def test_openlineage_failing_run_all_emits_a_parent_run_fail(self) -> None:
         client, transport = make_recording_client()
@@ -868,6 +869,31 @@ class OpenLineageExtenderTestMixin(ExtenderContractTestMixin, suite_base=True):
         structure_hashes = {_mloda_plan_field(event, "structureHash") for event in root_events}
         assert len(structure_hashes) == 1
         assert all(structure_hashes)
+
+    def test_openlineage_run_all_lists_a_flagged_result_conversion_in_potential_nan_null_loss(self) -> None:
+        pytest.importorskip("pandas")
+        from mloda_plugins.compute_framework.base_implementations.pandas.dataframe import PandasDataFrame
+
+        client, transport = make_recording_client()
+        session = prepare_value_int(self.make_openlineage_extender(client), output_framework=PandasDataFrame)
+
+        plan = session.resolved_plan()
+        assert len(plan) == 1
+        assert plan[0].potential_nan_null_loss is True
+
+        session.run()
+
+        root_events = _root_events(transport.events)
+        assert [event.eventType for event in root_events] == [RunState.START, RunState.COMPLETE]
+        for event in root_events:
+            assert _mloda_plan_field(event, "potentialNanNullLoss") == [
+                {
+                    "stepIndex": 0,
+                    "stepKind": "compute",
+                    "computeFramework": "PyArrowTable",
+                    "resultFramework": "PandasDataFrame",
+                }
+            ]
 
     def test_openlineage_run_all_step_run_ids_are_derived_from_the_parent_run_id(self) -> None:
         client, transport = make_recording_client()
