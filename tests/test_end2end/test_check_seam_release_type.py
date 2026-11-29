@@ -3,7 +3,10 @@ tables must ship as a ``minor:`` release, because mloda-enterprise pins mloda-co
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -112,3 +115,16 @@ class TestEvaluate:
     def test_base_without_tables_is_a_change(self, base: str | None) -> None:
         assert chk.evaluate(base, _BASE, "fix: seam", ["fix: seam"]) is not None
         assert chk.evaluate(base, _BASE, "minor: seam", ["minor: seam"]) is None
+
+
+class TestGit:
+    def test_stdout_is_decoded_as_utf8(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        real_run = subprocess.run
+
+        def run_child(_argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+            code = r'import sys; sys.stdout.buffer.write(b"minor: \xc3\x81ngel\n")'
+            return real_run([sys.executable, "-c", code], **kwargs)
+
+        monkeypatch.setattr(chk.subprocess, "run", run_child)
+
+        assert chk._git("log").stdout == "minor: Ángel\n"

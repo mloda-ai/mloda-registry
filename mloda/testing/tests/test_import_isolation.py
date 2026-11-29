@@ -363,7 +363,7 @@ def test_fresh_import_report_raises_timeout_expired_when_the_child_exceeds_the_t
 
 def _write_module(path: Path, source: str = "") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(source)
+    path.write_text(source, encoding="utf-8")
 
 
 def _write_dep(base: Path, name: str) -> None:

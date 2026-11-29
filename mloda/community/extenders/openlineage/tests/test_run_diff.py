@@ -81,7 +81,7 @@ def _with_duplicate(events: Events, framework: str | None) -> tuple[Events, str]
 
 
 def _write(path: Path, lines: list[str]) -> Path:
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
@@ -655,6 +655,17 @@ class TestReadRuns:
         for run, original in zip(runs, (recorded, second), strict=True):
             roots, steps = _split(original)
             assert run == roots + steps
+
+    def test_non_ascii_event_text_is_read_as_utf8(self, recorded: Events, tmp_path: Path) -> None:
+        text = "Ángel"
+        events = _variant(recorded, lambda e: e.update(producer=text))
+        path = _write(tmp_path / "events.ndjson", [json.dumps(event, ensure_ascii=False) for event in events])
+
+        (run,) = read_runs(path)
+
+        roots, steps = _split(events)
+        assert run == roots + steps
+        assert {event["producer"] for event in run} == {text}
 
     def test_no_paths_read_no_runs(self) -> None:
         assert read_runs() == []

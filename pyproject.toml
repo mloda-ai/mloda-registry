@@ -43,6 +43,7 @@ line-length = 120
 # Ruff's pre-0.16 default rule set, plus UP006/UP007/UP045 (modern type hints) and I (import sort).
 # Ruff 0.16 substantially broadened the defaults; adopting that larger set is a separate,
 # deliberate decision.
+# PLW1514 is a preview rule; tox.ini runs it separately, since preview here would change the stable rules too.
 select = ["E4", "E7", "E9", "F", "I", "UP006", "UP007", "UP045"]
 
 [tool.ruff.lint.isort]

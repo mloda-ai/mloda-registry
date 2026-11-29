@@ -811,7 +811,7 @@ def update_workspace_members(packages: dict[str, Any], check: bool = False) -> t
     if not ROOT_PYPROJECT.exists():
         return False, f"{ROOT_PYPROJECT}: missing"
 
-    content = ROOT_PYPROJECT.read_text()
+    content = ROOT_PYPROJECT.read_text(encoding="utf-8")
     expected_section = generate_workspace_members(packages)
 
     # Pattern to match [tool.uv.workspace] section (with optional comment header)
@@ -845,7 +845,7 @@ def update_workspace_members(packages: dict[str, Any], check: bool = False) -> t
         # Append to bottom
         new_content = content.rstrip() + "\n\n" + expected_section + "\n"
 
-    ROOT_PYPROJECT.write_text(new_content)
+    ROOT_PYPROJECT.write_text(new_content, encoding="utf-8")
     return True, "updated"
 
 
@@ -864,7 +864,7 @@ def update_root_core_dependency(shared: dict[str, Any], check: bool = False) -> 
     if not core_dep:
         return False, f"{ROOT_PYPROJECT}: core_dependency missing from config/shared.toml"
 
-    content = ROOT_PYPROJECT.read_text()
+    content = ROOT_PYPROJECT.read_text(encoding="utf-8")
 
     # Match a dependency array entry for the exact package name ``mloda``
     # followed by a version specifier (``>=``, ``==`` ...). Requiring a version
@@ -894,7 +894,7 @@ def update_root_core_dependency(shared: dict[str, Any], check: bool = False) -> 
     if check:
         return False, f"{ROOT_PYPROJECT}: mloda-core dependency out of date"
 
-    ROOT_PYPROJECT.write_text(new_content)
+    ROOT_PYPROJECT.write_text(new_content, encoding="utf-8")
     return True, "updated"
 
 
@@ -939,7 +939,7 @@ def main() -> int:
 
         if args.check:
             if pyproject_path.exists():
-                current_content = pyproject_path.read_text()
+                current_content = pyproject_path.read_text(encoding="utf-8")
                 if current_content != expected_content:
                     errors.append(f"{pyproject_path}: out of date")
             else:
@@ -947,7 +947,7 @@ def main() -> int:
         else:
             # Ensure parent directory exists
             pyproject_path.parent.mkdir(parents=True, exist_ok=True)
-            pyproject_path.write_text(expected_content)
+            pyproject_path.write_text(expected_content, encoding="utf-8")
             updated.append(str(pyproject_path))
             print(f"  ✓ {pyproject_path}")
 

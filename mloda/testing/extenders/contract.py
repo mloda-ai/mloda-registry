@@ -617,7 +617,9 @@ class ExtenderContractTestMixin(ConformanceSuite, suite_base=True):
         assert warnings == [], warnings
         expected = self.sink_probe_expected_content()
         if expected is not None:
-            assert expected <= set(marker_path.read_text().splitlines()), marker_path.read_text()
+            assert expected <= set(marker_path.read_text(encoding="utf-8").splitlines()), marker_path.read_text(
+                encoding="utf-8"
+            )
 
     def test_contract_real_worker_multiprocessing_unpicklable_sink_degrades_gracefully(
         self, request: pytest.FixtureRequest, caplog: pytest.LogCaptureFixture
@@ -655,7 +657,7 @@ class ExtenderContractTestMixin(ConformanceSuite, suite_base=True):
         assert marker_path.exists(), (
             "no marker written; the spawned worker's graceful exit never flushed the buffered sink via close()"
         )
-        marker_lines = marker_path.read_text().splitlines()
+        marker_lines = marker_path.read_text(encoding="utf-8").splitlines()
         assert marker_lines, "close() ran but the buffered sink's marker file is empty"
         warnings = [r.message for r in caplog.records if r.levelno >= logging.WARNING and name in r.message]
         assert warnings == [], warnings

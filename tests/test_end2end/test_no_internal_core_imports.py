@@ -145,7 +145,7 @@ def find_deep_backend_doc_mentions(root: Path) -> list[str]:
 
 def _write(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
 
 
 def test_migratable_symbol_import_flagged(tmp_path: Path) -> None:

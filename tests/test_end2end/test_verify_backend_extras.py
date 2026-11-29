@@ -139,7 +139,7 @@ def test_backend_for_module_rejects_unknown_prefix() -> None:
 )
 def test_manifest_specs_rejects_bad_manifests(tmp_path: Path, content: str) -> None:
     manifest = tmp_path / "manifest.py"
-    manifest.write_text(content)
+    manifest.write_text(content, encoding="utf-8")
     with pytest.raises(ValueError):
         _fn("manifest_specs")(manifest)
 
@@ -149,12 +149,13 @@ def test_manifest_specs_rejects_bad_manifests(tmp_path: Path, content: str) -> N
     [
         'load_plugin_classes(__package__, [("sqlite_rank", "SqliteRank")])',
         'load_plugin_classes(__package__, specs=[("sqlite_rank", "SqliteRank")])',
+        '# Ángel\nload_plugin_classes(__package__, [("sqlite_rank", "SqliteRank")])',
     ],
-    ids=["positional", "keyword"],
+    ids=["positional", "keyword", "non-ascii-comment"],
 )
 def test_manifest_specs_reads_literal_pairs(tmp_path: Path, call: str) -> None:
     manifest = tmp_path / "manifest.py"
-    manifest.write_text(call + "\n")
+    manifest.write_text(call + "\n", encoding="utf-8")
     assert _fn("manifest_specs")(manifest) == [("sqlite_rank", "SqliteRank")]
 
 

@@ -1,10 +1,11 @@
 """The gate env splits into a pytest part and a lint part that CI runs as parallel jobs.
 
 Locally ``tox -e python3XX`` stays the whole gate: pytest, ``ruff format --check``, ``ruff check``,
-``mypy --strict`` (once per target platform) and ``bandit``. The ``tests`` factor (``python3XX-tests``)
-selects only pytest and the ``lint`` factor (``python3XX-lint``) only the lint steps, through tox 4 factor
-conditions on the shared ``[testenv]`` commands. CI's ``build`` job runs both parts for every gate env, so the
-lint steps no longer sit on the critical path after pytest.
+``ruff check --preview --select PLW1514`` (unspecified-encoding), ``mypy --strict`` (once per target platform) and
+``bandit``. The ``tests`` factor (``python3XX-tests``) selects only pytest and the ``lint`` factor
+(``python3XX-lint``) only the lint steps, through tox 4 factor conditions on the shared ``[testenv]`` commands.
+CI's ``build`` job runs both parts for every gate env, so the lint steps no longer sit on the critical path after
+pytest.
 
 tox.ini and ci.yaml are read as text (configparser for tox.ini, a small reader for the one matrix block),
 and the factor conditions and the GitHub matrix are evaluated here rather than by running tox.
@@ -33,7 +34,8 @@ _UV_LOCK = _REPO_ROOT / "uv.lock"
 _PYTEST = "pytest"
 _MYPY_LINUX = "mypy --strict --platform linux"
 _MYPY_WIN32 = "mypy --strict --platform win32"
-_LINT_STEPS = ("ruff format --check", "ruff check", _MYPY_LINUX, _MYPY_WIN32, "bandit")
+_RUFF_ENCODING = "ruff check --preview --select PLW1514"
+_LINT_STEPS = ("ruff format --check", "ruff check", _RUFF_ENCODING, _MYPY_LINUX, _MYPY_WIN32, "bandit")
 _GATE_STEPS = (_PYTEST, *_LINT_STEPS)
 _PARTS = ("tests", "lint")
 
@@ -99,6 +101,8 @@ def _step(command: str) -> str:
         return _PYTEST
     if tokens[:2] == ["ruff", "format"] and "--check" in tokens:
         return "ruff format --check"
+    if tokens[:2] == ["ruff", "check"] and "--preview" in tokens and "PLW1514" in tokens:
+        return _RUFF_ENCODING
     if tokens[:2] == ["ruff", "check"]:
         return "ruff check"
     if tokens[:1] == ["mypy"] and "--strict" in tokens:

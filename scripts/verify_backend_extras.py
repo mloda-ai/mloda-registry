@@ -73,7 +73,7 @@ def leaf_packages(packages: dict[str, dict[str, Any]]) -> list[tuple[str, dict[s
 
 def manifest_specs(manifest: Path) -> list[tuple[str, str]]:
     """The literal (module, class) pairs of a manifest's load_plugin_classes call; ValueError otherwise."""
-    for node in ast.walk(ast.parse(manifest.read_text())):
+    for node in ast.walk(ast.parse(manifest.read_text(encoding="utf-8"))):
         if not (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "load_plugin_classes"):
             continue
         keyword = [kw.value for kw in node.keywords if kw.arg == "specs"]

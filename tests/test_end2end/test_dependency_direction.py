@@ -851,7 +851,7 @@ def test_no_plugin_file_imports_core_testing_directly() -> None:
 
 def _write(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
 
 
 def test_mloda_testing_rule_exempts_only_the_enterprise_licensing_testing_directory(tmp_path: Path) -> None:
