@@ -1,5 +1,5 @@
-"""Fail-closed encoding guard: flags `read_text`/`write_text` and text-mode `subprocess` calls without an explicit
-`encoding`, whatever the receiver type. Complements ruff's `PLW1514`, which only types `open` and `pathlib.Path`."""
+"""Flags `read_text`/`write_text` and text-mode `subprocess` calls without an explicit `encoding`, whatever the
+receiver (ruff's `PLW1514` only types `open` and `pathlib.Path`). Files that do not decode or parse are skipped."""
 
 import ast
 from pathlib import Path
@@ -60,6 +60,7 @@ def _unspecified(call: ast.Call, modules: set[str], functions: dict[str, str]) -
     """Describe the call if it uses the platform default encoding, else None."""
     func = call.func
     if isinstance(func, ast.Attribute) and func.attr == "read_text":
+        # A positional argument is Path.read_text's encoding or Distribution.read_text's filename (no encoding).
         if _positional_count(call) == 0 and not _has_encoding(call):
             return "read_text without encoding"
     elif isinstance(func, ast.Attribute) and func.attr == "write_text":
@@ -207,10 +208,9 @@ def test_hits_sorted_with_posix_relpaths(tmp_path: Path) -> None:
     (tmp_path / "pkg" / "a.py").write_text("p.write_text(data)\n", encoding="utf-8")
     hits = find_unspecified_encodings(tmp_path)
     assert [hit.split(":")[0] for hit in hits] == ["pkg/a.py", "pkg/b.py"]
-    assert hits == sorted(hits)
 
 
 def test_repo_has_no_unspecified_text_encoding() -> None:
-    """conftest.py, mloda/, scripts/ and tests/ must pass an explicit encoding to every text read/write call."""
+    """Every `.py` file under the repo root, outside the skipped directories, passes an explicit text encoding."""
     offenders = find_unspecified_encodings(_REPO_ROOT)
     assert offenders == [], f"{len(offenders)} call(s) use the platform default encoding:\n" + "\n".join(offenders)

@@ -56,9 +56,9 @@ def _run_probe(source: str, pythonpath: Path | None = None) -> subprocess.Comple
     env = {"PATH": "/usr/bin:/bin"}
     if pythonpath is not None:
         env["PYTHONPATH"] = str(pythonpath)
-    return subprocess.run(
+    return subprocess.run(  # nosec
         [sys.executable, "-c", source], capture_output=True, text=True, cwd=_REPO_ROOT, env=env, encoding="utf-8"
-    )  # nosec
+    )
 
 
 def test_backend_jobs_cover_every_backend_and_each_leaf_declared_extra() -> None:

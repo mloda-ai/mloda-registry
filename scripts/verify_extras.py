@@ -278,9 +278,9 @@ def _install_and_probe_external(
     messages: list[str] = []
     errors: list[str] = []
     for module in owner_modules:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec
             [python, "-c", f"import {module}"], capture_output=True, text=True, cwd=tmpdir, encoding="utf-8"
-        )  # nosec
+        )
         if result.returncode != 0:
             errors.append(f"{specifier}: import {module} failed:\n{result.stderr[-500:]}")
         else:

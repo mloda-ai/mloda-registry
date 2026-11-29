@@ -62,13 +62,13 @@ def _drop_column(dossier: Path, name: str) -> None:
 
     gl = dossier / "GL.txt"
     kept = []
-    for line in gl.read_text(encoding="utf-8").splitlines():
+    for line in gl.read_text(encoding="cp1252").splitlines():
         if not line.strip():
             continue
         fields = line.split(";")
         del fields[position]
         kept.append(";".join(fields))
-    gl.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    gl.write_text("\n".join(kept) + "\n", encoding="cp1252")
 
 
 FIX = HERE / "fixtures"
@@ -529,7 +529,7 @@ def test_per_row_missing_keying_date_fails_closed() -> None:
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
         gl.write_text(
-            gl.read_text(encoding="utf-8") + "9;4000;7.000,00;30.12.2025;;Ohne Erfassungsdatum\n", encoding="utf-8"
+            gl.read_text(encoding="cp1252") + "9;4000;7.000,00;30.12.2025;;Ohne Erfassungsdatum\n", encoding="cp1252"
         )
 
         table = GdpduReader.load_data(str(d), FeatureSet())
@@ -601,7 +601,9 @@ def test_an_unpriced_contributing_line_makes_the_total_unstateable() -> None:
         d = Path(tmp) / "gap_amount"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text(encoding="utf-8") + "9;4000;;20.10.2025;21.10.2025;Betrag fehlt\n", encoding="utf-8")
+        gl.write_text(
+            gl.read_text(encoding="cp1252") + "9;4000;;20.10.2025;21.10.2025;Betrag fehlt\n", encoding="cp1252"
+        )
 
         table = GdpduReader.load_data(str(d), FeatureSet())
         assert table.column("Betrag").to_pylist()[-1] is None
@@ -637,7 +639,7 @@ def test_implied_accuracy_shifts_the_decimal_point() -> None:
             encoding="utf-8",
         )
         gl = d / "GL.txt"
-        gl.write_text("1;4000;1250000;15.10.2025;16.10.2025;Umsatz ohne Komma\n", encoding="utf-8")
+        gl.write_text("1;4000;1250000;15.10.2025;16.10.2025;Umsatz ohne Komma\n", encoding="cp1252")
 
         spec = parse_descriptor(str(idx))
         assert "Betrag" in spec.implied and spec.accuracy["Betrag"] == 2
@@ -667,7 +669,7 @@ def test_missing_booking_date_fails_closed() -> None:
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
         gl.write_text(
-            gl.read_text(encoding="utf-8") + "9;4000;7.000,00;;16.01.2026;Ohne Buchungsdatum\n", encoding="utf-8"
+            gl.read_text(encoding="cp1252") + "9;4000;7.000,00;;16.01.2026;Ohne Buchungsdatum\n", encoding="cp1252"
         )
 
         try:
@@ -763,7 +765,7 @@ def test_empty_element_is_not_an_absent_element() -> None:
             encoding="utf-8",
         )
         gl = d / "GL.txt"
-        gl.write_text("1;4000;12500.00;15.10.2025;16.10.2025;Umsatz\n", encoding="utf-8")
+        gl.write_text("1;4000;12500.00;15.10.2025;16.10.2025;Umsatz\n", encoding="cp1252")
 
         spec = parse_descriptor(str(idx))
         assert spec.grouping_symbol == "" and spec.decimal_symbol == "."
@@ -789,7 +791,7 @@ def test_row_field_count_must_match_the_declared_column_count() -> None:
             d = Path(tmp) / "ragged"
             shutil.copytree(FIX / "dossier_a", d)
             gl = d / "GL.txt"
-            gl.write_text(gl.read_text(encoding="utf-8") + extra, encoding="utf-8")
+            gl.write_text(gl.read_text(encoding="cp1252") + extra, encoding="cp1252")
             try:
                 GdpduReader.load_data(str(d), FeatureSet())
             except ValueError as e:
@@ -810,12 +812,12 @@ def test_all_null_amounts_return_null_not_a_sourced_zero() -> None:
         gl = d / "GL.txt"
         # every revenue line keeps its account and dates, and loses its amount
         kept = []
-        for line in gl.read_text(encoding="utf-8").splitlines():
+        for line in gl.read_text(encoding="cp1252").splitlines():
             f = line.split(";")
             if f[1].startswith("4"):
                 f[2] = ""
             kept.append(";".join(f))
-        gl.write_text("\n".join(kept) + "\n", encoding="utf-8")
+        gl.write_text("\n".join(kept) + "\n", encoding="cp1252")
 
         res = mloda.run_all(
             features=["revenue__sources"],
@@ -856,7 +858,7 @@ def test_citation_binds_the_descriptor_not_only_the_data() -> None:
         touched_data = Path(tmp) / "data_edited"
         shutil.copytree(FIX / "dossier_a", touched_data)
         gl = touched_data / "GL.txt"
-        gl.write_text(gl.read_text(encoding="utf-8").replace("Umsatz Oktober", "Umsatz Oktobers"), encoding="utf-8")
+        gl.write_text(gl.read_text(encoding="cp1252").replace("Umsatz Oktober", "Umsatz Oktobers"), encoding="cp1252")
         assert origins_of(touched_data) != before, "data edit left the citation unchanged"
 
 
@@ -876,7 +878,8 @@ def test_a_dossier_running_past_the_closed_period_yields_no_number(requested: st
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
         gl.write_text(
-            gl.read_text(encoding="utf-8") + "9;4000;7.000,00;03.02.2026;;Buchung nach Periodenende\n", encoding="utf-8"
+            gl.read_text(encoding="cp1252") + "9;4000;7.000,00;03.02.2026;;Buchung nach Periodenende\n",
+            encoding="cp1252",
         )
 
         from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal
@@ -1726,7 +1729,7 @@ def test_the_dossier_identity_names_its_fingerprint_not_a_local_path() -> None:
         d = Path(tmp) / "dossier_a"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text(encoding="utf-8").replace("Umsatz Oktober", "Umsatz Oktobers"), encoding="utf-8")
+        gl.write_text(gl.read_text(encoding="cp1252").replace("Umsatz Oktober", "Umsatz Oktobers"), encoding="cp1252")
         assert GdpduReader.data_access_identity(source_match(d)) != ident
 
         # a dossier that cannot be fingerprinted is named, not crashed on: core calls this

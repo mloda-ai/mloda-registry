@@ -178,6 +178,7 @@ def _run_probe(
     script: str, args: Sequence[str], env: Mapping[str, str] | None = None, *, timeout: float = 60
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any]]:
     """Run ``script`` in a fresh interpreter; return the result and its last stdout line parsed as JSON."""
+    # errors="replace": a child's non-UTF-8 output must not hide the real failure.
     completed = subprocess.run(  # nosec B603
         [sys.executable, "-P", "-c", script, *args],
         capture_output=True,
