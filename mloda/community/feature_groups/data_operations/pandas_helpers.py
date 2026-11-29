@@ -110,6 +110,19 @@ def coerce_count_dtype(data: Any, feature_name: str, agg_type: str) -> None:
         data[feature_name] = data[feature_name].astype("int64")
 
 
+def sum_source(series: Any) -> Any:
+    """Widen *series* to the reference sum dtype (int64, uint64 or float64, nullable kept); others unchanged."""
+    dtype = series.dtype
+    nullable = isinstance(dtype, pd.api.extensions.ExtensionDtype)
+    if pd.api.types.is_bool_dtype(dtype) or pd.api.types.is_unsigned_integer_dtype(dtype):
+        return series.astype("UInt64" if nullable else "uint64")
+    if pd.api.types.is_integer_dtype(dtype):
+        return series.astype("Int64" if nullable else "int64")
+    if pd.api.types.is_float_dtype(dtype):
+        return series.astype("Float64" if nullable else "float64")
+    return series
+
+
 def coerce_spread_dtype(data: Any, feature_name: str, agg_type: str) -> None:
     """Cast *feature_name* to float in place for std/var: zero rows keep the integer dtype, nullable singletons give object."""
     column = data[feature_name]

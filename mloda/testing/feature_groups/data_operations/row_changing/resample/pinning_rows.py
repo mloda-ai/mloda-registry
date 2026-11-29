@@ -381,5 +381,16 @@ RESAMPLE_PINNING = PinningTable(
             {"p": (_S, ("a", "a", "b")), "ts": (_TS, (_t(8, 10), _t(8, 50), _t(8, 20)))},
             {"p": (_S, ("a", "b")), "ts": (_TS, (_t(8), _t(8))), "p__resample_1_hour_count": (_I, (2, 1))},
         ),
+        _row(
+            "key_source",
+            "p__resample_1_hour_sum",
+            {"p": (DataType.INT32, (1, 1, 2)), "ts": (_TS, (_t(8, 10), _t(8, 50), _t(8, 20)))},
+            # a sum over the partition column widens its own values while the key keeps its type
+            {
+                "p": (DataType.INT32, (1, 2)),
+                "ts": (_TS, (_t(8), _t(8))),
+                "p__resample_1_hour_sum": (DataType.INT64, (2, 2)),
+            },
+        ),
     ),
 )

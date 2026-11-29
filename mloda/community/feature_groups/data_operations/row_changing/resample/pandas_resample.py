@@ -2,9 +2,9 @@
 
 Floors the time column with ``Series.dt.floor`` (the same shared fixed-freq
 aliases used for bucketization), groups by ``(*partition_by, bucket)`` with
-``dropna=False`` and aggregates via the shared pandas helpers. ``sum`` uses
-``min_count=1`` so an all-null bucket yields NaN (then coerced to ``None``),
-matching the reference rather than pandas' default ``0.0``.
+``dropna=False`` and aggregates via the shared pandas helpers. ``sum`` widens
+its source per the reference and uses ``min_count=1`` so an all-null bucket is
+null, matching the reference rather than pandas' default ``0.0``.
 """
 
 from __future__ import annotations
@@ -15,12 +15,14 @@ import pandas as pd
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
+from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.pandas_helpers import (
     FIXED_FREQ_ALIASES,
     PANDAS_AGG_FUNCS,
     apply_null_safe_agg,
     coerce_count_dtype,
     null_safe_groupby,
+    sum_source,
 )
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
@@ -86,7 +88,13 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
         keys = [*partition_by, time_column]
         result: pd.DataFrame | None = None
         for spec in aggs:
-            grouped = null_safe_groupby(data, keys, spec.source_col)
+            source_col = spec.source_col
+            frame = data
+            if spec.agg == "sum":
+                # Widen into a helper column: data is shared and the source may be a key.
+                source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
+                frame = data[keys].assign(**{source_col: sum_source(data[spec.source_col])})
+            grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)
                 .rename(spec.feature_name)
@@ -94,19 +102,11 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
             )
             coerce_count_dtype(part, spec.feature_name, spec.agg)
 
-            if spec.agg != "count" and not pd.api.types.is_datetime64_any_dtype(part[spec.feature_name]):
-                # NaN (all-null sum / mean) must surface as real None to match the
-                # reference (the harness asserts identity ``is None``). Datetime results
-                # are skipped: they keep their dtype and NaT reads as null.
-                part[spec.feature_name] = (
-                    part[spec.feature_name].astype(object).where(part[spec.feature_name].notna(), None)
-                )
-
             if result is None:
                 result = part
             else:
                 # Same data and keys, so the group order is identical: attach positionally (keys may be null).
-                result[spec.feature_name] = part[spec.feature_name].to_numpy()
+                result[spec.feature_name] = part[spec.feature_name].array
 
         assert result is not None
         return result
