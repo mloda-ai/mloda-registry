@@ -35,7 +35,7 @@ class TestDuckdbAggregation(DuckdbTestMixin, AggregationTestBase):
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
         pins: dict[str, Mapping[str, list[Any]]] = {
             **super().pinned_divergences(),
-            # The NaN partition is returned after ordinary keys instead of in first-occurrence order.
+            # Groups come sorted by key, the NaN partition last, instead of in first-occurrence order.
             "8-partition_keys-val__sum_agg": {"grp": [1.0, 2.0, math.nan], "val__sum_agg": [100.0, 200.0, 30.0]},
             # The NaN partition is emitted before the first-seen None partition.
             "11-partition_keys-v__sum_agg": {"k": [math.nan, None], "v__sum_agg": [2, 5]},
