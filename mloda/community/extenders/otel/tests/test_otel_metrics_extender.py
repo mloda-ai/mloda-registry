@@ -252,7 +252,7 @@ class TestOtelMetricsExtenderModule:
         assert constants_module.TRACER_NAME == "mloda_community_otel"
 
     def test_metrics_module_imports_nothing_from_otel_extender(self) -> None:
-        tree = ast.parse(Path(otel_metrics_extender_module.__file__ or "").read_text())
+        tree = ast.parse(Path(otel_metrics_extender_module.__file__ or "").read_text(encoding="utf-8"))
         imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)] + [
             alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
         ]
@@ -266,7 +266,7 @@ class TestOtelMetricsExtenderModule:
         assert [name for name in imported + from_names if name.endswith("otel_extender")] == []
 
     def test_no_import_from_the_private_opentelemetry_metrics_internal_module(self) -> None:
-        tree = ast.parse(Path(otel_metrics_extender_module.__file__ or "").read_text())
+        tree = ast.parse(Path(otel_metrics_extender_module.__file__ or "").read_text(encoding="utf-8"))
         imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)] + [
             alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
         ]
@@ -275,7 +275,7 @@ class TestOtelMetricsExtenderModule:
 
     def test_otel_extender_has_no_metrics_surface(self) -> None:
         assert "meter_provider" not in inspect.signature(OtelExtender.__init__).parameters
-        assert "otel_metrics" not in Path(otel_extender_module.__file__ or "").read_text()
+        assert "otel_metrics" not in Path(otel_extender_module.__file__ or "").read_text(encoding="utf-8")
 
 
 class TestOtelMetricsExtenderConstructorOptions:

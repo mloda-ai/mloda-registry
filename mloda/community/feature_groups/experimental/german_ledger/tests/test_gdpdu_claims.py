@@ -574,7 +574,7 @@ def test_descriptor_is_dtd_shaped() -> None:
     A parser matching <Numeric><Name>..</Name></Numeric> would read a real descriptor as
     all-strings and only ever pass against its own invented fixtures.
     """
-    xml = (FIX / "dossier_a" / "index.xml").read_text()
+    xml = (FIX / "dossier_a" / "index.xml").read_text(encoding="utf-8")
     assert "<VariableColumn>" in xml and "<VariablePrimaryKey>" in xml
     assert "<Numeric><Accuracy>2</Accuracy></Numeric>" in xml
     assert "<ANSI/>" in xml, "code page is an EMPTY element, not text"

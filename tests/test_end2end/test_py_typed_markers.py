@@ -110,7 +110,7 @@ def _generated_setuptools(pkg_name: str) -> dict[str, Any]:
 def _committed_setuptools(pkg_name: str) -> dict[str, Any]:
     """``[tool.setuptools]`` table of the committed per-package pyproject.toml."""
     pyproject_path = _committed_pyproject_path(pkg_name)
-    return _setuptools_table(str(pyproject_path), pyproject_path.read_text())
+    return _setuptools_table(str(pyproject_path), pyproject_path.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("pkg_name", _TYPED_PACKAGES)
@@ -209,7 +209,9 @@ def _generated_classifiers(pkg_name: str) -> list[str]:
 def test_every_published_distribution_is_classified_typed(pkg_name: str) -> None:
     generated = _generated_classifiers(pkg_name)
     assert "Typing :: Typed" in generated, f"{pkg_name}: generated classifiers lack 'Typing :: Typed': {generated!r}"
-    committed = loads_toml(_committed_pyproject_path(pkg_name).read_text())["project"].get("classifiers", [])
+    committed = loads_toml(_committed_pyproject_path(pkg_name).read_text(encoding="utf-8"))["project"].get(
+        "classifiers", []
+    )
     assert "Typing :: Typed" in committed, (
         f"{pkg_name}: committed pyproject.toml lacks 'Typing :: Typed' (run scripts/generate_pyproject.py)"
     )

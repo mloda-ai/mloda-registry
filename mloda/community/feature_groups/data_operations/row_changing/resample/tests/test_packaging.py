@@ -29,7 +29,7 @@ _FORBIDDEN_SUBSTRING = "time_bucketization"
     ],
 )
 def test_backend_does_not_import_time_bucketization(filename: str) -> None:
-    source = (_RESAMPLE_DIR / filename).read_text()
+    source = (_RESAMPLE_DIR / filename).read_text(encoding="utf-8")
     assert _FORBIDDEN_SUBSTRING not in source, (
         f"{filename} contains {_FORBIDDEN_SUBSTRING!r}; resample's own config/packages.toml entry "
         "declares no dependency on mloda-community-time-bucketization, so a resample backend module "

@@ -43,7 +43,7 @@ _MATRIX_EXPR = re.compile(r"\$\{\{\s*matrix\.(?P<key>[\w-]+)\s*\}\}")
 
 def _tox() -> configparser.ConfigParser:
     parser = configparser.ConfigParser(interpolation=None)
-    parser.read(_TOX_INI)
+    parser.read(_TOX_INI, encoding="utf-8")
     return parser
 
 
@@ -185,7 +185,9 @@ def test_every_gate_env_declares_tests_and_lint_variants() -> None:
 
 def _job_text(name: str) -> str:
     """Text of the ci.yaml job ``name``, up to the next job."""
-    match = re.search(rf"^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)", _CI_WORKFLOW.read_text(), re.MULTILINE | re.DOTALL)
+    match = re.search(
+        rf"^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)", _CI_WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
+    )
     assert match is not None, f".github/workflows/ci.yaml has no '{name}' job"
     return match.group(1)
 
@@ -408,7 +410,9 @@ def _pyarrow14_deps() -> dict[str, str]:
 
 
 def _locked_version(name: str) -> str:
-    match = re.search(rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', _UV_LOCK.read_text(), re.MULTILINE)
+    match = re.search(
+        rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', _UV_LOCK.read_text(encoding="utf-8"), re.MULTILINE
+    )
     assert match is not None, f"uv.lock does not lock {name}"
     return match.group(1)
 

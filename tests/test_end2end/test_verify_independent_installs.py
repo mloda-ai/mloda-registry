@@ -78,7 +78,7 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, version: str = "9.9.9") -> int:
 
 def _verify_step_timeouts() -> dict[str, int]:
     """timeout-minutes declared by every 'Verify ...' step in the weekly verification workflow."""
-    text = _WORKFLOW_PATH.read_text()
+    text = _WORKFLOW_PATH.read_text(encoding="utf-8")
     steps: dict[str, int] = {}
     for match in _STEP_RE.finditer(text):
         name = match.group("name").strip()
@@ -195,7 +195,7 @@ def test_main_reports_every_failing_distribution_while_running_concurrently(
 
 def test_later_verify_steps_run_independently_of_earlier_failures() -> None:
     """A failing probe must not skip the Verify steps after it, so each carries an '!cancelled()' 'if:'."""
-    text = _WORKFLOW_PATH.read_text()
+    text = _WORKFLOW_PATH.read_text(encoding="utf-8")
     verify_steps = [match for match in _STEP_RE.finditer(text) if match.group("name").strip().startswith("Verify ")]
     names = [match.group("name").strip() for match in verify_steps]
     assert _FIRST_VERIFY_STEP in names, (

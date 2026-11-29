@@ -326,7 +326,7 @@ class TestRunManifestPublicApi:
     def test_facade_names_are_the_objects_their_defining_module_defines(self, name: str, home: str) -> None:
         defining = importlib.import_module(f"mloda.enterprise.extenders.audit.{home}")
         package = Path(audit_package.__file__ or "").parent
-        assert name in _defined_names(ast.parse((package / f"{home}.py").read_text()))
+        assert name in _defined_names(ast.parse((package / f"{home}.py").read_text(encoding="utf-8")))
         assert getattr(run_manifest_module, name) is getattr(defining, name)
         if hasattr(audit_package, name):
             assert getattr(audit_package, name) is getattr(run_manifest_module, name)
@@ -360,7 +360,7 @@ class TestRunManifestPublicApi:
     def test_audit_source_modules_import_only_downward_and_only_from_the_defining_module(self) -> None:
         package = Path(audit_package.__file__ or "").parent
         root = "mloda.enterprise.extenders.audit"
-        trees = {m: ast.parse((package / f"{m}.py").read_text()) for m in _LAYERS}
+        trees = {m: ast.parse((package / f"{m}.py").read_text(encoding="utf-8")) for m in _LAYERS}
         defined = {m: _defined_names(tree) for m, tree in trees.items()}
         problems = []
         for module, tree in trees.items():

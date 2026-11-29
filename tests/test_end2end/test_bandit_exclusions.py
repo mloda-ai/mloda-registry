@@ -73,7 +73,7 @@ _DEFAULT_NAMED_ARTIFACT_PATHS = [
 def _gate_cli_excludes() -> str:
     """The comma-separated -x exclusion list the tox.ini bandit gate passes."""
     parser = configparser.ConfigParser(interpolation=None)
-    parser.read(_TOX_INI)
+    parser.read(_TOX_INI, encoding="utf-8")
     for line in parser["testenv"]["commands"].splitlines():
         # The gate's lint lines carry a tox factor condition ("!tests: bandit ...") so the CI split can skip them.
         _, command = split_factor_condition(line)
@@ -99,7 +99,7 @@ def _discover(targets: list[str], config_file: Path | None) -> Any:
 
 def _configured_exclude_dirs() -> list[str]:
     """The [tool.bandit] exclude_dirs entries declared in the repo pyproject.toml."""
-    entries: list[str] = loads_toml(_PYPROJECT.read_text())["tool"]["bandit"]["exclude_dirs"]
+    entries: list[str] = loads_toml(_PYPROJECT.read_text(encoding="utf-8"))["tool"]["bandit"]["exclude_dirs"]
     return entries
 
 
