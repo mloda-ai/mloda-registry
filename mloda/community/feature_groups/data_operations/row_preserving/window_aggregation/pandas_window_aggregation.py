@@ -13,12 +13,14 @@ from mloda.community.feature_groups.data_operations.helper_columns import unique
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
 from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
+    WIDENED_AGG_TYPES,
     apply_null_safe_agg,
     coerce_count_dtype,
     coerce_spread_dtype,
     compute_mode_winners,
     null_safe_groupby,
-    sum_source,
+    restore_dtype,
+    widen_source,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
     WindowAggregationFeatureGroup,
@@ -109,9 +111,9 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
 
         data = data.copy()
         agg_source = source_col
-        if agg_type == "sum":
+        if agg_type in WIDENED_AGG_TYPES:
             agg_source = unique_helper_name("__mloda_sum_source__", set(data.columns) | {feature_name})
-            data[agg_source] = sum_source(data[source_col])
+            data[agg_source] = widen_source(data[source_col], agg_type)
 
         grouped = null_safe_groupby(data, partition_by, agg_source)
         result_series = apply_null_safe_agg(grouped, pandas_func, agg_type, method="transform")
@@ -158,7 +160,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         broadcast = combined.loc[combined[is_data_col], feature_name]
 
         data = data.copy()
-        data[feature_name] = broadcast.to_numpy()
+        data[feature_name] = restore_dtype(pd.Series(broadcast.to_numpy(), index=data.index), data[source_col].dtype)
         return data
 
     @classmethod

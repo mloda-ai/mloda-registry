@@ -5,6 +5,7 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -24,6 +25,7 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
     PandasTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.pinning import PinningRow
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
     offset_change_case_ids,
@@ -69,6 +71,12 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     def supports_datetime_min_max_source(cls) -> bool:
         # pandas window ops only aggregate numeric columns, so a datetime min/max source is rejected.
         return False
+
+    def rejection_match(self, row: PinningRow) -> str | None:
+        # A bool column with a None is object in pandas, and its windowed min or max is a float.
+        if row.case == "sweep" and re.match(r"bool_null__expanding_(min|max)$", row.feature):
+            return r"cannot compute .* over bool column"
+        return None
 
     # -- Regression tests for PR #202 review bugs -----------------------------
 

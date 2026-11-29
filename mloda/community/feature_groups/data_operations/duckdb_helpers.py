@@ -144,7 +144,8 @@ def nan_policy_agg_sql(
     float_source = is_float(data, source_col)
 
     if float_source and agg_type == "median":
-        return f"{agg_func}({nan_to_null_sql(source_sql, column_types(data).get(source_col, ''))})"
+        # CAST to DOUBLE: MEDIAN of a FLOAT stays FLOAT, the pinned type is DOUBLE.
+        return f"{agg_func}(CAST({nan_to_null_sql(source_sql, column_types(data).get(source_col, ''))} AS DOUBLE))"
     if float_source and agg_type == "max":
         return f"-MIN(-({source_sql}))"
     if float_source and agg_type in _FLOAT_STD_TO_VAR:

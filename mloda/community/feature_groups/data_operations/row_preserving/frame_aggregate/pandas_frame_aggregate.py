@@ -28,6 +28,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
     coerce_count_dtype,
     null_safe_groupby,
+    restore_dtype,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
@@ -136,6 +137,12 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 "Use Polars or DuckDB."
             )
 
+        if agg_type in ("min", "max") and cls._is_object_bool(data[source_col]):
+            raise ValueError(
+                f"Pandas frame aggregate cannot compute {agg_type!r} over bool column {source_col!r} holding a null: "
+                "pandas rolling and expanding windows return 1.0 or 0.0 instead of a bool. Use Polars or DuckDB."
+            )
+
         data = data.copy()
 
         taken = set(data.columns) | {feature_name}
@@ -206,6 +213,9 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         else:
             result = getattr(window_obj, pandas_func)().reset_index(level=reset_levels, drop=True)
 
+        if agg_type in ("min", "max"):
+            # Windows compute in float64; min and max pick a source value, so cast back to the source type.
+            result = restore_dtype(result, data[agg_col].dtype)
         data[feature_name] = result
         coerce_count_dtype(data, feature_name, agg_type)
 
@@ -217,6 +227,12 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         data = data.drop(columns=drop_cols)
 
         return data
+
+    @staticmethod
+    def _is_object_bool(column: pd.Series) -> bool:
+        return bool(
+            pd.api.types.is_object_dtype(column.dtype) and pd.api.types.infer_dtype(column, skipna=True) == "boolean"
+        )
 
     @classmethod
     def _assert_time_rule_supported(

@@ -39,6 +39,11 @@ def nan_to_null(expr: pl.Expr, dtype: pl.DataType) -> pl.Expr:
     return expr
 
 
+def float_source(expr: pl.Expr, dtype: pl.DataType) -> pl.Expr:
+    """``expr`` with Float32 cast to Float64 so means and medians return the pinned Float64."""
+    return expr.cast(pl.Float64) if dtype == pl.Float32 else expr
+
+
 def sum_source(expr: pl.Expr, dtype: pl.DataType) -> pl.Expr:
     """``expr`` cast so its sum has the pinned type: signed -> Int64, unsigned or Boolean -> UInt64, Float32 -> Float64."""
     if dtype == pl.Boolean or dtype.is_unsigned_integer():

@@ -21,6 +21,8 @@ Divergences fall into four kinds, each with its own mitigation.
 | Accepted tolerance | Float accumulation order differs between columnar reductions and SQL window functions. | Cross-framework comparison uses `pytest.approx(rel=1e-6)` when the test flips `use_approx=True`. |
 | Collision-free helper naming | Row-preserving implementations tag rows with helper columns (to restore input order after a reordering window function). A user column with the same name would collide silently. | Every backend picks a collision-free helper name at runtime, so any user column name is accepted. The SQL backends (DuckDB, SQLite) use `pick_helper_column_name`; the pandas/polars/pyarrow backends use `unique_helper_name` (`helper_columns.py`). |
 
+`sum` and `mean` over a null-typed (all-None) source return int64 on PyArrow, object on pandas and Null on Polars instead of the reference's float64; the values are correct, and the type is not pinned because `DataType` has no null member.
+
 An entry is added here only after a cross-framework test or an explicit audit has confirmed the divergence.
 
 ---

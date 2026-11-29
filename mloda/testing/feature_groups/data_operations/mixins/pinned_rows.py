@@ -174,8 +174,7 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         """Return a 1-tuple with the fixture type of the first source input that lost the declared type, else None."""
         for source in column.split(CHAIN_SEPARATOR, 1)[0].split(INPUT_SEPARATOR):
             if source in row.inputs:
-                input_type = row.inputs[source][0]
-                if input_type == data_type and adapter.has_type(created, source, input_type) is False:
+                if adapter.has_type(created, source, row.inputs[source][0]) is False:
                     return (adapter.column_type(created, source),)
         return None
 

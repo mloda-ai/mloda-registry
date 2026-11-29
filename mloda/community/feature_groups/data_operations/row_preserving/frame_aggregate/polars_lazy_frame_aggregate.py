@@ -127,7 +127,11 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     sum_col.rolling_sum(window_size=window, min_samples=1).pipe(_over, partition_by).alias(feature_name)
                 )
             elif agg_type == "avg":
-                expr = col.rolling_mean(window_size=window, min_samples=1).pipe(_over, partition_by).alias(feature_name)
+                expr = (
+                    sum_col.rolling_mean(window_size=window, min_samples=1)
+                    .pipe(_over, partition_by)
+                    .alias(feature_name)
+                )
             elif agg_type == "min":
                 expr = (
                     nan_skipping_extreme(lambda c: c.rolling_min(window_size=window, min_samples=1), col, source_dtype)
@@ -257,7 +261,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 )
             elif agg_type == "avg":
                 expr = (
-                    col.rolling_mean_by(by_col, window_size=window_str, closed="right")
+                    sum_col.rolling_mean_by(by_col, window_size=window_str, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )

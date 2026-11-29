@@ -10,7 +10,12 @@ from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, sum_source, two_pass_variance
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    float_source,
+    nan_to_null,
+    sum_source,
+    two_pass_variance,
+)
 from mloda.community.feature_groups.data_operations.polars_mode_helpers import (
     ModeHelperCols,
     add_mode_helper_cols,
@@ -79,7 +84,11 @@ class PolarsLazyWindowAggregation(Implementation[WindowAggregationFeatureGroup])
             expr = cls._build_first_last_expr(actual_source, partition_by, agg_type, order_by, feature_name)
         elif agg_type == "median":
             dtype = data.collect_schema()[actual_source]
-            expr = nan_to_null(pl.col(actual_source), dtype).median().over(partition_by).alias(feature_name)
+            median_col = float_source(nan_to_null(pl.col(actual_source), dtype), dtype)
+            expr = median_col.median().over(partition_by).alias(feature_name)
+        elif agg_type in ("avg", "mean"):
+            dtype = data.collect_schema()[actual_source]
+            expr = float_source(pl.col(actual_source), dtype).mean().over(partition_by).alias(feature_name)
         elif agg_type == "sum":
             # All-null groups sum to null, as in PyArrow (Polars gives 0).
             dtype = data.collect_schema()[actual_source]

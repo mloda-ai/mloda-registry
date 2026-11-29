@@ -512,6 +512,32 @@ class TestLostFixtureType:
         else:
             host.test_mixin_pinned_row(_CASE_ID)
 
+    @pytest.mark.parametrize(
+        ("result_f", "fails"),
+        [((True, "uint64"), False), ((False, "float64"), False), ((False, "int64"), True)],
+    )
+    def test_lost_source_type_lets_a_widened_output_keep_the_declared_or_the_fixture_type(
+        self, result_f: tuple[Any, ...], fails: bool
+    ) -> None:
+        row = PinningRow(
+            case="c",
+            feature="f",
+            inputs={"a": (DataType.INT8, (1, None))},
+            expected={"a__f": (DataType.UINT64, (1, 1))},
+        )
+        table = PinningTable(operation="op", rules={}, rows=(row,))
+        adapter = _PerColumnAdapter(
+            fixture={"a": (False, "float64")},
+            result={"a__f": result_f, "a": (True, "float64")},
+        )
+        result: dict[str, list[Any]] = {"a__f": [1, 1], "a": [1, None]}
+        host = _make_host(_returns(result), None, table=table, adapter=adapter, checks_types=True)
+        if fails:
+            with pytest.raises(AssertionError, match=r"a__f.*UINT64.*float64.*int64"):
+                host.test_mixin_pinned_row(_CASE_ID)
+        else:
+            host.test_mixin_pinned_row(_CASE_ID)
+
     def test_column_matching_no_lost_input_keeps_the_declared_check(self) -> None:
         with pytest.raises(AssertionError, match=r"s__g.*STRING"):
             self._host("float64", (False, "float64"), result_g=False).test_mixin_pinned_row(_CASE_ID)
