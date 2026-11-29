@@ -13,11 +13,10 @@ from typing import Any
 
 import pytest
 
-from tests.ci_workflow import job_text, locked_version
+from tests.ci_workflow import job_text
 from tests.recording_run import recording_run
 from tests.script_loader import load_script, version_tuple
 from tests.toml_loader import load_toml
-from tests.tox_ini import tox_block, tox_deps
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT_PATH = _REPO_ROOT / "scripts" / "verify_pandas_floors.py"
@@ -255,21 +254,6 @@ def test_main_refuses_to_run_outside_the_pandas_floors_tox_env(
     assert script.main() == 1
     assert not ran
     assert "tox -e pandas-floors" in capsys.readouterr().out
-
-
-def test_tox_env_runs_the_script_on_python311_with_exact_pins() -> None:
-    block = tox_block("pandas-floors")
-    assert re.search(r"^basepython\s*=\s*python3\.11$", block, re.MULTILINE)
-    assert re.search(r"^runner\s*=\s*uv-venv-runner$", block, re.MULTILINE)
-    assert re.search(r"^usedevelop\s*=\s*true$", block, re.MULTILINE)
-    assert re.search(r"^ignore_errors\s*=\s*false$", block, re.MULTILINE)
-    assert re.search(r"^extras\s*=\s*$", block, re.MULTILINE)
-    assert re.search(r"^[^\n#]*python scripts/verify_pandas_floors\.py\s*$", block, re.MULTILINE)
-    deps = tox_deps("pandas-floors")
-    assert "numpy==1.26.4" in deps and "pyarrow==25.0.0" in deps
-    for package in ("mloda", "pytest", "pytest-xdist", "pytz", "python-dateutil", "six", "tzdata"):
-        assert f"{package}=={locked_version(package)}" in deps, package
-    assert not any(dep.startswith("pandas") for dep in deps)
 
 
 def test_ci_runs_the_pandas_floors_job_on_python311_outside_the_build_matrix() -> None:

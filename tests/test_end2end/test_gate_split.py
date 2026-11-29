@@ -386,90 +386,106 @@ def _data_operations_pyarrow_floor() -> str:
     return ".".join(str(part) for part in min(floors))
 
 
-def _pyarrow14_section() -> configparser.SectionProxy:
-    section = _declared_envs().get("pyarrow14")
-    assert section is not None, "tox.ini declares no pyarrow14 env"
+def _env_section(env: str) -> configparser.SectionProxy:
+    section = _declared_envs().get(env)
+    assert section is not None, f"tox.ini declares no {env} env"
     return _tox()[section]
 
 
-def _pyarrow14_deps() -> dict[str, str]:
-    """``deps`` of the pyarrow14 env as ``name -> specifier text`` (``==1.2`` gives ``{"name": "==1.2"}``)."""
+def _env_deps(env: str) -> dict[str, str]:
+    """``deps`` of an env as ``name -> specifier text`` (``==1.2`` gives ``{"name": "==1.2"}``)."""
     deps: dict[str, str] = {}
-    for line in _pyarrow14_section().get("deps", "").splitlines():
+    for line in _env_section(env).get("deps", "").splitlines():
         if line.strip():
             match = re.fullmatch(r"([A-Za-z0-9_.-]+)\s*(.*)", line.strip())
-            assert match is not None, f"unparseable pyarrow14 dep {line!r}"
+            assert match is not None, f"unparseable {env} dep {line!r}"
             deps[match.group(1)] = match.group(2)
     return deps
 
 
-def _pyarrow14_commands_pre() -> list[str]:
-    return [line.strip() for line in _pyarrow14_section().get("commands_pre", "").splitlines() if line.strip()]
+def _env_commands_pre(env: str) -> list[str]:
+    return [line.strip() for line in _env_section(env).get("commands_pre", "").splitlines() if line.strip()]
 
 
 def _uv_option_values(tokens: list[str], option: str) -> list[str]:
     return [tokens[i + 1] for i, token in enumerate(tokens[:-1]) if token == option]
 
 
-def _pyarrow14_uv_line(prefix: tuple[str, ...]) -> tuple[int, list[str]]:
+def _env_uv_line(env: str, prefix: tuple[str, ...]) -> tuple[int, list[str]]:
     """Index and shlex tokens of the one ``commands_pre`` line that starts with ``prefix``."""
-    pre = _pyarrow14_commands_pre()
+    pre = _env_commands_pre(env)
     found = [(i, shlex.split(line)) for i, line in enumerate(pre) if tuple(shlex.split(line)[: len(prefix)]) == prefix]
-    assert len(found) == 1, f"pyarrow14 commands_pre needs exactly one '{' '.join(prefix)}' line, has {pre}"
+    assert len(found) == 1, f"{env} commands_pre needs exactly one '{' '.join(prefix)}' line, has {pre}"
     return found[0]
+
+
+# env -> (deps pins, extra --no-emit-package names beyond deps, names the constrained install lists)
+_CONSTRAINED_ENVS = {
+    "pyarrow14": ({}, set(), {"pytest", "pytest-xdist", "pytz"}),
+    "pandas-floors": (
+        {"numpy": "==1.26.4", "pyarrow": "==25.0.0"},
+        {"pandas"},
+        {"pytest", "pytest-xdist", "pytz", "python-dateutil", "six", "tzdata"},
+    ),
+}
+_constrained_env = pytest.mark.parametrize("env", list(_CONSTRAINED_ENVS))
 
 
 def test_pyarrow14_env_pins_the_declared_pyarrow_floor() -> None:
     """``deps`` pins pyarrow exactly to the lowest floor the data-operation packages declare."""
     floor = _data_operations_pyarrow_floor()
-    assert _pyarrow14_deps().get("pyarrow") == f"=={floor}", (
-        f"pyarrow14 must pin 'pyarrow=={floor}', has {_pyarrow14_deps().get('pyarrow')!r}"
+    assert _env_deps("pyarrow14").get("pyarrow") == f"=={floor}", (
+        f"pyarrow14 must pin 'pyarrow=={floor}', has {_env_deps('pyarrow14').get('pyarrow')!r}"
     )
 
 
-def test_pyarrow14_env_installs_only_pyarrow_and_numpy_through_tox() -> None:
+@_constrained_env
+def test_constrained_env_installs_only_pyarrow_and_numpy_through_tox(env: str) -> None:
     """tox installs just the two deliberate deviations, each pinned with ``==``, and not the package itself."""
-    deps = _pyarrow14_deps()
-    assert set(deps) == {"pyarrow", "numpy"}, f"pyarrow14 deps must name only pyarrow and numpy, has {sorted(deps)}"
+    pins = _CONSTRAINED_ENVS[env][0]
+    deps = _env_deps(env)
+    assert set(deps) == {"pyarrow", "numpy"}, f"{env} deps must name only pyarrow and numpy, has {sorted(deps)}"
     unpinned = {name: spec for name, spec in deps.items() if not re.fullmatch(r"==\d[\w.]*", spec)}
-    assert not unpinned, f"pyarrow14 must pin '<name>==x.y.z', has {unpinned}"
-    assert _pyarrow14_section().get("skip_install", "").strip() == "true", "pyarrow14 must set 'skip_install = true'"
+    assert not unpinned, f"{env} must pin '<name>==x.y.z', has {unpinned}"
+    assert deps == pins or not pins, f"{env} deps must be exactly {pins}, has {deps}"
+    assert _env_section(env).get("skip_install", "").strip() == "true", f"{env} must set 'skip_install = true'"
 
 
-def test_pyarrow14_env_installs_under_constraints_exported_from_uv_lock() -> None:
+@_constrained_env
+def test_constrained_env_installs_under_constraints_exported_from_uv_lock(env: str) -> None:
     """``commands_pre`` exports the whole lock, then makes the only install, with ``-c`` on that file."""
-    export_index, export = _pyarrow14_uv_line(("uv", "export"))
-    install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
-    pre = _pyarrow14_commands_pre()
-    assert export_index < install_index, f"pyarrow14 must export the lock before installing: {pre}"
-    commands = [line.strip() for line in _pyarrow14_section().get("commands", "").splitlines() if line.strip()]
+    export_index, export = _env_uv_line(env, ("uv", "export"))
+    install_index, install = _env_uv_line(env, ("uv", "pip", "install"))
+    pre = _env_commands_pre(env)
+    assert export_index < install_index, f"{env} must export the lock before installing: {pre}"
+    commands = [line.strip() for line in _env_section(env).get("commands", "").splitlines() if line.strip()]
     late = [line for line in commands if shlex.split(line)[:3] == ["uv", "pip", "install"]]
-    assert not late, f"pyarrow14 commands must not install outside the lock constraints: {late}"
+    assert not late, f"{env} commands must not install outside the lock constraints: {late}"
     for flag in ("--frozen", "--all-packages", "--all-extras", "--no-emit-workspace"):
-        assert flag in export, f"pyarrow14 'uv export' must pass {flag}: {pre[export_index]}"
-    assert "--no-hashes" not in export, f"pyarrow14 'uv export' must keep hashes: {pre[export_index]}"
-    assert set(_uv_option_values(export, "--no-emit-package")) == set(_pyarrow14_deps()), (
-        f"pyarrow14 'uv export' must drop exactly the packages named in deps {sorted(_pyarrow14_deps())}: "
-        f"{pre[export_index]}"
+        assert flag in export, f"{env} 'uv export' must pass {flag}: {pre[export_index]}"
+    assert "--no-hashes" not in export, f"{env} 'uv export' must keep hashes: {pre[export_index]}"
+    dropped = set(_env_deps(env)) | _CONSTRAINED_ENVS[env][1]
+    assert set(_uv_option_values(export, "--no-emit-package")) == dropped, (
+        f"{env} 'uv export' must drop exactly {sorted(dropped)}: {pre[export_index]}"
     )
     outputs = _uv_option_values(export, "-o")
-    assert len(outputs) == 1, f"pyarrow14 'uv export' needs one '-o <file>': {pre[export_index]}"
+    assert len(outputs) == 1, f"{env} 'uv export' needs one '-o <file>': {pre[export_index]}"
     assert _uv_option_values(install, "-c") == outputs, (
-        f"pyarrow14 'uv pip install' must pass '-c {outputs[0]}': {pre[install_index]}"
+        f"{env} 'uv pip install' must pass '-c {outputs[0]}': {pre[install_index]}"
     )
 
 
-def test_pyarrow14_constrained_install_names_only_locked_packages_without_versions() -> None:
-    """The install line pins nothing itself, installs pytest, pytest-xdist and pytz, and names only locked packages."""
-    install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
-    line = _pyarrow14_commands_pre()[install_index]
+@_constrained_env
+def test_constrained_install_names_only_locked_packages_without_versions(env: str) -> None:
+    """The install line pins nothing itself, installs the expected names, and names only locked packages."""
+    install_index, install = _env_uv_line(env, ("uv", "pip", "install"))
+    line = _env_commands_pre(env)[install_index]
     assert _uv_option_values(install, "-e") == ["."], (
-        f"pyarrow14 'uv pip install' must install the workspace with '-e .': {line}"
+        f"{env} 'uv pip install' must install the workspace with '-e .': {line}"
     )
-    tokens = install[3:]
     names: list[str] = []
     skip = False
-    for token in tokens:
+    for token in install[3:]:
         if skip:
             skip = False
         elif token in ("--python", "-c", "-e"):
@@ -477,17 +493,16 @@ def test_pyarrow14_constrained_install_names_only_locked_packages_without_versio
         else:
             names.append(token)
     bare = [name for name in names if re.fullmatch(r"[A-Za-z0-9_.-]+", name)]
-    assert names and bare == names, f"pyarrow14 'uv pip install' must name bare packages only, has {names}"
-    assert set(names) == {"pytest", "pytest-xdist", "pytz"}, (
-        f"pyarrow14 'uv pip install' must install exactly pytest, pytest-xdist and pytz, has {names}"
-    )
+    assert names and bare == names, f"{env} 'uv pip install' must name bare packages only, has {names}"
+    expected = _CONSTRAINED_ENVS[env][2]
+    assert set(names) == expected, f"{env} 'uv pip install' must install exactly {sorted(expected)}, has {names}"
     for name in names:
         locked_version(name)
 
 
 def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:
     """The commands assert the installed pyarrow version, then run pytest."""
-    commands = [line.strip() for line in _pyarrow14_section().get("commands", "").splitlines() if line.strip()]
+    commands = [line.strip() for line in _env_section("pyarrow14").get("commands", "").splitlines() if line.strip()]
     floor = _data_operations_pyarrow_floor()
     checks = [i for i, line in enumerate(commands) if "pyarrow.__version__" in line and f"'{floor}'" in line]
     runs = [i for i, line in enumerate(commands) if line.startswith("pytest")]
@@ -496,7 +511,7 @@ def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:
 
 
 def test_pyarrow14_env_fails_on_errors() -> None:
-    assert _pyarrow14_section().get("ignore_errors", "").strip() == "false", (
+    assert _env_section("pyarrow14").get("ignore_errors", "").strip() == "false", (
         "pyarrow14 must set 'ignore_errors = false'"
     )
 
@@ -507,3 +522,11 @@ def test_ci_has_a_pyarrow14_job_outside_the_build_matrix() -> None:
         "the ci.yaml pyarrow14 job has no 'run: tox -e pyarrow14' step"
     )
     assert "pyarrow14" not in _build_job(), "the ci.yaml build job must not name pyarrow14: it has its own job"
+
+
+def test_pandas_floors_env_runs_the_script_on_python311() -> None:
+    section = _env_section("pandas-floors")
+    assert section.get("basepython", "").strip() == "python3.11", "pandas-floors must use 'basepython = python3.11'"
+    assert section.get("ignore_errors", "").strip() == "false", "pandas-floors must set 'ignore_errors = false'"
+    commands = [line.strip() for line in section.get("commands", "").splitlines() if line.strip()]
+    assert commands == ["python scripts/verify_pandas_floors.py"], f"pandas-floors must run the script, has {commands}"
