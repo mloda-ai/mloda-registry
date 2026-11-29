@@ -22,6 +22,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     apply_null_safe_agg,
     coerce_count_dtype,
     null_safe_groupby,
+    string_source,
     sum_source,
 )
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
@@ -90,16 +91,25 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
         for spec in aggs:
             source_col = spec.source_col
             frame = data
-            if spec.agg == "sum":
-                # Widen into a helper column: data is shared and the source may be a key.
+            if spec.agg in ("sum", "min", "max"):
+                # Convert into a helper column: data is shared and the source may be a key.
                 source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
-                frame = data[keys].assign(**{source_col: sum_source(data[spec.source_col])})
+                converted = sum_source if spec.agg == "sum" else string_source
+                frame = data[keys].assign(**{source_col: converted(data[spec.source_col])})
             grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)
                 .rename(spec.feature_name)
                 .reset_index()
             )
+            if (
+                spec.agg in ("min", "max")
+                and frame[source_col].dtype == "string"
+                and data[spec.source_col].dtype == object
+            ):
+                part[spec.feature_name] = (
+                    part[spec.feature_name].astype(object).where(part[spec.feature_name].notna(), None)
+                )
             coerce_count_dtype(part, spec.feature_name, spec.agg)
 
             if result is None:

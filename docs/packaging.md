@@ -87,8 +87,10 @@ build on drift. A leaf may raise its `polars` floor above core's only through
 `_POLARS_FLOOR_OVERRIDES` in that same test (today `mloda-community-frame-aggregate`, `>=1.38`,
 because its time window's `rolling_*_by` rejects null values on older polars).
 Its `pandas` extra must match core's (bare today), raised only through `_PANDAS_FLOOR_OVERRIDES`
-in that same test (today `mloda-community-frame-aggregate`, `>=2.2`, and
-`mloda-community-time-bucketization`, `>=2`, for `Series.dt.unit` / `dt.as_unit`).
+in that same test (today `mloda-community-aggregation`, `-string`, `-resample` and
+`-time-bucketization` `>=2`, `mloda-community-scalar-aggregate` `>=2.1` and
+`mloda-community-frame-aggregate` `>=2.1.2`). `tox -e pandas-floors` runs each leaf's pandas
+suites at its declared floor.
 A leaf's `pandas` extra may also carry `pyarrow` only through `_PANDAS_EXTRA_DEPS` in that same
 test (today `mloda-community-string`).
 

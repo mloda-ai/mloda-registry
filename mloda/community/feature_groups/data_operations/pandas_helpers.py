@@ -123,6 +123,13 @@ def sum_source(series: Any) -> Any:
     return series
 
 
+def string_source(series: Any) -> Any:
+    """Return an object series holding only strings (and nulls) as pandas string dtype; others unchanged."""
+    if series.dtype == object and pd.api.types.infer_dtype(series, skipna=True) == "string":
+        return series.astype("string")
+    return series
+
+
 def coerce_spread_dtype(data: Any, feature_name: str, agg_type: str) -> None:
     """Cast *feature_name* to float in place for std/var: zero rows keep the integer dtype, nullable singletons give object."""
     column = data[feature_name]
