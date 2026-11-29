@@ -34,7 +34,7 @@ class TestSqliteAggregation(CapabilityHookTestMixin, SqliteTestMixin, Aggregatio
             # SQLite loses the negative sign of the first-seen zero partition key.
             "6-signed_zero-v__count_agg": {"k": [0.0], "v__count_agg": [3]},
             # Stays a twin pin: the NaN-key-as-null result combines with this backend's own group order.
-            # sqlite3 stores the NaN partition key as NULL.
+            # sqlite3 stores the NaN key as NULL and GROUP BY returns it first, then the other keys ascending.
             "8-partition_keys-val__sum_agg": {"grp": [None, 1.0, 2.0], "val__sum_agg": [30.0, 100.0, 200.0]},
         }
 

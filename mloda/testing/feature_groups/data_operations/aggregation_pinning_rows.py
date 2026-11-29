@@ -126,8 +126,8 @@ AGGREGATION_PINNING = PinningTable(
         PinningRow(
             case="partition_keys",
             feature="val__sum_agg",
-            inputs={"grp": (_D, (NAN, NAN, 1.0, 2.0)), "val": (_D, (10.0, 20.0, 100.0, 200.0))},
-            expected={"grp": (_D, (NAN, 1.0, 2.0)), "val__sum_agg": (_D, (30.0, 100.0, 200.0))},
+            inputs={"grp": (_D, (2.0, NAN, 1.0, NAN)), "val": (_D, (200.0, 10.0, 100.0, 20.0))},
+            expected={"grp": (_D, (2.0, NAN, 1.0)), "val__sum_agg": (_D, (200.0, 30.0, 100.0))},
             context={"partition_by": ["grp"]},
         ),
         PinningRow(
