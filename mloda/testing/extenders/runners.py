@@ -440,8 +440,9 @@ def run_until_ready_then_sigterm(
     """Spawn args, wait for a stdout line "ready", send SIGTERM; return (returncode, merged stdout and stderr).
     timeout is one deadline over the whole run; on expiry the child is killed and the output so far is reported.
     The child should wait in short sleeps after ready: a SIGTERM just before a long sleep is handled only after it."""
+    # errors="replace": a child's non-UTF-8 output must not hide the real failure.
     proc = subprocess.Popen(  # nosec
-        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
+        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, encoding="utf-8", errors="replace"
     )
     lines: list[str] = []
     ready = threading.Event()

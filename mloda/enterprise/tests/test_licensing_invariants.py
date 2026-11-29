@@ -238,7 +238,7 @@ def _run_pyarrow_unavailable_probe(
     if extra_pythonpath is not None:
         env["PYTHONPATH"] = os.pathsep.join([str(extra_pythonpath), env.get("PYTHONPATH", "")])
     completed = subprocess.run(  # nosec B603
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=60, env=env
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=60, env=env, encoding="utf-8"
     )
     assert completed.returncode == 0, f"probe subprocess failed: {completed.stderr}"
     result: dict[str, Any] = json.loads(completed.stdout)
@@ -288,7 +288,7 @@ class TestEveryEnterpriseManifestImportsWithoutPyarrow:
         dotted = "mloda.enterprise.feature_groups.anonymizer"
         wheel_dir = tmp_path / "anonymizer_binary"
         wheel_dir.mkdir()
-        (wheel_dir / "__init__.py").write_text("")
+        (wheel_dir / "__init__.py").write_text("", encoding="utf-8")
         entry = _run_pyarrow_unavailable_probe([dotted], extra_pythonpath=tmp_path)[dotted]
         assert entry["feature_groups_len"] == 0
         warnings = [msg for _name, level, msg in entry["manifest_logs"] if level == "WARNING"]

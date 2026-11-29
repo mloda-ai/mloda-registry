@@ -123,7 +123,7 @@ class TestInstallSigtermHandler:
 
         code, _ = _run("sigterm_during_atexit", marker)
 
-        assert marker.read_text() == "flag=True"
+        assert marker.read_text(encoding="utf-8") == "flag=True"
         assert code == 0
         assert time.monotonic() - start < 45
 
@@ -132,7 +132,7 @@ class TestInstallSigtermHandler:
 
         code, _ = _run("second_sigterm_during_unwind", marker)
 
-        assert marker.read_text() == "finally-completed"
+        assert marker.read_text(encoding="utf-8") == "finally-completed"
         assert code == 143
 
     def test_invalid_grace_is_rejected_and_leaves_the_sigterm_handler_untouched(self) -> None:
@@ -153,7 +153,7 @@ class TestInstallSigtermHandler:
         )
 
         result = subprocess.run(  # nosec
-            [sys.executable, "-c", script], capture_output=True, text=True, timeout=_TIMEOUT
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=_TIMEOUT, encoding="utf-8"
         )
 
         assert result.stdout.splitlines() == [

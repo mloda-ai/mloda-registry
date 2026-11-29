@@ -56,7 +56,9 @@ def _run_probe(source: str, pythonpath: Path | None = None) -> subprocess.Comple
     env = {"PATH": "/usr/bin:/bin"}
     if pythonpath is not None:
         env["PYTHONPATH"] = str(pythonpath)
-    return subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, cwd=_REPO_ROOT, env=env)  # nosec
+    return subprocess.run(  # nosec
+        [sys.executable, "-c", source], capture_output=True, text=True, cwd=_REPO_ROOT, env=env, encoding="utf-8"
+    )
 
 
 def test_backend_jobs_cover_every_backend_and_each_leaf_declared_extra() -> None:
@@ -191,7 +193,8 @@ def test_probe_source_fails_naming_a_class_with_an_unavailable_framework(tmp_pat
                 def compute_framework_rule(cls):
                     return {Framework}
             """
-        )
+        ),
+        encoding="utf-8",
     )
     result = _run_probe(_fn("probe_source")([("fake_backend_mod", "BrokenClass")], []), pythonpath=tmp_path)
     assert result.returncode != 0
@@ -233,7 +236,7 @@ def test_build_wheels_issues_uv_build_per_package_and_reports_failures(
         calls.append(command)
         name = command[command.index("--package") + 1]
         if name == "pkg-ok":
-            (tmp_path / "pkg_ok-1.0-py3-none-any.whl").write_text("")
+            (tmp_path / "pkg_ok-1.0-py3-none-any.whl").write_text("", encoding="utf-8")
         return subprocess.CompletedProcess(command, 1 if name == "pkg-bad" else 0, "", "boom")
 
     monkeypatch.setattr(subprocess, "run", fake_run)

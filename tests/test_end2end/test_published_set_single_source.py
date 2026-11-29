@@ -712,7 +712,7 @@ def test_cli_exits_non_zero_when_nothing_is_published(tmp_path: Path, monkeypatc
     """An empty set would silently publish nothing, so it must fail loudly instead."""
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "packages.toml").write_text(
-        '[packages.mloda-registry]\ndescription = "sandbox"\npath = "mloda/registry"\n'
+        '[packages.mloda-registry]\ndescription = "sandbox"\npath = "mloda/registry"\n', encoding="utf-8"
     )
 
     exit_code = _cli_exit_code(monkeypatch, tmp_path, [])
@@ -1154,7 +1154,7 @@ def _run_probe(
 ) -> subprocess.CompletedProcess[str]:
     """Run the probe program with the dev interpreter (optionally with an explicit environment)."""
     source = _external_extra_probe(distributions, binary_distributions)
-    return subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, env=env)  # nosec
+    return subprocess.run([sys.executable, "-c", source], capture_output=True, text=True, env=env, encoding="utf-8")  # nosec
 
 
 def _fake_dist(
@@ -1171,24 +1171,28 @@ def _fake_dist(
     ``broken_entry_point`` makes the entry point target a missing attribute."""
     info = root / "fakebin-0.1.dist-info"
     info.mkdir()
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: fakebin\nVersion: 0.1\n")
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: fakebin\nVersion: 0.1\n", encoding="utf-8")
     top_level = ["fake_fg", "fake_plugin", "fakebin_mod"]
-    (info / "top_level.txt").write_text("\n".join(top_level) + "\n")
+    (info / "top_level.txt").write_text("\n".join(top_level) + "\n", encoding="utf-8")
     target = "FEATURE_GROUPS_MISSING" if broken_entry_point else "FEATURE_GROUPS"
-    (info / "entry_points.txt").write_text(f"[mloda.feature_groups]\nfakebin = fake_fg:{target}\n")
+    (info / "entry_points.txt").write_text(f"[mloda.feature_groups]\nfakebin = fake_fg:{target}\n", encoding="utf-8")
     (root / "fake_fg.py").write_text(
         "class FakeFG:\n"
         '    BINARY_WHEEL_DISTRIBUTION = "fakebin"\n'
         '    BINARY_PLUGIN_ID = "fake_plugin"\n\n\n'
-        "FEATURE_GROUPS = [FakeFG]\n"
+        "FEATURE_GROUPS = [FakeFG]\n",
+        encoding="utf-8",
     )
-    (root / "fakebin_mod.py").write_text("raise ImportError('fakebin_mod is broken')\n" if broken_module else "")
+    (root / "fakebin_mod.py").write_text(
+        "raise ImportError('fakebin_mod is broken')\n" if broken_module else "", encoding="utf-8"
+    )
     binary_name = "__init__.py" if binary_exists else "absent.bin"
     plugin = root / "fake_plugin"
     plugin.mkdir()
     (plugin / "__init__.py").write_text(
         "from pathlib import Path\n\n\n"
-        f"def binary_path() -> Path:\n    return Path(__file__).parent / {binary_name!r}\n"
+        f"def binary_path() -> Path:\n    return Path(__file__).parent / {binary_name!r}\n",
+        encoding="utf-8",
     )
     return {**os.environ, "PYTHONPATH": str(root)}
 
@@ -1447,7 +1451,7 @@ def test_external_probe_fails_naming_an_entry_point_that_does_not_load(tmp_path:
 def test_external_probe_fails_for_a_distribution_mapping_to_no_module(tmp_path: Path) -> None:
     """A distribution that is installed but owns no top-level module is reported by name."""
     env = _fake_dist(tmp_path)
-    (tmp_path / "fakebin-0.1.dist-info" / "top_level.txt").write_text("")
+    (tmp_path / "fakebin-0.1.dist-info" / "top_level.txt").write_text("", encoding="utf-8")
     result = _run_probe(["fakebin"], [], env)
 
     assert result.returncode != 0 and "fakebin" in result.stderr, result.stderr

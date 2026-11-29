@@ -74,7 +74,7 @@ def main() -> int:
         for module in modules:
             command = [interpreter, "-c", f"import {module}"]
             # cwd is the temp dir, so the checkout cannot shadow the installed packages.
-            result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir)  # nosec
+            result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir, encoding="utf-8")  # nosec
             if result.returncode != 0:
                 errors.append(f"import {module} failed:\n{result.stderr[-500:]}")
                 continue

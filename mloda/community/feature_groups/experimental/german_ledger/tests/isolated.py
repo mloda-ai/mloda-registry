@@ -59,7 +59,7 @@ def run_isolated(name: str) -> dict[str, Any]:
     assert name.isidentifier(), name
     code = f"import json; from {__name__} import {name}; print(json.dumps({name}(), default=str))"
     # Runs our own scenario functions, not external input.
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)  # nosec B603
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, encoding="utf-8")  # nosec B603
     assert proc.returncode == 0, proc.stdout + proc.stderr[-2000:]
     facts: dict[str, Any] = json.loads(proc.stdout.strip().splitlines()[-1])
     return facts
@@ -176,7 +176,7 @@ def plugin_loader_all() -> dict[str, Any]:
     # A folder with no ledger source: the user's own `revenue` column must not collide with a ledger group.
     with tempfile.TemporaryDirectory() as tmp:
         plain = Path(tmp)
-        (plain / "sales.csv").write_text("revenue,cost,cost__sources\n100,40,40\n250,90,90\n")
+        (plain / "sales.csv").write_text("revenue,cost,cost__sources\n100,40,40\n250,90,90\n", encoding="utf-8")
         csv_revenue = outcome(lambda: _run(plain, ["revenue"])["revenue"])
         csv_cost_sources = outcome(lambda: _run(plain, ["cost__sources"])["cost__sources"])
         csv_sources = outcome(lambda: sorted(_run(plain, ["revenue__sources"])))

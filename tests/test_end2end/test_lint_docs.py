@@ -106,7 +106,7 @@ def test_missing_root_index_names_scope_directory(tmp_path: Path) -> None:
 
 def test_link_outside_docs_dir_does_not_crash(tmp_path: Path) -> None:
     outside = tmp_path.parent / "outside.md"
-    outside.write_text("# Outside\n")
+    outside.write_text("# Outside\n", encoding="utf-8")
     docs = tmp_path / "docs"
     _write(docs / "index.md", "# Root\n\n[Outside](../outside.md)\n")
     assert lint_docs.find_orphan_guides(docs) == []

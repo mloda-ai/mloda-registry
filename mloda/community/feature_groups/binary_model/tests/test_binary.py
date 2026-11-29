@@ -82,7 +82,7 @@ class TestResolveBinary:
     @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_existing_non_executable_file_override_is_not_runnable(self, tmp_path: Path) -> None:
         not_executable = tmp_path / "binary-without-x"
-        not_executable.write_text("not a script")
+        not_executable.write_text("not a script", encoding="utf-8")
         not_executable.chmod(0o600)
         with pytest.raises(BinaryNotRunnableError):
             binary.resolve_binary(PLUGIN_ID, str(not_executable), env={"PATH": os.defpath}, timeout=10.0)
@@ -158,7 +158,7 @@ class TestResolveBinary:
         plugin_id = "_mloda_broken_wheel_pkg"
         package = tmp_path / plugin_id
         package.mkdir()
-        (package / "__init__.py").write_text(init_source)
+        (package / "__init__.py").write_text(init_source, encoding="utf-8")
         monkeypatch.syspath_prepend(str(tmp_path))
         monkeypatch.delitem(sys.modules, plugin_id, raising=False)
         try:
@@ -184,7 +184,9 @@ class TestResolveBinary:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         wrapper = tmp_path / "example_binary_wrapper.sh"
-        wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} -m mloda.testing.binary_model.simulated_binary "$@"\n')
+        wrapper.write_text(
+            f'#!/bin/sh\nexec {sys.executable} -m mloda.testing.binary_model.simulated_binary "$@"\n', encoding="utf-8"
+        )
         wrapper.chmod(0o700)
         _install_fake_module(monkeypatch, PLUGIN_ID, lambda: wrapper)
         resolved = binary.resolve_binary(PLUGIN_ID, None, env={"PATH": os.defpath}, timeout=10.0)
@@ -298,13 +300,13 @@ class TestCapabilityCache:
         """Documented rule: only argv[0] is stat-ed, so editing an interpreter-style override's script is not seen."""
         script = tmp_path / "wrapper.py"
         body = 'import runpy; runpy.run_module("mloda.testing.binary_model.simulated_binary", run_name="__main__")\n'
-        script.write_text(body)
+        script.write_text(body, encoding="utf-8")
         argv = [sys.executable, str(script)]
         counter = _CountingPopen(monkeypatch)
         binary.resolve_binary(PLUGIN_ID, argv, env={"PATH": os.defpath}, timeout=10.0)
         warm_calls = counter.count
         assert warm_calls > 0
-        script.write_text(body + "# changed\n")
+        script.write_text(body + "# changed\n", encoding="utf-8")
         os.utime(script, (time.time() + 100, time.time() + 100))
         binary.resolve_binary(PLUGIN_ID, argv, env={"PATH": os.defpath}, timeout=10.0)
         assert counter.count == warm_calls
@@ -338,7 +340,7 @@ class TestBareOverrideLookupOnlyViaWhich:
     ) -> None:
         monkeypatch.chdir(tmp_path)
         not_executable = tmp_path / PLUGIN_ID
-        not_executable.write_text("not a script")
+        not_executable.write_text("not a script", encoding="utf-8")
         not_executable.chmod(0o600)
         with pytest.raises(BinaryNotInstalledError):
             binary.resolve_binary(PLUGIN_ID, PLUGIN_ID, env={"PATH": os.defpath}, timeout=10.0)
@@ -348,7 +350,9 @@ class TestBareOverrideLookupOnlyViaWhich:
     ) -> None:
         monkeypatch.chdir(tmp_path)
         wrapper = tmp_path / PLUGIN_ID
-        wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} -m mloda.testing.binary_model.simulated_binary "$@"\n')
+        wrapper.write_text(
+            f'#!/bin/sh\nexec {sys.executable} -m mloda.testing.binary_model.simulated_binary "$@"\n', encoding="utf-8"
+        )
         wrapper.chmod(0o700)
         with pytest.raises(BinaryNotInstalledError):
             binary.resolve_binary(PLUGIN_ID, PLUGIN_ID, env={"PATH": os.defpath}, timeout=10.0)
@@ -364,7 +368,9 @@ class TestBareOverrideResolvedAgainstGivenEnvPath:
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
         wrapper = bin_dir / "stub-binary"
-        wrapper.write_text(f'#!/bin/sh\nexec {sys.executable} -m mloda.testing.binary_model.simulated_binary "$@"\n')
+        wrapper.write_text(
+            f'#!/bin/sh\nexec {sys.executable} -m mloda.testing.binary_model.simulated_binary "$@"\n', encoding="utf-8"
+        )
         wrapper.chmod(0o700)
         return bin_dir
 

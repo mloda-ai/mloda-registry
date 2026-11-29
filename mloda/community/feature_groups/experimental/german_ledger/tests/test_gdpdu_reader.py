@@ -339,7 +339,9 @@ def _dossier_naming(tmp_path: Path, url: str) -> Path:
     folder = tmp_path / "dossier"
     shutil.copytree(DOSSIER_A, folder)
     index = folder / "index.xml"
-    index.write_text(index.read_text().replace("<URL>GL.txt</URL>", f"<URL>{url}</URL>"))
+    index.write_text(
+        index.read_text(encoding="utf-8").replace("<URL>GL.txt</URL>", f"<URL>{url}</URL>"), encoding="utf-8"
+    )
     return folder
 
 

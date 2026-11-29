@@ -70,7 +70,7 @@ class TestOpenLineageLoadDatasetNaming:
     ) -> None:
         from mloda.community.extenders.openlineage.dataset_naming import load_dataset
 
-        (tmp_path / "data.csv").write_text("a\n1\n")
+        (tmp_path / "data.csv").write_text("a\n1\n", encoding="utf-8")
         identity = identity.replace("{tmp}", str(tmp_path))
         want = (expected[0], expected[1].replace("{tmp}", str(tmp_path)))
 

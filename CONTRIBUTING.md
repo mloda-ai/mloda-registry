@@ -56,6 +56,7 @@ All code must pass the automated checks enforced by tox. The toolchain includes:
 
 - **ruff format** for code formatting (line length: 120 characters)
 - **ruff check** for linting (modern type-hint enforcement via `UP006`/`UP007`/`UP045`; explicit text encodings via the preview rule `PLW1514`, run as its own command)
+- **`tests/test_end2end/test_explicit_text_encoding.py`**, a pytest guard, also flags `read_text`/`write_text` on any receiver and text-mode `subprocess` calls without an explicit encoding
 - **mypy --strict --ignore-missing-imports** for static type checking
 - **bandit** for security scanning
 

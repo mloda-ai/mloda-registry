@@ -82,10 +82,10 @@ def test_child_bootstrap_installed_provider_emits_a_span_inside_the_spawned_work
         "child_bootstrap's installed TracerProvider never wrote a span marker file; the spawned "
         "worker never emitted a span for OtelExtender(use_sdk_defaults=True)"
     )
-    span_names = marker_path.read_text().splitlines()
+    span_names = marker_path.read_text(encoding="utf-8").splitlines()
     assert any(name.startswith("calculate ") for name in span_names), span_names
     assert metric_marker_path.exists(), (
         "child_bootstrap's installed MeterProvider never wrote a metric marker file; the worker's close() "
         "never flushed the meter provider for OtelMetricsExtender(use_sdk_defaults=True)"
     )
-    assert "mloda.step.duration" in metric_marker_path.read_text().splitlines()
+    assert "mloda.step.duration" in metric_marker_path.read_text(encoding="utf-8").splitlines()

@@ -243,7 +243,13 @@ def test_enterprise_readme_quick_start_runs_up_to_the_license_or_wheel_check(tmp
     env.pop("MLODA_LICENSE_FILE", None)
     env.pop("MLODA_LICENSE_KEY", None)
     proc = subprocess.run(  # nosec
-        [sys.executable, "-c", match.group(1)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", match.group(1)],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        encoding="utf-8",
     )
     assert proc.returncode != 0, f"snippet should fail without a license or wheel; stdout:\n{proc.stdout}"
     if importlib.util.find_spec("anonymizer_binary") is not None:
@@ -292,7 +298,13 @@ def test_child_processes_snippet_fakes_the_wheel_for_the_production_class(
         "print(result.column('h').to_pylist())\n"
     )
     proc = subprocess.run(  # nosec
-        [sys.executable, "-c", child], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", child],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        encoding="utf-8",
     )
     expected = compute_expected_hash_column({"col_a": ["x", "y", "z"]}, ["col_a"], None)
     assert proc.returncode == 0, f"stderr was:\n{proc.stderr}"

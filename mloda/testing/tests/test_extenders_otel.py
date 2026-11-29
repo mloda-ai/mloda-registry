@@ -103,7 +103,7 @@ class TestFileMetricExporter:
 
             assert provider.force_flush() is True
 
-            assert sorted(marker_path.read_text().splitlines()) == ["probe.counter", "probe.histogram"]
+            assert sorted(marker_path.read_text(encoding="utf-8").splitlines()) == ["probe.counter", "probe.histogram"]
         finally:
             provider.shutdown()
 
@@ -214,7 +214,7 @@ class TestRebuildingSpanCaptureProviderBatch:
 
         assert provider.force_flush() is True
 
-        assert marker_path.read_text().splitlines() == ["buffered-span"]
+        assert marker_path.read_text(encoding="utf-8").splitlines() == ["buffered-span"]
 
     def test_batch_survives_a_pickle_round_trip(self, tmp_path: Path) -> None:
         marker_path = tmp_path / "marker.txt"
@@ -245,7 +245,7 @@ class TestRebuildingMetricCaptureProvider:
 
         assert provider.force_flush() is True
 
-        assert marker_path.read_text().splitlines() == ["probe.counter"]
+        assert marker_path.read_text(encoding="utf-8").splitlines() == ["probe.counter"]
 
     def test_pickle_round_trip_after_recording_rebuilds_into_the_same_marker(self, tmp_path: Path) -> None:
         marker_path = tmp_path / "marker.txt"
@@ -256,7 +256,7 @@ class TestRebuildingMetricCaptureProvider:
         copy.get_meter("test-extenders-otel-metrics").create_counter("copy.counter").add(1)
 
         assert copy.force_flush() is True
-        assert marker_path.read_text().splitlines() == ["copy.counter"]
+        assert marker_path.read_text(encoding="utf-8").splitlines() == ["copy.counter"]
 
 
 class TestRecordModeSpanCapture:

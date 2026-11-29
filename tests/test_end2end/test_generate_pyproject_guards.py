@@ -256,7 +256,7 @@ def test_write_mode_exits_nonzero_when_root_entry_missing(tmp_path: Path, monkey
     # Every configured package path needs a Python package so the path guard does not fire first.
     for real_cfg in load_toml(_REPO_ROOT / "config" / "packages.toml")["packages"].values():
         (tmp_path / real_cfg["path"]).mkdir(parents=True, exist_ok=True)
-        (tmp_path / real_cfg["path"] / "__init__.py").write_text("")
+        (tmp_path / real_cfg["path"] / "__init__.py").write_text("", encoding="utf-8")
     _write_license_sources(tmp_path)
 
     return_code = gen.main()
@@ -415,11 +415,11 @@ def test_discover_packages_excludes_real_egg_info_dirs(tmp_path: Path) -> None:
     pkg_root = tmp_path / "mloda" / "demo"
     real_pkg = pkg_root / "widgets"
     real_pkg.mkdir(parents=True)
-    (real_pkg / "__init__.py").write_text("")
+    (real_pkg / "__init__.py").write_text("", encoding="utf-8")
 
     egg_info_pkg = pkg_root / "widgets.egg-info"
     egg_info_pkg.mkdir(parents=True)
-    (egg_info_pkg / "__init__.py").write_text("")
+    (egg_info_pkg / "__init__.py").write_text("", encoding="utf-8")
 
     discovered = gen.discover_packages(str(pkg_root))
 
@@ -535,7 +535,7 @@ def test_validate_package_paths_requires_code_at_the_configured_path(
     if create:
         (tmp_path / "mloda" / "pkg").mkdir(parents=True)
     if init:
-        (tmp_path / "mloda" / "pkg" / "__init__.py").write_text("")
+        (tmp_path / "mloda" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
     packages = {"mloda-pkg": _leaf_config("mloda/pkg")}
 
     if not expect_raise:
@@ -563,7 +563,7 @@ def test_validate_package_paths_raises_when_only_nested_package_has_code(
     """Code under a nested configured package's path is excluded, so the parent discovers nothing of its own."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "mloda" / "parent" / "child").mkdir(parents=True)
-    (tmp_path / "mloda" / "parent" / "child" / "__init__.py").write_text("")
+    (tmp_path / "mloda" / "parent" / "child" / "__init__.py").write_text("", encoding="utf-8")
     packages = {
         "mloda-parent": _leaf_config("mloda/parent"),
         "mloda-child": _leaf_config("mloda/parent/child"),
@@ -610,7 +610,7 @@ def _license_workspace(
         *argv,
     )
     (tmp_path / pkg_path).mkdir(parents=True)
-    (tmp_path / pkg_path / "__init__.py").write_text("")
+    (tmp_path / pkg_path / "__init__.py").write_text("", encoding="utf-8")
     _write_license_sources(tmp_path)
     return tmp_path / pkg_path
 

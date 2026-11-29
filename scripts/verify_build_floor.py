@@ -58,7 +58,7 @@ def license_sample_packages(packages: dict[str, dict[str, Any]], license_form: C
 def build_wheel_with(python: Path, pkg_dir: Path, out_dir: Path) -> subprocess.CompletedProcess[str]:
     """Build one package by calling the backend directly, so only the setuptools in ``python`` is used."""
     code = f"from setuptools import build_meta; build_meta.build_wheel({str(out_dir)!r})"
-    return subprocess.run([str(python), "-c", code], cwd=pkg_dir, capture_output=True, text=True)  # nosec
+    return subprocess.run([str(python), "-c", code], cwd=pkg_dir, capture_output=True, text=True, encoding="utf-8")  # nosec
 
 
 def main() -> int:

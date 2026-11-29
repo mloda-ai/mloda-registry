@@ -58,17 +58,17 @@ def _drop_column(dossier: Path, name: str) -> None:
     """
     idx = dossier / "index.xml"
     position = parse_descriptor(str(idx)).columns.index(name)
-    idx.write_text(_without_column(idx.read_text(), name))
+    idx.write_text(_without_column(idx.read_text(encoding="utf-8"), name), encoding="utf-8")
 
     gl = dossier / "GL.txt"
     kept = []
-    for line in gl.read_text().splitlines():
+    for line in gl.read_text(encoding="cp1252").splitlines():
         if not line.strip():
             continue
         fields = line.split(";")
         del fields[position]
         kept.append(";".join(fields))
-    gl.write_text("\n".join(kept) + "\n")
+    gl.write_text("\n".join(kept) + "\n", encoding="cp1252")
 
 
 FIX = HERE / "fixtures"
@@ -132,7 +132,7 @@ def test_no_ledger_source_names_each_readers_rejection(
 ) -> None:
     """With no ledger source, core names the missing chain input and each reader's own reason."""
     with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "sales.csv").write_text("cost\n40\n90\n")
+        (Path(tmp) / "sales.csv").write_text("cost\n40\n90\n", encoding="utf-8")
         options = Options({"GdpduReader": pointer(tmp)} if pointer else {})
         with pytest.raises(FeatureResolutionError) as exc:
             _run(Path(tmp), [Feature("revenue", options)], PLUGINS)
@@ -528,7 +528,9 @@ def test_per_row_missing_keying_date_fails_closed() -> None:
         d = Path(tmp) / "gap"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text() + "9;4000;7.000,00;30.12.2025;;Ohne Erfassungsdatum\n")
+        gl.write_text(
+            gl.read_text(encoding="cp1252") + "9;4000;7.000,00;30.12.2025;;Ohne Erfassungsdatum\n", encoding="cp1252"
+        )
 
         table = GdpduReader.load_data(str(d), FeatureSet())
         assert table.column("Erfassungsdatum").to_pylist()[-1] is None, "empty field must read as null"
@@ -556,9 +558,10 @@ def test_unimplemented_date_format_is_refused_at_descriptor_parse() -> None:
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
         idx.write_text(
-            idx.read_text().replace(
+            idx.read_text(encoding="utf-8").replace(
                 "<Date><Format>DD.MM.YYYY</Format></Date>", "<Date><Format>MM-DD-YY</Format></Date>", 1
-            )
+            ),
+            encoding="utf-8",
         )
         try:
             parse_descriptor(str(idx))
@@ -598,7 +601,9 @@ def test_an_unpriced_contributing_line_makes_the_total_unstateable() -> None:
         d = Path(tmp) / "gap_amount"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text() + "9;4000;;20.10.2025;21.10.2025;Betrag fehlt\n")
+        gl.write_text(
+            gl.read_text(encoding="cp1252") + "9;4000;;20.10.2025;21.10.2025;Betrag fehlt\n", encoding="cp1252"
+        )
 
         table = GdpduReader.load_data(str(d), FeatureSet())
         assert table.column("Betrag").to_pylist()[-1] is None
@@ -626,14 +631,15 @@ def test_implied_accuracy_shifts_the_decimal_point() -> None:
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
         idx.write_text(
-            idx.read_text().replace(
+            idx.read_text(encoding="utf-8").replace(
                 "<Numeric><Accuracy>2</Accuracy></Numeric>",
                 "<Numeric><ImpliedAccuracy>2</ImpliedAccuracy></Numeric>",
                 1,
-            )
+            ),
+            encoding="utf-8",
         )
         gl = d / "GL.txt"
-        gl.write_text("1;4000;1250000;15.10.2025;16.10.2025;Umsatz ohne Komma\n")
+        gl.write_text("1;4000;1250000;15.10.2025;16.10.2025;Umsatz ohne Komma\n", encoding="cp1252")
 
         spec = parse_descriptor(str(idx))
         assert "Betrag" in spec.implied and spec.accuracy["Betrag"] == 2
@@ -662,7 +668,9 @@ def test_missing_booking_date_fails_closed() -> None:
         d = Path(tmp) / "unbooked"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text() + "9;4000;7.000,00;;16.01.2026;Ohne Buchungsdatum\n")
+        gl.write_text(
+            gl.read_text(encoding="cp1252") + "9;4000;7.000,00;;16.01.2026;Ohne Buchungsdatum\n", encoding="cp1252"
+        )
 
         try:
             mloda.run_all(
@@ -699,7 +707,9 @@ def test_first_variable_length_table_wins_over_a_leading_fixed_length_one() -> N
             "    </Table>\n"
         )
         # inject the fixed-length table BEFORE the variable-length one
-        idx.write_text(idx.read_text().replace("    <Table>\n", fixed + "    <Table>\n", 1))
+        idx.write_text(
+            idx.read_text(encoding="utf-8").replace("    <Table>\n", fixed + "    <Table>\n", 1), encoding="utf-8"
+        )
 
         spec = parse_descriptor(str(idx))
         assert spec.url == "GL.txt", spec.url
@@ -715,12 +725,12 @@ def test_no_variable_length_table_is_refused_not_silently_read() -> None:
         d = Path(tmp) / "fixed_only"
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
-        xml = idx.read_text()
+        xml = idx.read_text(encoding="utf-8")
         xml = (
             xml[: xml.index("<VariableLength>")]
             + "<FixedLength><Length>80</Length></FixedLength>\n    </Table>\n  </Media>\n</DataSet>\n"
         )
-        idx.write_text(xml)
+        idx.write_text(xml, encoding="utf-8")
         try:
             parse_descriptor(str(idx))
         except ValueError as e:
@@ -749,12 +759,13 @@ def test_empty_element_is_not_an_absent_element() -> None:
         idx = d / "index.xml"
         # An exporter that writes no thousands separator and uses '.' as the decimal symbol.
         idx.write_text(
-            idx.read_text()
+            idx.read_text(encoding="utf-8")
             .replace("<DigitGroupingSymbol>.</DigitGroupingSymbol>", "<DigitGroupingSymbol/>")
-            .replace("<DecimalSymbol>,</DecimalSymbol>", "<DecimalSymbol>.</DecimalSymbol>")
+            .replace("<DecimalSymbol>,</DecimalSymbol>", "<DecimalSymbol>.</DecimalSymbol>"),
+            encoding="utf-8",
         )
         gl = d / "GL.txt"
-        gl.write_text("1;4000;12500.00;15.10.2025;16.10.2025;Umsatz\n")
+        gl.write_text("1;4000;12500.00;15.10.2025;16.10.2025;Umsatz\n", encoding="cp1252")
 
         spec = parse_descriptor(str(idx))
         assert spec.grouping_symbol == "" and spec.decimal_symbol == "."
@@ -780,7 +791,7 @@ def test_row_field_count_must_match_the_declared_column_count() -> None:
             d = Path(tmp) / "ragged"
             shutil.copytree(FIX / "dossier_a", d)
             gl = d / "GL.txt"
-            gl.write_text(gl.read_text() + extra)
+            gl.write_text(gl.read_text(encoding="cp1252") + extra, encoding="cp1252")
             try:
                 GdpduReader.load_data(str(d), FeatureSet())
             except ValueError as e:
@@ -801,12 +812,12 @@ def test_all_null_amounts_return_null_not_a_sourced_zero() -> None:
         gl = d / "GL.txt"
         # every revenue line keeps its account and dates, and loses its amount
         kept = []
-        for line in gl.read_text().splitlines():
+        for line in gl.read_text(encoding="cp1252").splitlines():
             f = line.split(";")
             if f[1].startswith("4"):
                 f[2] = ""
             kept.append(";".join(f))
-        gl.write_text("\n".join(kept) + "\n")
+        gl.write_text("\n".join(kept) + "\n", encoding="cp1252")
 
         res = mloda.run_all(
             features=["revenue__sources"],
@@ -838,13 +849,16 @@ def test_citation_binds_the_descriptor_not_only_the_data() -> None:
         touched_descriptor = Path(tmp) / "descriptor_edited"
         shutil.copytree(FIX / "dossier_a", touched_descriptor)
         idx = touched_descriptor / "index.xml"
-        idx.write_text(idx.read_text().replace("<Name>Sachkonten</Name>", "<Name>Sachkonten </Name>"))
+        idx.write_text(
+            idx.read_text(encoding="utf-8").replace("<Name>Sachkonten</Name>", "<Name>Sachkonten </Name>"),
+            encoding="utf-8",
+        )
         assert origins_of(touched_descriptor) != before, "descriptor edit left the citation unchanged"
 
         touched_data = Path(tmp) / "data_edited"
         shutil.copytree(FIX / "dossier_a", touched_data)
         gl = touched_data / "GL.txt"
-        gl.write_text(gl.read_text().replace("Umsatz Oktober", "Umsatz Oktobers"))
+        gl.write_text(gl.read_text(encoding="cp1252").replace("Umsatz Oktober", "Umsatz Oktobers"), encoding="cp1252")
         assert origins_of(touched_data) != before, "data edit left the citation unchanged"
 
 
@@ -863,7 +877,10 @@ def test_a_dossier_running_past_the_closed_period_yields_no_number(requested: st
         d = Path(tmp) / "after_period"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text() + "9;4000;7.000,00;03.02.2026;;Buchung nach Periodenende\n")
+        gl.write_text(
+            gl.read_text(encoding="cp1252") + "9;4000;7.000,00;03.02.2026;;Buchung nach Periodenende\n",
+            encoding="cp1252",
+        )
 
         from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal
 
@@ -890,7 +907,10 @@ def test_empty_column_delimiter_is_refused_at_descriptor_parse() -> None:
         d = Path(tmp) / "no_delim"
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
-        idx.write_text(idx.read_text().replace("<ColumnDelimiter>;</ColumnDelimiter>", "<ColumnDelimiter/>"))
+        idx.write_text(
+            idx.read_text(encoding="utf-8").replace("<ColumnDelimiter>;</ColumnDelimiter>", "<ColumnDelimiter/>"),
+            encoding="utf-8",
+        )
         try:
             parse_descriptor(str(idx))
         except ValueError as e:
@@ -911,7 +931,10 @@ def test_reserved_and_duplicate_column_names_are_refused() -> None:
             shutil.copytree(FIX / "dossier_a", d)
             idx = d / "index.xml"
             idx.write_text(
-                idx.read_text().replace("      </VariableLength>", "        " + injected + "      </VariableLength>", 1)
+                idx.read_text(encoding="utf-8").replace(
+                    "      </VariableLength>", "        " + injected + "      </VariableLength>", 1
+                ),
+                encoding="utf-8",
             )
             try:
                 parse_descriptor(str(idx))
@@ -1170,7 +1193,10 @@ def test_the_evidence_column_name_is_reserved_against_a_descriptor() -> None:
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
         idx.write_text(
-            idx.read_text().replace("      </VariableLength>", "        " + injected + "      </VariableLength>", 1)
+            idx.read_text(encoding="utf-8").replace(
+                "      </VariableLength>", "        " + injected + "      </VariableLength>", 1
+            ),
+            encoding="utf-8",
         )
         try:
             parse_descriptor(str(idx))
@@ -1476,9 +1502,10 @@ def test_omitted_accuracy_and_encapsulator_take_the_standards_defaults() -> None
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
         idx.write_text(
-            idx.read_text()
+            idx.read_text(encoding="utf-8")
             .replace("<Numeric><Accuracy>2</Accuracy></Numeric>", "<Numeric/>")
-            .replace('<TextEncapsulator>"</TextEncapsulator>', "")
+            .replace('<TextEncapsulator>"</TextEncapsulator>', ""),
+            encoding="utf-8",
         )
 
         spec = parse_descriptor(str(idx))
@@ -1496,7 +1523,12 @@ def test_a_declared_range_is_refused_rather_than_disregarded() -> None:
         d = Path(tmp) / "declares_range"
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
-        idx.write_text(idx.read_text().replace("<VariableLength>", "<VariableLength><Range><From>2</From></Range>"))
+        idx.write_text(
+            idx.read_text(encoding="utf-8").replace(
+                "<VariableLength>", "<VariableLength><Range><From>2</From></Range>"
+            ),
+            encoding="utf-8",
+        )
         try:
             parse_descriptor(str(idx))
         except ValueError as e:
@@ -1632,9 +1664,9 @@ def test_implied_accuracy_does_not_round_a_wide_amount_at_parse_time() -> None:
         shutil.copytree(FIX / "dossier_c", d)
         wide = "12345678901234567890123456789012345678"  # 38 digits, legal decimal128
         journal = d / "JOURNAL.csv"
-        rows = journal.read_text().splitlines()
+        rows = journal.read_text(encoding="utf-8").splitlines()
         rows[0] = rows[0].replace("|1250000|", f"|{wide}|")
-        journal.write_text("\n".join(rows) + "\n")
+        journal.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
         table = GdpduReader.load_data(str(d), FeatureSet())
         got = table.column("Umsatz").to_pylist()[0]
@@ -1697,12 +1729,12 @@ def test_the_dossier_identity_names_its_fingerprint_not_a_local_path() -> None:
         d = Path(tmp) / "dossier_a"
         shutil.copytree(FIX / "dossier_a", d)
         gl = d / "GL.txt"
-        gl.write_text(gl.read_text().replace("Umsatz Oktober", "Umsatz Oktobers"))
+        gl.write_text(gl.read_text(encoding="cp1252").replace("Umsatz Oktober", "Umsatz Oktobers"), encoding="cp1252")
         assert GdpduReader.data_access_identity(source_match(d)) != ident
 
         # a dossier that cannot be fingerprinted is named, not crashed on: core calls this
         # before the load, and the load is where the actual error belongs
-        (d / "index.xml").write_text("<oops")
+        (d / "index.xml").write_text("<oops", encoding="utf-8")
         assert GdpduReader.data_access_identity(source_match(d)) == "gdpdu:dossier_a"
 
 
@@ -1744,7 +1776,10 @@ def test_a_declared_skip_num_bytes_is_refused_rather_than_disregarded() -> None:
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
         idx.write_text(
-            idx.read_text().replace("<VariableLength>", "<SkipNumBytes>154</SkipNumBytes>\n      <VariableLength>", 1)
+            idx.read_text(encoding="utf-8").replace(
+                "<VariableLength>", "<SkipNumBytes>154</SkipNumBytes>\n      <VariableLength>", 1
+            ),
+            encoding="utf-8",
         )
         try:
             parse_descriptor(str(idx))
@@ -1776,7 +1811,7 @@ def test_bytes_invalid_in_the_declared_encoding_are_refused_with_their_offset() 
         d = Path(tmp) / "bad_bytes"
         shutil.copytree(FIX / "dossier_a", d)
         idx = d / "index.xml"
-        idx.write_text(idx.read_text().replace("<ANSI/>", "<UTF8/>"))
+        idx.write_text(idx.read_text(encoding="utf-8").replace("<ANSI/>", "<UTF8/>"), encoding="utf-8")
         gl = d / "GL.txt"
         good = gl.read_bytes()
         gl.write_bytes(good + b"9;4000;1,00;30.12.2025;02.01.2026;Gr\xfc\xdfe\r\n")
@@ -1803,7 +1838,7 @@ def test_each_declared_code_page_decodes_its_own_bytes() -> None:
             d = Path(tmp) / element
             shutil.copytree(FIX / "dossier_a", d)
             idx = d / "index.xml"
-            idx.write_text(idx.read_text().replace("<ANSI/>", f"<{element}/>"))
+            idx.write_text(idx.read_text(encoding="utf-8").replace("<ANSI/>", f"<{element}/>"), encoding="utf-8")
             gl = d / "GL.txt"
             gl.write_bytes((gl.read_bytes().decode("cp1252") + text_row).encode(codec))
             t = GdpduReader.load_data(str(d), FeatureSet())

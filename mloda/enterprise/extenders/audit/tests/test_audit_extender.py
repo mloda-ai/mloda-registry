@@ -3516,7 +3516,9 @@ class TestAuditExtenderSealing:
         live = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
         assert [line.get("kind") for line in live] == ["genesis"]
         assert anchor.latest() == manifest_hash(live[0])
-        heads = [json.loads(line)["head"] for line in (tmp_path / "anchor.ndjson").read_text().splitlines()]
+        heads = [
+            json.loads(line)["head"] for line in (tmp_path / "anchor.ndjson").read_text(encoding="utf-8").splitlines()
+        ]
         verify_ndjson_segments(audit_path, manifest_path, signer=_hmac_signer(), log_id="log-a", anchored_heads=heads)
         assert extender.seal_failures == 0
 

@@ -995,6 +995,7 @@ class _ForkServer:
             text=True,
             cwd=self.cwd.name,
             start_new_session=True,
+            encoding="utf-8",
         )
         assert self.proc.stdout is not None
         if not select.select([self.proc.stdout], [], [], _FORK_STARTUP)[0] or self.proc.stdout.readline() != "READY\n":
@@ -1071,7 +1072,7 @@ def run_md_files_isolated(
             result = _fork_server(load_plugins).run(paths, cwd, timeout)
         else:
             cmd = [sys.executable, "-c", _DOC_CHECK_DRIVER, "1" if load_plugins else "0", *map(str, paths)]
-            result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)  # nosec
+            result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, encoding="utf-8")  # nosec
     except subprocess.TimeoutExpired as exc:
         kind, text, where, *_ = _parse_stdout(exc.stdout)
         who = f"{text} " if kind == "CALLING" else ""

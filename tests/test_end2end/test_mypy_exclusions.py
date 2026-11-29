@@ -33,7 +33,7 @@ def test_mypy_skips_build_output_but_checks_lookalikes(tmp_path: Path, monkeypat
     for rel in _ARTIFACTS + _CHECKED:
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("x: int = 1\n")
+        path.write_text("x: int = 1\n", encoding="utf-8")
 
     monkeypatch.chdir(tmp_path)
     sources = create_source_list(["."], options)
