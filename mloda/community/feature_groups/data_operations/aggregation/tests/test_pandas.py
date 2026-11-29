@@ -84,6 +84,23 @@ class TestPandasAggregation(CapabilityHookTestMixin, PandasTestMixin, Aggregatio
         assert result[feature_name].tolist() == expected
         assert result[feature_name].iloc[1] is None
 
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", ["a", None]), ("max", ["b", None])])
+    def test_masked_min_max_over_an_object_string_column(self, agg_type: str, expected: list[str | None]) -> None:
+        """A masked object string column keeps strings; a fully masked group is None in an object column."""
+        feature_name = f"v__{agg_type}_agg"
+        data = pd.DataFrame(
+            {
+                "g": ["a", "a", "a", "a", "b", "b"],
+                "v": pd.Series(["b", "a", None, "z", "c", "d"], dtype=object),
+                "c": ["X", "X", "X", "Y", "Y", "Y"],
+            }
+        )
+        fs = make_feature_set(feature_name, ["g"], mask=("c", "equal", "X"))
+        result = calculate_with(self.implementation_class(), data, fs).sort_values("g").reset_index(drop=True)
+        assert result[feature_name].dtype == object
+        assert result[feature_name].tolist() == expected
+        assert result[feature_name].iloc[1] is None
+
 
 class TestPandasAggregationNullableInt(PandasNullableIntTestMixin, TestPandasAggregation):
     """Runs the aggregation suite on nullable pandas int columns."""
