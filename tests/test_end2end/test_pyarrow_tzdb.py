@@ -26,7 +26,7 @@ _XML = b"<supplementalData><windowsZones/></supplementalData>"
 
 
 def _tarball(version: str) -> bytes:
-    """An in-memory tar.gz shaped like an IANA release: a ``version`` file and two zone text files."""
+    """An in-memory tar.gz shaped like an IANA release."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
         for name, body in (("version", f"{version}\n"), ("europe", "Zone Europe/Berlin 1:00 - CET\n"), ("asia", "x\n")):
@@ -38,7 +38,7 @@ def _tarball(version: str) -> bytes:
 
 
 class _Fetcher:
-    """Stands in for ``fetch_verified``: serves the fake tarball and xml by URL and records the URLs asked for."""
+    """Stands in for ``fetch_verified`` and records the URLs asked for."""
 
     def __init__(self, version: str) -> None:
         self.tarball = _tarball(version)
@@ -64,8 +64,6 @@ def fake_hashes(monkeypatch: pytest.MonkeyPatch) -> _Fetcher:
 
 
 def _opener(fake: _Fetcher) -> Callable[[str], io.BytesIO]:
-    """An ``opener`` for ``fetch_verified``: called with the URL, returns a readable context manager."""
-
     def opener(url: str) -> io.BytesIO:
         fake.urls.append(url)
         return io.BytesIO(fake.tarball if url == tz.IANA_URL else _XML)
@@ -154,7 +152,7 @@ def test_main_returns_one_with_a_one_line_stderr_message_when_the_fetch_fails(
 
 
 def test_pinned_iana_version_matches_the_tzdata_version_locked_in_uv_lock() -> None:
-    """tzdata 2026.2 carries IANA 2026b: the year, then the release letter by its number."""
+    """A locked tzdata year.N carries the IANA release year plus the Nth letter."""
     year, _, release = locked_version("tzdata").partition(".")
     assert tz.IANA_VERSION == f"{year}{chr(ord('a') + int(release) - 1)}"
     assert tz.IANA_URL.endswith(f"tzdata{tz.IANA_VERSION}.tar.gz")

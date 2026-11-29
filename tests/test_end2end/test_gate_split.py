@@ -470,7 +470,7 @@ def test_pyarrow14_env_installs_under_constraints_exported_from_uv_lock() -> Non
 
 
 def test_pyarrow14_constrained_install_names_only_locked_packages_without_versions() -> None:
-    """The install line pins nothing itself, installs pytest, pytest-xdist, pytz and tzdata, and names only locked packages."""
+    """The install line pins nothing itself and names only locked packages."""
     install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
     line = _pyarrow14_commands_pre()[install_index]
     assert _uv_option_values(install, "-e") == ["."], (
