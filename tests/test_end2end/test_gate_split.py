@@ -24,12 +24,12 @@ import pytest
 
 from tests.toml_loader import load_toml
 from tests.tox_ini import split_factor_condition
+from tests.uv_lock import locked_version
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TOX_INI = _REPO_ROOT / "tox.ini"
 _CI_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yaml"
 _PACKAGES_TOML = _REPO_ROOT / "config" / "packages.toml"
-_UV_LOCK = _REPO_ROOT / "uv.lock"
 
 _PYTEST = "pytest"
 _MYPY_LINUX = "mypy --strict --platform linux"
@@ -429,14 +429,6 @@ def _pyarrow14_uv_line(prefix: tuple[str, ...]) -> tuple[int, list[str]]:
     return found[0]
 
 
-def _locked_version(name: str) -> str:
-    match = re.search(
-        rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', _UV_LOCK.read_text(encoding="utf-8"), re.MULTILINE
-    )
-    assert match is not None, f"uv.lock does not lock {name}"
-    return match.group(1)
-
-
 def test_pyarrow14_env_pins_the_declared_pyarrow_floor() -> None:
     """``deps`` pins pyarrow exactly to the lowest floor the data-operation packages declare."""
     floor = _data_operations_pyarrow_floor()
@@ -500,7 +492,7 @@ def test_pyarrow14_constrained_install_names_only_locked_packages_without_versio
         f"pyarrow14 'uv pip install' must install exactly pytest, pytest-xdist, pytz and tzdata, has {names}"
     )
     for name in names:
-        _locked_version(name)
+        locked_version(name)
 
 
 def test_pyarrow14_downloads_the_timezone_database_after_install_and_points_pytest_at_it() -> None:

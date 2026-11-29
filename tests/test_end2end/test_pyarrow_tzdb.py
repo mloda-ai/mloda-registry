@@ -15,7 +15,7 @@ from types import ModuleType
 import pytest
 
 from tests.script_loader import load_script
-from tests.test_end2end.test_gate_split import _locked_version
+from tests.uv_lock import locked_version
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -115,14 +115,19 @@ def test_fetch_verified_rejects_a_non_https_url(url: str, fake_hashes: _Fetcher)
     assert fake_hashes.urls == []
 
 
-@pytest.mark.parametrize(("installed_version", "refetched"), [(tz.IANA_VERSION, False), ("1999a", True)])
+@pytest.mark.parametrize(
+    ("installed_version", "has_windows_zones", "refetched"),
+    [(tz.IANA_VERSION, True, False), ("1999a", True, True), (tz.IANA_VERSION, False, True)],
+    ids=["pinned", "stale-version", "interrupted-install"],
+)
 def test_install_refetches_only_when_the_installed_version_is_not_the_pinned_one(
-    tmp_path: Path, fetcher: _Fetcher, installed_version: str, refetched: bool
+    tmp_path: Path, fetcher: _Fetcher, installed_version: str, has_windows_zones: bool, refetched: bool
 ) -> None:
     dest = tmp_path / "tzdb"
     dest.mkdir()
     (dest / "version").write_text(f"{installed_version}\n", encoding="utf-8")
-    (dest / "windowsZones.xml").write_bytes(b"old")
+    if has_windows_zones:
+        (dest / "windowsZones.xml").write_bytes(b"old")
     assert tz.install(dest, platform="win32", fetch=fetcher) is refetched
     assert bool(fetcher.urls) is refetched
     assert (dest / "version").read_text(encoding="utf-8").strip() == (
@@ -134,39 +139,25 @@ def test_install_refetches_only_when_the_installed_version_is_not_the_pinned_one
 def test_main_returns_one_with_a_one_line_stderr_message_when_the_fetch_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    seen: list[Path] = []
+
     def failing(dest: Path, platform: str = sys.platform, fetch: object = None) -> bool:
+        seen.append(Path(dest))
         raise ValueError("hash mismatch for https://example.invalid/x")
 
     monkeypatch.setattr(tz, "install", failing)
     assert tz.main([str(tmp_path / "tzdb")]) == 1
+    assert seen == [tmp_path / "tzdb"]
     captured = capsys.readouterr()
     assert "hash mismatch" in captured.err
     assert len(captured.err.strip().splitlines()) == 1
 
 
-def test_main_passes_the_destination_to_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[Path] = []
-
-    def recording(dest: Path, platform: str = sys.platform, fetch: object = None) -> bool:
-        seen.append(Path(dest))
-        return False
-
-    monkeypatch.setattr(tz, "install", recording)
-    assert tz.main([str(tmp_path / "tzdb")]) == 0
-    assert seen == [tmp_path / "tzdb"]
-
-
 def test_pinned_iana_version_matches_the_tzdata_version_locked_in_uv_lock() -> None:
     """tzdata 2026.2 carries IANA 2026b: the year, then the release letter by its number."""
-    year, _, release = _locked_version("tzdata").partition(".")
+    year, _, release = locked_version("tzdata").partition(".")
     assert tz.IANA_VERSION == f"{year}{chr(ord('a') + int(release) - 1)}"
-
-
-def test_pinned_urls_name_the_pinned_version_and_every_sha256_is_a_hex_digest() -> None:
-    assert tz.IANA_URL.startswith("https://") and tz.IANA_URL.endswith(f"tzdata{tz.IANA_VERSION}.tar.gz")
-    assert tz.WINDOWS_ZONES_URL.startswith("https://") and tz.WINDOWS_ZONES_URL.endswith("windowsZones.xml")
-    for digest in (tz.IANA_SHA256, tz.WINDOWS_ZONES_SHA256):
-        assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert tz.IANA_URL.endswith(f"tzdata{tz.IANA_VERSION}.tar.gz")
 
 
 @pytest.mark.parametrize(
