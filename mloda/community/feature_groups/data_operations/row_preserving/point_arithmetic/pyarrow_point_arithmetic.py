@@ -10,9 +10,6 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_op_error
-from mloda.community.feature_groups.data_operations.row_preserving.arithmetic.base import (
-    OVERFLOW_WRAPS_OPERAND_WIDTH,
-)
 from mloda.community.feature_groups.data_operations.row_preserving.arithmetic.pyarrow_numeric_source import (
     pyarrow_non_numeric_descriptor,
 )
@@ -25,7 +22,6 @@ from mloda.community.feature_groups.data_operations.row_preserving.point_arithme
 class PyArrowPointArithmetic(Implementation[PointArithmeticFeatureGroup]):
     feature_group = PointArithmeticFeatureGroup
     compute_framework = PyArrowTable
-    divergences = (OVERFLOW_WRAPS_OPERAND_WIDTH,)
 
     @classmethod
     def calculate(
@@ -55,11 +51,11 @@ class PyArrowPointArithmetic(Implementation[PointArithmeticFeatureGroup]):
         column_b = data.column(col_b)
 
         if op == "add":
-            result = pc.add(column_a, column_b)
+            result = pc.add_checked(column_a, column_b)
         elif op == "subtract":
-            result = pc.subtract(column_a, column_b)
+            result = pc.subtract_checked(column_a, column_b)
         elif op == "multiply":
-            result = pc.multiply(column_a, column_b)
+            result = pc.multiply_checked(column_a, column_b)
         elif op == "divide":
             a_f = pc.cast(column_a, pa.float64())
             b_f = pc.cast(column_b, pa.float64())
