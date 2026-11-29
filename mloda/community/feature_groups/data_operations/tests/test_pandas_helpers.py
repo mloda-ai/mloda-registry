@@ -214,6 +214,8 @@ class TestSumSource:
         assert result.isna().tolist() == source.isna().tolist()
         assert result.dropna().tolist() == source.dropna().tolist()
 
+
+class TestStringSource:
     @pytest.mark.parametrize(
         "values, source_dtype, expected_dtype",
         [

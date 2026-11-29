@@ -127,6 +127,7 @@ def test_install_commands_pin_pandas_for_a_floor_and_hold_numpy() -> None:
     assert commands[0].startswith("uv pip install")
     assert "--python " + sys.executable in commands[0]
     assert "pandas==2.1" in commands[0] and f"numpy=={_HELD_NUMPY}" in commands[0]
+    assert "--only-binary :all:" in commands[0]
 
 
 def test_install_commands_uninstall_then_resolve_lowest_for_bare() -> None:
@@ -219,6 +220,7 @@ def test_main_runs_every_group_after_one_fails(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     script = _script()
+    monkeypatch.setenv("TOX_ENV_NAME", "pandas-floors")
     expected = list(script.floor_groups(_packages()))
     assert len(expected) > 1
     ran: list[str] = []
@@ -236,9 +238,23 @@ def test_main_runs_every_group_after_one_fails(
 
 def test_main_returns_zero_when_every_group_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     script = _script()
+    monkeypatch.setenv("TOX_ENV_NAME", "pandas-floors")
     monkeypatch.setattr(script, "verify_group", lambda specifier, dirs: None)
 
     assert script.main() == 0
+
+
+def test_main_refuses_to_run_outside_the_pandas_floors_tox_env(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = _script()
+    ran: list[str] = []
+    monkeypatch.delenv("TOX_ENV_NAME", raising=False)
+    monkeypatch.setattr(script, "verify_group", lambda specifier, dirs: ran.append(specifier))
+
+    assert script.main() == 1
+    assert not ran
+    assert "tox -e pandas-floors" in capsys.readouterr().out
 
 
 def test_tox_env_runs_the_script_on_python311_with_exact_pins() -> None:
@@ -251,7 +267,7 @@ def test_tox_env_runs_the_script_on_python311_with_exact_pins() -> None:
     assert re.search(r"^[^\n#]*python scripts/verify_pandas_floors\.py\s*$", block, re.MULTILINE)
     deps = tox_deps("pandas-floors")
     assert "numpy==1.26.4" in deps and "pyarrow==25.0.0" in deps
-    for package in ("mloda", "pytest", "pytest-xdist", "pytz"):
+    for package in ("mloda", "pytest", "pytest-xdist", "pytz", "python-dateutil", "six", "tzdata"):
         assert f"{package}=={locked_version(package)}" in deps, package
     assert not any(dep.startswith("pandas") for dep in deps)
 

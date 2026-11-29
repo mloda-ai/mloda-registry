@@ -35,7 +35,7 @@ _POLARS_FLOOR_OVERRIDES: dict[str, str] = {"mloda-community-frame-aggregate": ">
 # Per-package pandas floors above mloda core's.
 # aggregation: the mode result changes type on zero rows in pandas 1.5.
 # frame-aggregate: pandas 2.0 to 2.1.1 size a time-based rolling window as nanoseconds on a datetime64[us] column.
-# resample: a groupby max over an object string column holding None raises TypeError before pandas 3.
+# resample: pandas 1.5 widens an INT32 partition key to INT64.
 # scalar-aggregate: a bool scalar sum keeps INT64 instead of the widened UINT64 before pandas 2.1.
 # string: the .str accessor rejects pyarrow-backed strings in pandas 1.5.
 # time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.
