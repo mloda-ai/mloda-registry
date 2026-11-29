@@ -74,7 +74,9 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
 
     def rejection_match(self, row: PinningRow) -> str | None:
         # A bool column with a None is object in pandas, and its windowed min or max is a float.
-        if row.case == "sweep" and re.match(r"bool_null__expanding_(min|max)$", row.feature):
+        if row.case == "sweep" and re.match(
+            r"bool_null__(expanding_(min|max)|(min|max)_rolling_2|(min|max)_2_day_window)$", row.feature
+        ):
             return r"cannot compute .* over bool column"
         return None
 
@@ -117,6 +119,39 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         fs = make_feature_set(f"{column}__{agg_type}_rolling_3", partition_by=["region"], order_by="ts")
         with pytest.raises(ValueError, match=rf"{source_kind}.*{column}|{column}.*{source_kind}"):
             calculate_with(self.implementation_class(), self.create_test_data(table, arrow_types), fs)
+
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    @pytest.mark.parametrize("big", [2**63 - 1, 2**53 + 1])
+    def test_pandas_int64_min_max_beyond_2_53_stays_float64(self, agg_type: str, big: int) -> None:
+        """A float64 min or max cannot hold an int64 beyond 2**53, so it is never cast back into an int64."""
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A", "A"]),
+                "ts": (DataType.INT64, [1, 2]),
+                "value": (DataType.INT64, [big, big - 1]),
+            }
+        )
+        fs = make_feature_set(f"value__expanding_{agg_type}", partition_by=["region"], order_by="ts")
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        column = result[f"value__expanding_{agg_type}"]
+        assert str(column.dtype) == "float64"
+
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    def test_pandas_rejects_min_max_over_a_bool_source_made_object_by_a_mask(self, agg_type: str) -> None:
+        """A mask that fails a row turns the bool source into object, rejected like a bool with a null."""
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A", "A", "A"]),
+                "ts": (DataType.INT64, [1, 2, 3]),
+                "c": (DataType.STRING, ["X", "Y", "X"]),
+                "v": (DataType.BOOLEAN, [True, False, True]),
+            }
+        )
+        fs = make_feature_set(
+            f"v__expanding_{agg_type}", partition_by=["region"], order_by="ts", mask=("c", "equal", "X")
+        )
+        with pytest.raises(ValueError, match=r"cannot compute .* over bool column"):
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)
 
 
 class TestPandasFrameAggregateNullableInt(PandasNullableIntTestMixin, TestPandasFrameAggregate):

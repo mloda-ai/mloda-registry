@@ -138,7 +138,9 @@ def widen_source(series: Any, agg_type: str) -> Any:
 
 
 def restore_dtype(column: Any, dtype: Any) -> Any:
-    """*column* cast back to *dtype*, unless it holds a null."""
+    """*column* cast back to *dtype*; a numpy dtype is skipped when the column holds a null."""
+    if isinstance(pd.api.types.pandas_dtype(dtype), pd.api.extensions.ExtensionDtype):
+        return column.astype(dtype)
     return column if column.isna().any() else column.astype(dtype)
 
 

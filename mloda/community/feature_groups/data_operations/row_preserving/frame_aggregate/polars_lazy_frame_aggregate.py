@@ -15,7 +15,12 @@ from mloda.community.feature_groups.data_operations.errors import (
 )
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null, sum_source
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    float_source,
+    nan_skipping_extreme,
+    nan_to_null,
+    sum_source,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
     time_rule_knob_in_effect,
@@ -146,19 +151,21 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 )
             elif agg_type == "std":
                 expr = (
-                    col.rolling_std(window_size=window, min_samples=1, ddof=0)
+                    float_source(col, source_dtype)
+                    .rolling_std(window_size=window, min_samples=1, ddof=0)
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "var":
                 expr = (
-                    col.rolling_var(window_size=window, min_samples=1, ddof=0)
+                    float_source(col, source_dtype)
+                    .rolling_var(window_size=window, min_samples=1, ddof=0)
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "median":
                 expr = (
-                    nan_to_null(col, source_dtype)
+                    float_source(nan_to_null(col, source_dtype), source_dtype)
                     .rolling_median(window_size=window, min_samples=1)
                     .pipe(_over, partition_by)
                     .alias(feature_name)
@@ -287,19 +294,21 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 )
             elif agg_type == "std":
                 expr = (
-                    col.rolling_std_by(by_col, window_size=window_str, ddof=0, closed="right")
+                    float_source(col, source_dtype)
+                    .rolling_std_by(by_col, window_size=window_str, ddof=0, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "var":
                 expr = (
-                    col.rolling_var_by(by_col, window_size=window_str, ddof=0, closed="right")
+                    float_source(col, source_dtype)
+                    .rolling_var_by(by_col, window_size=window_str, ddof=0, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "median":
                 expr = (
-                    nan_to_null(col, source_dtype)
+                    float_source(nan_to_null(col, source_dtype), source_dtype)
                     .rolling_median_by(by_col, window_size=window_str, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)

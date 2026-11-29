@@ -198,20 +198,21 @@ def _window_sweep() -> Iterator[PinningRow]:
 
 def _frame_sweep() -> Iterator[PinningRow]:
     for source, data_type, values, agg, out_type in sweep_cases(FRAME_SWEEP_AGGS):
-        frames: list[tuple[str, Callable[[int], tuple[Any, ...]]]] = [
-            (f"{source}__expanding_{agg}", lambda i: values[: i + 1])
-        ]
-        if agg in ("sum", "avg"):
-            frames.append((f"{source}__{agg}_rolling_2", lambda i: values[max(0, i - 1) : i + 1]))
-        for feature, frame in frames:
+        frames: tuple[tuple[str, Callable[[int], tuple[Any, ...]], bool], ...] = (
+            (f"{source}__expanding_{agg}", lambda i: values[: i + 1], False),
+            (f"{source}__{agg}_rolling_2", lambda i: values[max(0, i - 1) : i + 1], False),
+            (f"{source}__{agg}_2_day_window", lambda i: values[max(0, i - 1) : i + 1], True),
+        )
+        for feature, frame, timed in frames:
+            order: tuple[DataType, tuple[Any, ...]] = (
+                (_TS, tuple(_utc(2023, 1, i + 1) for i in range(len(values))))
+                if timed
+                else (_I, tuple(range(len(values))))
+            )
             yield PinningRow(
                 case="sweep",
                 feature=feature,
-                inputs={
-                    "region": (_S, ("a",) * len(values)),
-                    "ts": (_I, tuple(range(len(values)))),
-                    source: (data_type, values),
-                },
+                inputs={"region": (_S, ("a",) * len(values)), "ts": order, source: (data_type, values)},
                 expected={feature: (out_type, tuple(aggregate(list(frame(i)), agg) for i in range(len(values))))},
                 context=_BY_REGION_ORDER_TS,
             )

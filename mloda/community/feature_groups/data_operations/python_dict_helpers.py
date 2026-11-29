@@ -205,7 +205,10 @@ def reduce_agg(agg_type: str, values: list[Any]) -> Any:
         return non_null[-1] if non_null else None
     if agg_type == "median":
         finite = [v for v in non_null if not is_nan(v)]
-        return float(statistics.median(finite)) if finite else None
+        if not finite:
+            return None
+        med = statistics.median(finite)
+        return float(med) if isinstance(med, int) and not isinstance(med, bool) else med
     if agg_type in VARIANCE_DDOF:
         return variance(non_null, ddof=VARIANCE_DDOF[agg_type], as_std=agg_type in STD_AGG_TYPES)
 

@@ -249,3 +249,8 @@ class TestRestoreDtype:
         result = restore_dtype(column, "int32")
         assert str(result.dtype) == "float64"
         assert result.isna().tolist() == [False, True]
+
+    def test_column_with_null_is_cast_to_a_nullable_extension_dtype(self) -> None:
+        result = restore_dtype(pd.Series([1.0, None], dtype="float64"), "Int8")
+        assert str(result.dtype) == "Int8"
+        assert result.isna().tolist() == [False, True]
