@@ -82,7 +82,7 @@ For quick iteration during development, you can run only the tests. Note that th
 pytest -n 2
 ```
 
-`tox -e pyarrow14` runs the per-backend `test_pyarrow*` data-operation suites at the declared PyArrow 14.0.1 minimum.
+`tox -e pyarrow14` runs the per-backend `test_pyarrow*` data-operation suites at the declared PyArrow 14.0.1 minimum. On Windows the env first downloads the hash-pinned IANA text timezone database pyarrow 14 needs (so the first run needs network); bump the pins in `scripts/pyarrow_tzdb.py` with the locked `tzdata`.
 
 ## Ways to Contribute
 

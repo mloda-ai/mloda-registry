@@ -5,10 +5,23 @@ only scans the mloda/ tree.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import os
+import sys
+from collections.abc import Iterator, Mapping
 
 import pytest
 from mloda.core.runtime.flight.runner_flight_server import ParallelRunnerFlightServer
+
+
+def point_pyarrow_at_tzdb(platform: str, environ: Mapping[str, str]) -> None:
+    """On Windows, point pyarrow at the text timezone database named by MLODA_PYARROW_TZDB (pyarrow 14 needs it)."""
+    if platform == "win32" and environ.get("MLODA_PYARROW_TZDB"):
+        import pyarrow
+
+        pyarrow.set_timezone_db_path(environ["MLODA_PYARROW_TZDB"])
+
+
+point_pyarrow_at_tzdb(sys.platform, os.environ)
 
 
 @pytest.fixture(scope="module")

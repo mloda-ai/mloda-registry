@@ -1191,6 +1191,7 @@ version = "0.15.0"
 source = { editable = "mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate" }
 dependencies = [
     { name = "mloda-community-data-operations" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 
 [package.optional-dependencies]
@@ -1232,6 +1233,7 @@ requires-dist = [
     { name = "pyarrow", marker = "extra == 'duckdb'", specifier = ">=14.0.1" },
     { name = "pyarrow", marker = "extra == 'sqlite'", specifier = ">=14.0.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 provides-extras = ["dev", "sqlite", "python-dict", "duckdb", "polars", "pandas", "all"]
 
@@ -2195,6 +2197,7 @@ dependencies = [
     { name = "mloda" },
     { name = "packaging" },
     { name = "pytest" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 
 [package.optional-dependencies]
@@ -2232,6 +2235,7 @@ requires-dist = [
     { name = "pyarrow", marker = "extra == 'pyarrow'", specifier = ">=14.0.1" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 provides-extras = ["dev", "pyarrow", "otel", "openlineage", "binary-model"]
 

@@ -161,7 +161,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-frame-aggregate]
 description = "Frame aggregate feature group (rolling, cumulative, expanding, time window, row-preserving)"
 keywords = ["rolling-window", "window-functions"]
-dependencies = ["mloda-community-data-operations>={version}"]
+dependencies = ["mloda-community-data-operations>={version}", "tzdata; sys_platform == 'win32'"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate"
 published = true
 optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.38"], pandas = ["pandas>=2.2"], all = ["pyarrow>=14.0.1", "polars>=1.38", "pandas>=2.2", "duckdb<3"] }
@@ -360,7 +360,7 @@ py_typed = true
 [packages.mloda-testing]
 description = "Test utilities for mloda plugin development"
 keywords = ["testing", "pytest"]
-dependencies = ["{core_dependency}", "pytest>=9.0.3", "packaging>=22"]
+dependencies = ["{core_dependency}", "pytest>=9.0.3", "packaging>=22", "tzdata; sys_platform == 'win32'"]
 path = "mloda/testing"
 published = true
 optional_dependencies = { dev = ["pytest>=9.0.3", "pyarrow>=14.0.1"], pyarrow = ["pyarrow>=14.0.1"], otel = ["opentelemetry-sdk>=1.30,<2", "pyarrow>=14.0.1"], openlineage = ["openlineage-python>=1.36,<2", "pyarrow>=14.0.1"], binary-model = ["pyarrow>=25", "mloda-community-binary-model>={version}"] }
