@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
-from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
 from mloda.user import Options
 from mloda.user.polars import PolarsLazyDataFrame
 
@@ -18,8 +18,10 @@ from mloda.community.feature_groups.data_operations.mask_utils import apply_pola
 from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_knob_in_effect,
     time_rule_zone,
     unfixed_window_error,
+    unsupported_time_rule_error,
 )
 
 _CUMULATIVE_AGG_TYPES = {"sum", "min", "max", "count", "avg"}
@@ -50,7 +52,10 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """Polars cumulative/expanding frames exclude std/var/median; rolling/time support all."""
         cumulative = frozenset(_CUMULATIVE_AGG_TYPES)
         return FrameAggregateFeatureGroup.frame_accepts(
-            feature_name, options, agg_types_by_frame={"cumulative": cumulative, "expanding": cumulative}
+            feature_name,
+            options,
+            agg_types_by_frame={"cumulative": cumulative, "expanding": cumulative},
+            month_end_raise=False,
         )
 
     @classmethod
@@ -66,6 +71,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_size: int | None = None,
         frame_unit: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
+        time_rule: TimeRule = DEFAULT_TIME_RULE,
     ) -> pl.LazyFrame:
         taken = set(data.collect_schema().names()) | {feature_name}
         rn_col = unique_helper_name("__mloda_rn__", taken)
@@ -181,63 +187,81 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             schema = sorted_data.collect_schema()
             ts_dtype = schema[order_by]
             tz = getattr(ts_dtype, "time_zone", None)
-            zone = None if DEFAULT_TIME_RULE.clock(unit) == "elapsed" else time_rule_zone(tz)
+            named_zone = time_rule_zone(tz) if time_rule.clock(unit) == "calendar" else None
+            knob = time_rule_knob_in_effect(time_rule, unit, named_zone)
+            if knob is not None:
+                raise unsupported_time_rule_error("Polars", order_by, named_zone, unit, knob, getattr(time_rule, knob))
+            zone = named_zone
+            target_dtype = pl.Datetime("ns", time_zone=tz)
+            stamp_ns = pl.col(order_by).cast(target_dtype).dt.timestamp("ns")
             # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
-            checks = [pl.col(order_by).is_null().sum().alias("nulls")]
-            if zone is not None and DEFAULT_TIME_RULE.fixed_ns(size, unit, zone) is None:
+            checks = [
+                pl.col(order_by).is_null().sum().alias("nulls"),
+                _over(pl.len(), partition_by).max().alias("max_rows"),
+                # Count of powers of ten (10**1..10**9) that divide every stamp: the stamp grid.
+                pl.sum_horizontal(*[(stamp_ns % 10**k == 0).all().cast(pl.Int64) for k in range(1, 10)]).alias("grid"),
+            ]
+            if zone is not None and time_rule.fixed_ns(size, unit, zone) is None:
                 start = pl.col(order_by).dt.offset_by(f"-{size}{unit_code}")
                 checks.append((start < _over(start.shift(1), partition_by)).any().alias("steps_back"))
-            null_count, *steps_back = sorted_data.select(checks).collect().row(0)
+            stats = sorted_data.select(checks).collect().row(0, named=True)
             # polars rolling_*_by(ts) panics on null order_by values: raise a clean ValueError instead.
-            if null_count:
+            if stats["nulls"]:
                 raise ValueError(
                     f"Polars frame aggregate (time frame): order_by column {order_by!r} "
                     "contains null values, which polars rolling_*_by() does not support. "
                     "See known-divergences.md."
                 )
-            if any(steps_back):
+            if stats.get("steps_back"):
                 raise unfixed_window_error("Polars", order_by, str(tz), unit)
-            # Peer handling: polars ``rolling_*_by`` with ``closed="both"`` is value-based
-            # and includes every row whose ``by`` value equals the current row's value,
-            # even peers that come later in physical position. The reference uses
-            # ``rows[:pos+1]`` after a stable sort, excluding later peers. To match, add a
-            # 1-nanosecond offset proportional to physical row position (cast to ns precision
-            # first so the offset is representable) and extend the window by N nanoseconds
-            # so a peer exactly at the lower bound is not lost to the offset.
-            target_dtype = pl.Datetime("ns", time_zone=tz)
-            row_count = sorted_data.select(pl.len()).collect().item()
+            # Peer handling: polars ``rolling_*_by`` is value-based and includes every row whose ``by`` value
+            # equals the current row's, even later peers. The reference uses ``rows[:pos+1]`` after a stable
+            # sort, so add a 1-nanosecond offset per row position within its partition to the ns-cast stamp.
+            # With N rows in the largest partition every offset is below m, the smallest power of ten above
+            # N - 1. Spans and zone shifts are whole seconds, so on an m-ns stamp grid a row inside a window
+            # is at least m ns past its start and the offset cannot move it across the start; refuse otherwise.
+            max_rows = stats["max_rows"] or 0
+            tie_scale = len(str(max_rows - 1)) if max_rows > 1 else 0
+            if tie_scale > stats["grid"]:
+                raise ValueError(
+                    f"Polars frame aggregate (time frame): order_by column {order_by!r} has a partition of "
+                    f"{max_rows} rows whose timestamps are not all multiples of 10**{tie_scale} ns, so the "
+                    "per-row tie-break offset could move a row across the window start. "
+                    "Use DuckDB or PythonDict, or coarser timestamps."
+                )
             sorted_data = sorted_data.with_columns(
                 pl.col(order_by)
                 .cast(target_dtype)
-                .add(pl.duration(nanoseconds=pl.int_range(pl.len()).cast(pl.Int64)))
+                .add(pl.duration(nanoseconds=_over(pl.int_range(pl.len()), partition_by).cast(pl.Int64)))
                 .alias(synth_ts_col)
             )
             by_col = synth_ts_col
-            window_str = f"{size}{unit_code}{row_count}ns"
-            # closed="both" matches reference semantics: window is [ts - size, ts] inclusive.
+            fixed_ns = time_rule.fixed_ns(size, unit, None)
+            window_str = f"{fixed_ns}ns" if time_rule.clock(unit) == "elapsed" and fixed_ns else f"{size}{unit_code}"
+            # closed="right" matches reference semantics: window is (ts - size, ts].
             # rolling_sum_by can sum an all-null window to 0, so a non-null-count guard
             # maps an all-null window back to null; count reuses the same rolling count.
             non_null_count = (
-                col.is_not_null().cast(pl.Int64).rolling_sum_by(by_col, window_size=window_str, closed="both")
+                col.is_not_null().cast(pl.Int64).rolling_sum_by(by_col, window_size=window_str, closed="right")
             )
             if agg_type == "sum":
                 expr = (
                     pl.when(non_null_count > 0)
-                    .then(col.rolling_sum_by(by_col, window_size=window_str, closed="both"))
+                    .then(col.rolling_sum_by(by_col, window_size=window_str, closed="right"))
                     .otherwise(None)
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "avg":
                 expr = (
-                    col.rolling_mean_by(by_col, window_size=window_str, closed="both")
+                    col.rolling_mean_by(by_col, window_size=window_str, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "min":
                 expr = (
                     nan_skipping_extreme(
-                        lambda c: c.rolling_min_by(by_col, window_size=window_str, closed="both"),
+                        lambda c: c.rolling_min_by(by_col, window_size=window_str, closed="right"),
                         col,
                         source_dtype,
                     )
@@ -247,7 +271,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             elif agg_type == "max":
                 expr = (
                     nan_skipping_extreme(
-                        lambda c: c.rolling_max_by(by_col, window_size=window_str, closed="both"),
+                        lambda c: c.rolling_max_by(by_col, window_size=window_str, closed="right"),
                         col,
                         source_dtype,
                     )
@@ -256,20 +280,20 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 )
             elif agg_type == "std":
                 expr = (
-                    col.rolling_std_by(by_col, window_size=window_str, ddof=0, closed="both")
+                    col.rolling_std_by(by_col, window_size=window_str, ddof=0, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "var":
                 expr = (
-                    col.rolling_var_by(by_col, window_size=window_str, ddof=0, closed="both")
+                    col.rolling_var_by(by_col, window_size=window_str, ddof=0, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )
             elif agg_type == "median":
                 expr = (
                     nan_to_null(col, source_dtype)
-                    .rolling_median_by(by_col, window_size=window_str, closed="both")
+                    .rolling_median_by(by_col, window_size=window_str, closed="right")
                     .pipe(_over, partition_by)
                     .alias(feature_name)
                 )

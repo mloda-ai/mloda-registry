@@ -5,7 +5,7 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -25,6 +25,8 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import Polar
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
     config_frame_options,
+    time_frame_options,
+    time_rule_knob_case_ids,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -44,6 +46,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
         # rolling_*_by never moves a window start back, and polars cannot hold a +05:30 offset.
+        # A gap, repeated or month_end knob that can move the bound is refused too.
         return frozenset(
             {
                 "starts_back_bound_in_gap",
@@ -52,7 +55,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
                 "fixed_offset_month",
                 "fixed_offset_month_start",
             }
-        )
+        ) | time_rule_knob_case_ids(frozenset({"gap", "repeated", "month_end"}))
 
     @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
@@ -61,6 +64,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             ("value__std_rolling_3", Options()),
             ("value__var_rolling_3", Options()),
             ("value__median_7_day_window", Options()),
+            ("value_time_frame", time_frame_options("month")),
             *(("value_frame", config_frame_options(t, "rolling")) for t in ("std", "var", "median")),
         )
 
@@ -73,6 +77,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             ("value__expanding_std", Options()),
             ("value__expanding_var", Options()),
             ("value__expanding_median", Options()),
+            ("value_time_frame", time_frame_options("month", {"month_end": "raise"})),
             *(
                 ("value_frame", config_frame_options(t, ft))
                 for t in ("std", "var", "median")
@@ -100,6 +105,43 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             calculate_with(self.implementation_class(), self.create_test_data(table), fs)
         assert "'ts'" in str(exc.value)
         assert "America/New_York" in str(exc.value)
+
+    def test_large_partition_on_a_fine_stamp_grid_is_rejected(self) -> None:
+        """A partition over 1000 rows with microsecond stamps could lose a window row to the tie offset: rejected."""
+        base = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        rows = 1500
+        stamps = [base + timedelta(microseconds=1)] + [base + timedelta(seconds=1)] * rows
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * (rows + 1)),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, stamps),
+                "value": (DataType.INT64, [1] * (rows + 1)),
+            }
+        )
+        fs = make_feature_set("value__sum_1_second_window", ["region"], "ts")
+
+        with pytest.raises(ValueError) as exc:
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        assert "'ts'" in str(exc.value)
+
+    def test_large_partition_on_whole_second_stamps_matches_reference(self) -> None:
+        """The same row count on whole-second stamps is on a coarse grid, so polars computes it exactly."""
+        base = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        rows = 1100
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * rows),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, [base + timedelta(seconds=i // 2) for i in range(rows)]),
+                "value": (DataType.INT64, list(range(rows))),
+            }
+        )
+        feature_name = "value__sum_3_second_window"
+        fs = make_feature_set(feature_name, ["region"], "ts")
+
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+
+        assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)
 
     def test_interleaved_partitions_whose_global_window_start_steps_back(self) -> None:
         """Per partition the 1-day window start never steps back, so polars computes it and matches the reference."""

@@ -5,12 +5,16 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
+from datetime import timedelta, timezone, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from mloda.provider import (
+    DEFAULT_TIME_RULE,
     FeatureChainParserMixin,
     FeatureSet,
+    TimeRule,
     collect_match_rejections,
     is_match_abort,
 )
@@ -21,14 +25,18 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
     _AGGREGATION_TYPES,
     FrameAggregateFeatureGroup,
     _resolve_frame_agg_type,
+    time_rule_knob_in_effect,
 )
 from mloda.testing.feature_groups.data_operations.helpers import load_implementation, make_feature_set
 from mloda.testing.feature_groups.data_operations.match_validation import MatchValidationTestBase, TokenCase
 from mloda.testing.feature_groups.data_operations.operation_group import ImplSpec, OperationGroupTestBase
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
+    TIME_RULE_WINDOW_CASES,
     FrameAggregateTestBase,
+    _case_zone,
     config_frame_options,
     time_frame_options,
+    time_rule_knob_case_ids,
 )
 from mloda.testing.operation_group_shape import Probe
 
@@ -415,8 +423,18 @@ class TestConfigBasedFrameSizeValidation:
             ({"frame_type": "cumulative", "frame_size": 3}, "frame_size", "cumulative"),
             ({"frame_type": "expanding", "frame_unit": "day"}, "frame_unit", "expanding"),
             ({"frame_type": "rolling", "frame_size": 3, "frame_unit": "day"}, "frame_unit", "rolling"),
+            ({"frame_type": "cumulative", "time_rule": {"gap": "raise"}}, "time_rule", "cumulative"),
+            ({"frame_type": "expanding", "time_rule": {"gap": "raise"}}, "time_rule", "expanding"),
+            ({"frame_type": "rolling", "frame_size": 3, "time_rule": {"gap": "raise"}}, "time_rule", "rolling"),
         ],
-        ids=["cumulative_size", "expanding_unit", "rolling_unit"],
+        ids=[
+            "cumulative_size",
+            "expanding_unit",
+            "rolling_unit",
+            "cumulative_time_rule",
+            "expanding_time_rule",
+            "rolling_time_rule",
+        ],
     )
     def test_own_unused_frame_option_raises(self, overrides: dict[str, Any], key: str, frame_type: str) -> None:
         with pytest.raises(ValueError, match=rf"option '{key}'.*'{frame_type}'.*remove") as exc_info:
@@ -731,6 +749,9 @@ class TestFrameNameAgreement:
             ("sales__cumsum", "frame_unit", "day", "cumulative"),
             ("sales__expanding_avg", "frame_unit", "day", "expanding"),
             ("sales__sum_rolling_3", "frame_unit", "day", "rolling"),
+            ("sales__cumsum", "time_rule", {"calendar_units": "fixed_length"}, "cumulative"),
+            ("sales__expanding_avg", "time_rule", {"calendar_units": "fixed_length"}, "expanding"),
+            ("sales__sum_rolling_3", "time_rule", {"calendar_units": "fixed_length"}, "rolling"),
         ],
     )
     @pytest.mark.parametrize("placement", ["group", "context"])
@@ -772,6 +793,59 @@ class TestFrameNameAgreement:
         )
         with pytest.raises(ValueError, match=r"option 'frame_type' is .* but the feature name encodes 'cumulative'"):
             FrameAggregateFeatureGroup.match_feature_group_criteria("sales__cumsum", options, None)
+
+
+class TestTimeRuleOption:
+    """The time_rule group option is validated at match time and belongs to time frames only."""
+
+    _BASE = {"partition_by": ["region"], "order_by": "timestamp"}
+
+    @pytest.mark.parametrize(
+        "group",
+        [
+            {},
+            {"time_rule": None},
+            {"time_rule": {"calendar_units": "fixed_length"}},
+            {"time_rule": {"gap": "raise", "repeated": "later", "month_end": "raise"}},
+            {
+                "time_rule": {
+                    "calendar_units": "wall_clock",
+                    "gap": "forward",
+                    "repeated": "source",
+                    "month_end": "clamp",
+                }
+            },
+        ],
+        ids=["absent", "none", "fixed_length", "several_knobs", "explicit_defaults"],
+    )
+    def test_accepts_valid_time_rule_on_a_time_frame(self, group: dict[str, Any]) -> None:
+        options = Options(group=group, context=dict(self._BASE))
+        assert FrameAggregateFeatureGroup.match_feature_group_criteria("sales__sum_3_day_window", options, None) is True
+
+    @pytest.mark.parametrize(
+        "value",
+        [{"timezone": "UTC"}, {"gap": "bogus"}, "fixed_length", ["gap"]],
+        ids=["unknown_knob", "bad_knob_value", "string", "list"],
+    )
+    def test_rejects_invalid_time_rule_on_a_time_frame(self, value: Any) -> None:
+        options = Options(group={"time_rule": value}, context=dict(self._BASE))
+        assert (
+            FrameAggregateFeatureGroup.match_feature_group_criteria("sales__sum_3_day_window", options, None) is False
+        )
+
+    def test_accepts_valid_time_rule_on_the_config_path(self) -> None:
+        options = Options(
+            group={"time_rule": {"month_end": "raise"}},
+            context={
+                "aggregation_type": "sum",
+                "frame_type": "time",
+                "frame_size": 1,
+                "frame_unit": "month",
+                "in_features": "sales",
+                **self._BASE,
+            },
+        )
+        assert FrameAggregateFeatureGroup.match_feature_group_criteria("my_result", options, None) is True
 
 
 #: Each frame name shape, its configuration equivalent, and the same shape with a malformed agg token.
@@ -870,6 +944,20 @@ class TestExtractParams:
         assert params["frame_size"] == 3
         assert params["partition_by"] == ["region"]
         assert params["order_by"] == "ts"
+        assert params["time_rule"] == DEFAULT_TIME_RULE
+
+    def test_extract_time_rule_from_name(self) -> None:
+        from mloda.user import Feature
+
+        feature = Feature(
+            "sales__sum_3_day_window",
+            options=Options(
+                group={"time_rule": {"calendar_units": "fixed_length"}},
+                context={"partition_by": ["region"], "order_by": "ts"},
+            ),
+        )
+        params = FrameAggregateFeatureGroup._extract_params(feature)
+        assert params["time_rule"] == TimeRule(calendar_units="fixed_length")
 
     def test_extract_from_config(self) -> None:
         from mloda.user import Feature
@@ -891,6 +979,28 @@ class TestExtractParams:
         assert params["agg_type"] == "avg"
         assert params["frame_type"] == "expanding"
         assert params["partition_by"] == ["region"]
+        assert params["time_rule"] == DEFAULT_TIME_RULE
+
+    def test_extract_time_rule_from_config(self) -> None:
+        from mloda.user import Feature
+
+        feature = Feature(
+            "my_result",
+            options=Options(
+                group={"time_rule": {"month_end": "raise"}},
+                context={
+                    "aggregation_type": "sum",
+                    "frame_type": "time",
+                    "frame_size": 1,
+                    "frame_unit": "month",
+                    "in_features": "sales",
+                    "partition_by": ["region"],
+                    "order_by": "ts",
+                },
+            ),
+        )
+        params = FrameAggregateFeatureGroup._extract_params(feature)
+        assert params["time_rule"] == TimeRule(month_end="raise")
 
     def test_extract_from_name_without_order_by_raises(self) -> None:
         """The order_by backstop sits above the name/config branch, so the name path hits it too."""
@@ -1210,3 +1320,78 @@ class TestImplementationAccepts:
         assert impl.accepts("value__cumstd", _ROLLING_OPTIONS)
         assert impl.accepts("value_time_frame", time_frame_options("year"))
         assert impl.accepts("value_frame", config_frame_options("median", "cumulative"))
+
+
+_NY = ZoneInfo("America/New_York")
+_FIXED = timezone(timedelta(hours=5))
+
+
+class TestTimeRuleKnobInEffect:
+    """Which non-default knob can move a window bound, given the rule, unit and zone."""
+
+    @pytest.mark.parametrize("rule", [TimeRule(gap="raise"), TimeRule(repeated="later")], ids=["gap", "repeated"])
+    @pytest.mark.parametrize("zone", [None, _FIXED], ids=["naive", "fixed_offset"])
+    def test_zone_knobs_are_inert_without_a_named_zone(self, rule: TimeRule, zone: tzinfo | None) -> None:
+        assert time_rule_knob_in_effect(rule, "day", zone) is None
+
+    @pytest.mark.parametrize(
+        ("rule", "unit"),
+        [
+            (TimeRule(gap="raise", repeated="raise"), "hour"),
+            (TimeRule(calendar_units="fixed_length", gap="raise", repeated="raise"), "day"),
+            (TimeRule(calendar_units="fixed_length", month_end="raise"), "month"),
+        ],
+        ids=["hour", "fixed_length_day", "fixed_length_month"],
+    )
+    def test_elapsed_clock_has_no_knob_in_effect(self, rule: TimeRule, unit: str) -> None:
+        assert time_rule_knob_in_effect(rule, unit, _NY) is None
+
+    @pytest.mark.parametrize(("unit", "expected"), [("month", "month_end"), ("year", "month_end"), ("day", None)])
+    def test_month_end_raise_matters_on_month_and_year_only(self, unit: str, expected: str | None) -> None:
+        assert time_rule_knob_in_effect(TimeRule(month_end="raise"), unit, None) == expected
+
+    @pytest.mark.parametrize("repeated", ["earlier", "later", "raise"])
+    def test_repeated_in_a_named_zone(self, repeated: str) -> None:
+        assert time_rule_knob_in_effect(TimeRule(repeated=repeated), "day", _NY) == "repeated"
+
+    def test_gap_in_a_named_zone(self) -> None:
+        assert time_rule_knob_in_effect(TimeRule(gap="raise"), "day", _NY) == "gap"
+
+
+class TestFrameAcceptsMonthEndRaise:
+    """With ``month_end_raise=False``, ``frame_accepts`` declines month_end="raise" on a calendar month or year."""
+
+    @staticmethod
+    def _accepts(unit: str, time_rule: dict[str, str] | None) -> bool:
+        return FrameAggregateFeatureGroup.frame_accepts(
+            "value_time_frame", time_frame_options(unit, time_rule), month_end_raise=False
+        )
+
+    @pytest.mark.parametrize("unit", ["month", "year"])
+    def test_declines_calendar_month_end_raise(self, unit: str) -> None:
+        assert self._accepts(unit, {"month_end": "raise"}) is False
+
+    @pytest.mark.parametrize("unit", ["month", "year"])
+    def test_accepts_fixed_length_month_end_raise(self, unit: str) -> None:
+        assert self._accepts(unit, {"month_end": "raise", "calendar_units": "fixed_length"}) is True
+
+    def test_accepts_day_window_with_month_end_raise(self) -> None:
+        assert self._accepts("day", {"month_end": "raise"}) is True
+
+    def test_accepts_invalid_time_rule_for_the_match_guard_to_reject(self) -> None:
+        assert self._accepts("month", {"month_end": "bogus"}) is True
+
+    def test_accepts_month_window_without_time_rule(self) -> None:
+        assert self._accepts("month", None) is True
+
+
+class TestTimeRuleKnobParity:
+    """The kit's case-id helper and the production knob helper must agree case by case."""
+
+    def test_knob_case_ids_match_the_production_helper(self) -> None:
+        knobs = frozenset({"gap", "repeated", "month_end"})
+        production = frozenset(
+            c.id for c in TIME_RULE_WINDOW_CASES if time_rule_knob_in_effect(c.rule, c.unit, _case_zone(c)) is not None
+        )
+        assert production
+        assert time_rule_knob_case_ids(knobs) == production

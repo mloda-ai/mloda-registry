@@ -3,7 +3,7 @@
 Builds per-partition-group row lists (stable-sorted by ``order_by``, nulls
 last), then for each row computes a window of prior/current rows per the
 frame type and reduces it with the requested aggregation type. Time windows
-start at core's ``DEFAULT_TIME_RULE.shift`` and compare UTC instants.
+are left-open: they start at core's ``TimeRule.shift`` and compare UTC instants.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
 from mloda.user.python_dict import (
     PythonDictFramework,
     row_count,
@@ -71,6 +71,7 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_size: int | None = None,
         frame_unit: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
+        time_rule: TimeRule = DEFAULT_TIME_RULE,
     ) -> dict[str, list[Any]]:
         if frame_type not in FrameAggregateFeatureGroup.SUPPORTED_FRAME_TYPES:
             raise unsupported_frame_type_error(
@@ -112,7 +113,9 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 elif frame_type in ("cumulative", "expanding"):
                     window = [r[2] for r in rows[: pos + 1]]
                 elif frame_type == "time":
-                    window = cls._time_window(rows, pos, order_val, frame_size or 1, str(frame_unit or "day"))
+                    window = cls._time_window(
+                        rows, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule
+                    )
                 else:  # pragma: no cover - guarded by the SUPPORTED_FRAME_TYPES check above
                     raise unsupported_frame_type_error(
                         frame_type, FrameAggregateFeatureGroup.SUPPORTED_FRAME_TYPES, framework="PythonDict"
@@ -132,6 +135,7 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         current_order: Any,
         size: int,
         unit: str,
+        time_rule: TimeRule,
     ) -> list[Any]:
         """Collect values within a time-based window ending at the current row.
 
@@ -140,9 +144,9 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if current_order is None or is_nan(current_order):
             return [rows[pos][2]]
 
-        window_start = _instant(DEFAULT_TIME_RULE.shift(current_order, -size, unit))
+        window_start = _instant(time_rule.shift(current_order, -size, unit))
 
-        return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) >= window_start]
+        return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) > window_start]
 
     @classmethod
     def _reduce_window(cls, values: list[Any], agg_type: str) -> Any:

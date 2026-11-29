@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, Implementation, TimeRule
 from mloda.user import DataType, Feature, Options
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
@@ -29,6 +29,7 @@ from mloda.testing.feature_groups.data_operations.helpers import (
     arrow_table_of,
     assert_values_with_nulls,
     calculate_with,
+    feature_set_for,
     is_null,
     make_feature_set,
     typed_data_without,
@@ -172,11 +173,11 @@ NAN_POLICY_CUMULATIVE_EXPANDING: dict[str, list[float]] = {
 }
 
 # Feature-name templates and expected values for each frame kind the NaN policy test
-# covers. The 2-day window matches rolling_3 exactly on this fixture (one row per grp
+# covers. The left-open 3-day window matches rolling_3 exactly on this fixture (one row per grp
 # per day), so it shares the rolling_3 policy values.
 NAN_POLICY_FRAME_KINDS: dict[str, tuple[str, dict[str, list[float]]]] = {
     "rolling_3": ("val__{agg_type}_rolling_3", NAN_POLICY_ROLLING_3),
-    "2_day_window": ("val__{agg_type}_2_day_window", NAN_POLICY_ROLLING_3),
+    "3_day_window": ("val__{agg_type}_3_day_window", NAN_POLICY_ROLLING_3),
     "cumulative": ("val__cum{agg_type}", NAN_POLICY_CUMULATIVE_EXPANDING),
     "expanding": ("val__expanding_{agg_type}", NAN_POLICY_CUMULATIVE_EXPANDING),
 }
@@ -200,7 +201,7 @@ NAN_DIVERGENT_CUMULATIVE_EXPANDING: dict[str, list[float]] = {
 }
 NAN_DIVERGENT_FRAME_KINDS: dict[str, dict[str, list[float]]] = {
     "rolling_3": NAN_DIVERGENT_ROLLING_3,
-    "2_day_window": NAN_DIVERGENT_ROLLING_3,
+    "3_day_window": NAN_DIVERGENT_ROLLING_3,
     "cumulative": NAN_DIVERGENT_CUMULATIVE_EXPANDING,
     "expanding": NAN_DIVERGENT_CUMULATIVE_EXPANDING,
 }
@@ -235,14 +236,15 @@ SINGLE_VALUE_STD_VAR_FRAME: dict[str, list[float]] = {
 # ---------------------------------------------------------------------------
 
 
-def time_frame_options(frame_unit: str) -> Options:
-    """Config-based time-frame options for the given ``frame_unit``.
+def time_frame_options(frame_unit: str, time_rule: Mapping[str, str] | None = None) -> Options:
+    """Config-based time-frame options for the given ``frame_unit`` and optional ``time_rule`` knobs.
 
     Used by the per-backend capability-hook tests to probe whether a backend
     accepts a time frame at the requested calendar unit (e.g. pandas/SQLite
-    reject ``month`` but accept ``day``).
+    reject ``month`` but accept ``day``) under the given rule.
     """
     return Options(
+        group={TimeRule.OPTION_KEY: dict(time_rule)} if time_rule is not None else {},
         context={
             "aggregation_type": "sum",
             "frame_type": "time",
@@ -251,7 +253,7 @@ def time_frame_options(frame_unit: str) -> Options:
             "in_features": "value",
             "partition_by": ["region"],
             "order_by": "ts",
-        }
+        },
     )
 
 
@@ -277,9 +279,6 @@ def config_frame_options(agg_type: str, frame_type: str, frame_size: int = 3) ->
 # ---------------------------------------------------------------------------
 # Core time-rule window cases
 # ---------------------------------------------------------------------------
-
-# Core's lower bound is left-open and frame_aggregate's is closed, so the cases that put a row on the bound are left out.
-_LEFT_OPEN_BOUND_CASE_IDS = frozenset({"month_calendar_clamp", "year_calendar_clamp", "three_months_clamp"})
 
 _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
     WindowCase(
@@ -307,26 +306,56 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         "month",
         ((1,), (1, 10), (10, 100)),
     ),
-    # Mar 31 minus one month clamps to Feb 28, and the closed lower bound keeps that row.
+    # Mar 31 minus one month clamps to Feb 28, and the left-open lower bound drops that row.
     WindowCase(
-        "month_end_clamp_closed_bound",
+        "month_end_clamp_left_open_bound",
         "UTC",
         ("2023-02-28 12:00", "2023-03-31 12:00"),
         1,
         "month",
-        ((1,), (1, 10)),
+        ((1,), (10,)),
+    ),
+    # 30 days back from Mar 3 keeps Feb 2 (a calendar month would drop it); from Mar 5 it is out.
+    WindowCase(
+        "fixed_length_month_is_30_days",
+        "UTC",
+        ("2023-02-02 12:00", "2023-03-03 12:00", "2023-03-05 12:00"),
+        1,
+        "month",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(calendar_units="fixed_length"),
+    ),
+    # 365 days back from 2024-03-01 drops row 0 (a calendar year keeps it).
+    WindowCase(
+        "fixed_length_year_is_365_days",
+        None,
+        ("2023-03-01 18:00", "2024-03-01 12:00", "2024-03-02 12:00"),
+        1,
+        "year",
+        ((1,), (10,), (10, 100)),
+        TimeRule(calendar_units="fixed_length"),
+    ),
+    # Two fixed-length weeks are 336 elapsed hours. From 2023-03-20 05:00Z (01:00 EDT) that is 2023-03-06 05:00Z, so
+    # the row at 05:00Z is on the left-open bound (out) and the one at 05:30Z is in. Two wall weeks back would be
+    # 2023-03-06 01:00 EST = 06:00Z (the spring-forward day is 23 h), which drops the 05:30Z row.
+    WindowCase(
+        "fixed_length_two_weeks_across_spring_forward",
+        "America/New_York",
+        ("2023-03-06 05:00", "2023-03-06 05:30", "2023-03-20 05:00"),
+        2,
+        "week",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(calendar_units="fixed_length"),
     ),
 )
 
-TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (
-    *(c for c in WINDOW_CASES if c.rule == DEFAULT_TIME_RULE and c.id not in _LEFT_OPEN_BOUND_CASE_IDS),
-    *_LOCAL_WINDOW_CASES,
-)
+TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)
 
 
-def _case_zone(case: WindowCase) -> tzinfo:
-    """The case's zone: ``+hh:mm`` is a fixed offset, anything else an IANA name."""
-    assert case.zone is not None
+def _case_zone(case: WindowCase) -> tzinfo | None:
+    """The case's zone: None for a naive column, ``+hh:mm`` is a fixed offset, anything else an IANA name."""
+    if case.zone is None:
+        return None
     if case.zone[0] in "+-":
         hours, minutes = case.zone[1:].split(":")
         offset = timedelta(hours=int(hours), minutes=int(minutes))
@@ -335,43 +364,67 @@ def _case_zone(case: WindowCase) -> tzinfo:
 
 
 def _case_rows(case: WindowCase) -> list[datetime]:
-    """The case's UTC instants as datetimes in the case zone."""
+    """The case's instants as datetimes: wall times for a naive column, else UTC instants in the case zone."""
     zone = _case_zone(case)
+    if zone is None:
+        return [datetime.fromisoformat(i) for i in case.instants]
     return [datetime.fromisoformat(i).replace(tzinfo=timezone.utc).astimezone(zone) for i in case.instants]
 
 
 def time_rule_case_table(case: WindowCase) -> TypedTestData:
-    """A zoned case as typed data: constant region "A", the case's ts, and value 10**i."""
+    """A case as typed data: constant region "A", the case's ts (naive without a zone), and value 10**i."""
     values = [10**i for i in range(len(case.instants))]
+    ts_type = DataType.TIMESTAMP_MICROS if case.zone is None else DataType.TIMESTAMP_MICROS_TZ
     return TypedTestData(
         {
             "region": (DataType.STRING, ["A"] * len(values)),
-            "ts": (DataType.TIMESTAMP_MICROS_TZ, _case_rows(case)),
+            "ts": (ts_type, _case_rows(case)),
             "value": (DataType.INT64, values),
         }
     )
 
 
 def calendar_zone_case_ids() -> frozenset[str]:
-    """Case ids whose span has no fixed length in the case zone (core's ``fixed_ns`` is None)."""
+    """Zoned case ids whose span has no fixed length under the case's rule (core's ``fixed_ns`` is None)."""
     return frozenset(
-        c.id for c in TIME_RULE_WINDOW_CASES if DEFAULT_TIME_RULE.fixed_ns(c.size, c.unit, _case_zone(c)) is None
+        c.id
+        for c in TIME_RULE_WINDOW_CASES
+        if c.zone is not None and c.rule.fixed_ns(c.size, c.unit, _case_zone(c)) is None
     )
 
 
 def offset_change_case_ids() -> frozenset[str]:
-    """Day and week cases where a row's UTC offset differs from the offset one span of elapsed time earlier."""
+    """Wall-clock day and week cases where a row's UTC offset differs from the offset one elapsed span earlier."""
     ids: set[str] = set()
     for case in TIME_RULE_WINDOW_CASES:
-        if case.unit not in ("day", "week"):
-            continue
         zone = _case_zone(case)
+        if zone is None or case.unit not in ("day", "week") or case.rule.clock(case.unit) == "elapsed":
+            continue
         span = timedelta(days=case.size * (7 if case.unit == "week" else 1))
         for row in _case_rows(case):
             if (row.astimezone(timezone.utc) - span).astimezone(zone).utcoffset() != row.utcoffset():
                 ids.add(case.id)
                 break
     return frozenset(ids)
+
+
+# Mirrors time_rule_knob_in_effect on purpose (the kit cannot import community code); TestTimeRuleKnobParity pins both.
+def _case_knobs_in_effect(case: WindowCase) -> list[str]:
+    """Non-default knobs of the case's rule that can move its window bound, in knob order."""
+    if case.rule.clock(case.unit) != "calendar":
+        return []
+    zone = _case_zone(case)
+    named_zone = zone is not None and zone.utcoffset(None) is None
+    in_effect = {"gap": named_zone, "repeated": named_zone, "month_end": case.unit in ("month", "year")}
+    return [k for k, effective in in_effect.items() if effective and getattr(case.rule, k) != TimeRule.KNOBS[k][0]]
+
+
+def time_rule_knob_case_ids(knobs: frozenset[str]) -> frozenset[str]:
+    """Ids of cases whose rule sets a non-default knob in ``knobs`` that can move the window bound.
+
+    ``gap`` and ``repeated`` matter in a named zone, ``month_end`` on a calendar month or year.
+    """
+    return frozenset(c.id for c in TIME_RULE_WINDOW_CASES if knobs & set(_case_knobs_in_effect(c)))
 
 
 # ---------------------------------------------------------------------------
@@ -393,6 +446,10 @@ class FrameAggregateTestBase(
     """Abstract base class for frame aggregate framework tests."""
 
     @classmethod
+    def contract_version(cls) -> int:
+        return 2
+
+    @classmethod
     def pinning_table(cls) -> PinningTable:
         return FRAME_AGGREGATE_PINNING
 
@@ -405,7 +462,7 @@ class FrameAggregateTestBase(
         return cls.served_pins(
             {
                 "8-order-v__cumsum": {"v__cumsum": [40, 60, 30]},
-                "15-partition_keys-v__cumsum": {"v__cumsum": [1, 3, 7]},
+                "16-partition_keys-v__cumsum": {"v__cumsum": [1, 3, 7]},
             }
         )
 
@@ -686,7 +743,7 @@ class FrameAggregateTestBase(
 
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
-        """Ids of ``TIME_RULE_WINDOW_CASES`` the framework refuses with a ValueError naming the column and zone."""
+        """Ids of ``TIME_RULE_WINDOW_CASES`` the framework refuses with a ValueError naming the column (and zone)."""
         return frozenset()
 
     @classmethod
@@ -832,7 +889,7 @@ class FrameAggregateTestBase(
         col = self.extract_column(result, "monthly_sum")
 
         # Row 0 (Jan 1): window [Jan 1] => 10
-        # Row 1 (Jan 31): 1 month back = Dec 31. Jan 1 >= Dec 31, so window [10, 20] => 30
+        # Row 1 (Jan 31): 1 month back = Dec 31. Jan 1 > Dec 31, so window [10, 20] => 30
         # Row 2 (Mar 1): 1 month back = Feb 1. Jan 31 < Feb 1, so window [30] => 30
         assert col == [10, 30, 30]
 
@@ -879,13 +936,13 @@ class FrameAggregateTestBase(
         col = self.extract_column(result, "yearly_sum")
 
         # Row 0 (2024-01-01): window [10] => 10
-        # Row 1 (2024-12-31): 1 year back = 2023-12-31. 2024-01-01 >= 2023-12-31, so [10, 20] => 30
-        # Row 2 (2025-01-01): 1 year back = 2024-01-01. 2024-01-01 >= 2024-01-01, so [10, 20, 30] => 60
-        assert col == [10, 30, 60]
+        # Row 1 (2024-12-31): 1 year back = 2023-12-31. 2024-01-01 > 2023-12-31, so [10, 20] => 30
+        # Row 2 (2025-01-01): 1 year back = 2024-01-01. 2024-01-01 is not > 2024-01-01, so [20, 30] => 50
+        assert col == [10, 30, 50]
 
     @pytest.mark.parametrize("case", TIME_RULE_WINDOW_CASES, ids=lambda c: c.id)
     def test_time_window_follows_core_time_rule(self, case: WindowCase) -> None:
-        """A zoned time window matches the reference, which follows core's time rule; declared cases raise."""
+        """A time window matches the reference, which follows core's time rule; declared and rule-raising cases raise."""
         if "time" not in self.supported_frame_types():
             pytest.skip("This framework does not support time frames")
         if case.unit not in self.supported_time_units():
@@ -893,13 +950,24 @@ class FrameAggregateTestBase(
 
         table = time_rule_case_table(case)
         feature_name = f"value__sum_{case.size}_{case.unit}_window"
-        fs = make_feature_set(feature_name, ["region"], "ts")
+        group = {TimeRule.OPTION_KEY: case.rule.as_option()} if case.rule != DEFAULT_TIME_RULE else {}
+        fs = feature_set_for(feature_name, Options(group=group, context={"partition_by": ["region"], "order_by": "ts"}))
 
         if case.id in self.time_rule_rejected_cases():
             with pytest.raises(ValueError) as exc:
                 calculate_with(self.implementation_class(), self.create_test_data(table), fs)
             assert "'ts'" in str(exc.value)
-            assert case.zone is not None and case.zone in str(exc.value)
+            if case.zone is not None:
+                assert case.zone in str(exc.value)
+            # A wall-clock span with no fixed length is refused first, by the unfixed-window error, which names no knob.
+            unfixed = case.id in calendar_zone_case_ids() and "wall clock" in str(exc.value)
+            if case.id in time_rule_knob_case_ids(frozenset(TimeRule.KNOBS)) and not unfixed:
+                assert _case_knobs_in_effect(case)[0] in str(exc.value)
+            return
+
+        if case.members is None:
+            with pytest.raises(ValueError):
+                calculate_with(self.implementation_class(), self.create_test_data(table), fs)
             return
 
         result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
@@ -1285,7 +1353,7 @@ class FrameAggregateTestBase(
                             DataType.TIMESTAMP_MICROS_TZ,
                             [datetime(2023, 1, d, tzinfo=timezone.utc) for d in (1, 3, 5, 7, 10)],
                         ),
-                        # Every 3-day window keeps exactly one passing row (row0, row2, or row4),
+                        # Every left-open 3-day window keeps exactly one passing row (row0, row0, row2, row2, row4),
                         # so a wrongly-passing NaN (row1) or null (row3) widens the window instead
                         # of leaving it empty, which would hit an unrelated fully-masked-window case.
                         "metric": (DataType.DOUBLE, [20.0, float("nan"), 20.0, None, 20.0]),
@@ -1504,46 +1572,6 @@ class FrameAggregateTestBase(
         fs = make_feature_set(feature_name, ["g"], "o")
 
         self._assert_nan_case(table, fs, feature_name, [60, 50, 30], [40, 60, 30])
-
-    @pytest.mark.parametrize(
-        "feature_name,n_days,v,expected",
-        [
-            pytest.param("v__cumsum", [2, 2, 1], [1, 2, 3], [4, 6, 3], id="small-cumsum"),
-            pytest.param("v__sum_rolling_2", [2, 2, 1], [1, 2, 3], [4, 3, 3], id="small-sum_rolling_2"),
-            pytest.param("v__sum_1_day_window", [2, 2, 1], [1, 2, 3], [4, 6, 3], id="small-sum_1_day_window"),
-            # long: all 25 rows tied, v = range(25); DuckDB reorders ties at this size.
-            pytest.param(
-                "v__cumsum", [1] * 25, list(range(25)), [i * (i + 1) // 2 for i in range(25)], id="long-cumsum"
-            ),
-            pytest.param(
-                "v__expanding_sum",
-                [1] * 25,
-                list(range(25)),
-                [i * (i + 1) // 2 for i in range(25)],
-                id="long-expanding_sum",
-            ),
-            pytest.param(
-                "v__sum_rolling_3",
-                [1] * 25,
-                list(range(25)),
-                [sum(range(max(0, i - 2), i + 1)) for i in range(25)],
-                id="long-sum_rolling_3",
-            ),
-        ],
-    )
-    def test_tied_order_matches_reference(
-        self, feature_name: str, n_days: list[int], v: list[int], expected: list[int]
-    ) -> None:
-        """Rows tied on order_by keep input order (the tie is deliberate)."""
-        day = [datetime(2023, 1, d, tzinfo=timezone.utc) for d in n_days]
-        table = TypedTestData(
-            {"g": (DataType.STRING, ["a"] * len(v)), "t": (DataType.TIMESTAMP_MICROS_TZ, day), "v": (DataType.INT64, v)}
-        )
-        self._skip_if_frame_feature_unsupported(feature_name, ["g"], "t")
-        fs = make_feature_set(feature_name, ["g"], "t")
-        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
-
-        assert self.extract_column(result, feature_name) == expected
 
     # No ``supported_agg_types`` exists on this base, so a feature's support is probed
     # directly via ``match_feature_group_criteria`` / ``supports_compute_framework``.

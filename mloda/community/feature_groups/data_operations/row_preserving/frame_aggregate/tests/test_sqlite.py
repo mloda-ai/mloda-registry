@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import pyarrow as pa
+import pytest
 from mloda.provider import FeatureSet
 from mloda.user import DataType, Feature, Options
 
@@ -60,7 +61,7 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
 
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
-        # SQLite has no zone database: a day or week on a named or fixed-offset calendar zone is refused.
+        # SQLite has no zone database: a day or week on a named zone other than UTC is refused.
         return calendar_zone_case_ids()
 
     # -- Regression tests for PR #202 review bugs -----------------------------
@@ -75,6 +76,24 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         # day/week still match
         assert group.supports_compute_framework("value__sum_3_day_window", options, framework)
         assert group.supports_compute_framework("value__sum_1_week_window", options, framework)
+
+    def test_month_window_is_rejected_when_accepts_is_bypassed(self) -> None:
+        """A month window on a naive column, past the zone guard, raises instead of using SQLite's month rollover."""
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"]),
+                "ts": (DataType.TIMESTAMP_MICROS, [datetime(2023, 3, 31)]),
+                "value": (DataType.INT64, [1]),
+            }
+        )
+        fs = FeatureSet()
+        fs.add(
+            Feature(
+                "value__sum_1_month_window", options=Options(context={"partition_by": ["region"], "order_by": "ts"})
+            )
+        )
+        with pytest.raises(ValueError, match="time:month"):
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)
 
     def test_sqlite_second_window_preserves_subsecond_precision(self) -> None:
         """3-second window should respect sub-second precision.

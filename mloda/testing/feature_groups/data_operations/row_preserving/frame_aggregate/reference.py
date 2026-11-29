@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from mloda.provider import DEFAULT_TIME_RULE, FeatureSet
+from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, TimeRule
 
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import (
     SUPPORTED_AGG_TYPES,
@@ -34,6 +34,7 @@ def _compute_frame(
     frame_size: int | None = None,
     frame_unit: str | None = None,
     mask_spec: list[tuple[str, str, Any]] | None = None,
+    time_rule: TimeRule = DEFAULT_TIME_RULE,
 ) -> pa.Table:
     import pyarrow as pa
 
@@ -56,7 +57,7 @@ def _compute_frame(
                 wsize = int(frame_size) if frame_size is not None else 1
                 window = [r[2] for r in rows[max(0, pos - wsize + 1) : pos + 1]]
             elif frame_type == "time":
-                window = _time_window(rows, pos, order_val, frame_size or 1, str(frame_unit or "day"))
+                window = _time_window(rows, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule)
             elif frame_type in ("cumulative", "expanding"):
                 window = [r[2] for r in rows[: pos + 1]]
             else:
@@ -80,13 +81,14 @@ def _time_window(
     current_order: Any,
     size: int,
     unit: str,
+    time_rule: TimeRule,
 ) -> list[Any]:
-    """Values of the rows from the window start (core's time rule) through the current row."""
+    """Values of the rows after the window start (core's time rule, left-open) through the current row."""
     if current_order is None:
         return [rows[pos][2]]
 
-    window_start = _instant(DEFAULT_TIME_RULE.shift(current_order, -size, unit))
-    return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) >= window_start]
+    window_start = _instant(time_rule.shift(current_order, -size, unit))
+    return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) > window_start]
 
 
 def reference_frame_aggregate(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:

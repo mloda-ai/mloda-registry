@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
+from mloda.user import Options
 from mloda.user.duckdb import (
     CurrentRow,
     DuckDBFramework,
@@ -29,7 +30,9 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    time_rule_knob_in_effect,
     time_rule_zone,
+    unsupported_time_rule_error,
 )
 
 _DUCKDB_AGG_FUNCS: dict[str, str] = {
@@ -59,6 +62,10 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return group.aggregate(data, features, compute_frame=cls._compute_frame)
 
     @classmethod
+    def accepts(cls, feature_name: str, options: Options, *, part: str | None = None) -> bool:
+        return FrameAggregateFeatureGroup.frame_accepts(feature_name, options, month_end_raise=False)
+
+    @classmethod
     def _compute_frame(
         cls,
         data: DuckdbRelation,
@@ -71,6 +78,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_size: int | None = None,
         frame_unit: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
+        time_rule: TimeRule = DEFAULT_TIME_RULE,
     ) -> DuckdbRelation:
         agg_func = _DUCKDB_AGG_FUNCS.get(agg_type)
         if agg_func is None:
@@ -104,6 +112,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 quoted_order=quoted_order,
                 frame_size=frame_size,
                 frame_unit=frame_unit,
+                time_rule=time_rule,
             )
 
         # NULLS LAST is equivalent to the old CASE WHEN order IS NULL THEN 1 ELSE 0 END
@@ -140,14 +149,22 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         )
 
     @classmethod
-    def _lower_bound_sql(cls, zone_name: str | None, quoted_order: str, size: int, unit: str) -> str:
-        """The window's lower bound for row ``t``: core's time rule on the order column's zone."""
+    def _lower_bound_sql(
+        cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule, order_by: str
+    ) -> str:
+        """The window's exclusive lower bound for row ``t`` under the time rule."""
+        zone = None if zone_name is None or time_rule.clock(unit.lower()) != "calendar" else time_rule_zone(zone_name)
+        knob = time_rule_knob_in_effect(time_rule, unit.lower(), zone)
+        if knob is not None:
+            raise unsupported_time_rule_error("DuckDB", order_by, zone, unit.lower(), knob, getattr(time_rule, knob))
         interval = f"INTERVAL '{size}' {unit}"
         elapsed = f"t.{quoted_order} - {interval}"
-        if zone_name is None or DEFAULT_TIME_RULE.clock(unit.lower()) == "elapsed":
+        fixed_ns = time_rule.fixed_ns(size, unit.lower(), None)
+        if time_rule.clock(unit.lower()) == "elapsed" and fixed_ns is not None:
+            return f"t.{quoted_order} - INTERVAL '{fixed_ns // 1000}' MICROSECOND"
+        if zone_name is None:
             return elapsed
-        zone = time_rule_zone(zone_name)
-        if DEFAULT_TIME_RULE.fixed_ns(size, unit.lower(), zone) is not None:
+        if time_rule.fixed_ns(size, unit.lower(), zone) is not None:
             return elapsed
         offset = zone.utcoffset(None) if zone is not None else None
         if offset is None:
@@ -175,6 +192,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         quoted_order: str,
         frame_size: int | None,
         frame_unit: str | None,
+        time_rule: TimeRule,
     ) -> DuckdbRelation:
         """Compute a time-based window aggregate via a correlated subquery.
 
@@ -187,12 +205,12 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         tiebreaker in a correlated subquery.
 
         When the outer row's ``order_by`` is NULL, the reference returns just
-        the row's own source value (see reference.py:115-116). The NULL branch
+        the row's own source value (see ``_time_window`` in the reference). The NULL branch
         below matches only the self-row for that case.
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day").upper()
-        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit)
+        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
 
         if partition_by:
             partition_eq = " AND ".join(
@@ -219,7 +237,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     f"WHERE {partition_eq}",
                     "AND (",
                     f"(t.{quoted_order} IS NOT NULL AND s.{quoted_order} IS NOT NULL",
-                    f"AND s.{quoted_order} >= {lower_bound}",
+                    f"AND s.{quoted_order} > {lower_bound}",
                     f"AND (s.{quoted_order} < t.{quoted_order}",
                     f"OR (s.{quoted_order} = t.{quoted_order} AND s.{qrn} <= t.{qrn})))",
                     f"OR (t.{quoted_order} IS NULL AND s.{qrn} = t.{qrn})",

@@ -28,6 +28,7 @@ from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate
     FrameAggregateTestBase,
     offset_change_case_ids,
     time_frame_options,
+    time_rule_knob_case_ids,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -60,8 +61,9 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
 
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
-        # A fixed rolling window cannot follow a wall-clock day or week across a UTC offset change.
-        return offset_change_case_ids()
+        # A fixed rolling window cannot follow a wall-clock day or week across a UTC offset change,
+        # nor a repeated-hour knob.
+        return offset_change_case_ids() | time_rule_knob_case_ids(frozenset({"repeated"}))
 
     @classmethod
     def supports_datetime_min_max_source(cls) -> bool:
