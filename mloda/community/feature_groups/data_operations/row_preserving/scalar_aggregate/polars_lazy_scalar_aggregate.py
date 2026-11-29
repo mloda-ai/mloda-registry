@@ -10,7 +10,12 @@ from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, sum_source, two_pass_variance
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    float_source,
+    nan_to_null,
+    sum_source,
+    two_pass_variance,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
     ScalarAggregateFeatureGroup,
 )
@@ -55,7 +60,7 @@ class PolarsLazyScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
         elif agg_type == "max":
             expr = col.max()
         elif agg_type in ("avg", "mean"):
-            expr = col.mean()
+            expr = float_source(col, data.collect_schema()[actual_source]).mean()
         elif agg_type == "count":
             expr = col.count().cast(pl.Int64)
         elif agg_type in ("std", "std_pop", "std_samp", "var", "var_pop", "var_samp"):
@@ -63,7 +68,7 @@ class PolarsLazyScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             expr = two_pass_variance(col, ddof, agg_type.startswith("std"))
         elif agg_type == "median":
             dtype = data.collect_schema()[actual_source]
-            expr = nan_to_null(col, dtype).median()
+            expr = float_source(nan_to_null(col, dtype), dtype).median()
         else:
             raise unsupported_agg_type_error(
                 agg_type, ScalarAggregateFeatureGroup._SUPPORTED_AGG_TYPES, framework="Polars"

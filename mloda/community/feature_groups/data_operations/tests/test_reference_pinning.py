@@ -54,8 +54,12 @@ from mloda.community.feature_groups.data_operations.tests.test_twin_catalog_cons
 from mloda.testing.feature_groups.data_operations.aggregation.reference import reference_aggregation
 from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
     AGGREGATION_PINNING,
+    AGGREGATION_SWEEP_AGGS,
     FRAME_AGGREGATE_PINNING,
+    FRAME_SWEEP_AGGS,
+    RESAMPLE_SWEEP_AGGS,
     SCALAR_AGGREGATE_PINNING,
+    SCALAR_SWEEP_AGGS,
     WINDOW_AGGREGATION_PINNING,
 )
 from mloda.testing.feature_groups.data_operations.helpers import (
@@ -834,3 +838,21 @@ class TestResampleReference:
         # 08:00 holds 1 and 4, 09:00 holds 6
         assert result.column("v__resample_1_hour_mean").to_pylist() == [2.5, 6.0]
         assert result.column("v__resample_1_hour_count").to_pylist() == [2, 1]
+
+
+class TestAggregationSweep:
+    @pytest.mark.parametrize(
+        ("group", "swept"),
+        [
+            (AggregationFeatureGroup, AGGREGATION_SWEEP_AGGS),
+            (WindowAggregationFeatureGroup, AGGREGATION_SWEEP_AGGS),
+            (ScalarAggregateFeatureGroup, SCALAR_SWEEP_AGGS),
+            (FrameAggregateFeatureGroup, FRAME_SWEEP_AGGS),
+            (ResampleFeatureGroup, RESAMPLE_SWEEP_AGGS),
+        ],
+        ids=lambda value: getattr(value, "__name__", None),
+    )
+    def test_sweep_agg_list_equals_the_accepted_agg_types(self, group: Any, swept: tuple[str, ...]) -> None:
+        """A new agg type cannot go unswept."""
+        accepted = group.SUBTYPES.universe if group.SUBTYPES.key is None else group.AGGREGATION_TYPES
+        assert sorted(swept) == sorted(accepted)

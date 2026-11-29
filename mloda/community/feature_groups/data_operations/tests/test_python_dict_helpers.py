@@ -278,6 +278,14 @@ class TestReduceAgg:
     def test_median_skips_nan(self) -> None:
         assert reduce_agg("median", [1.0, float("nan")]) == pytest.approx(1.0)
 
+    def test_median_of_ints_is_a_float(self) -> None:
+        result = reduce_agg("median", [1, 2, 3])
+        assert result == 2 and isinstance(result, float)
+
+    def test_median_of_decimals_stays_a_decimal(self) -> None:
+        result = reduce_agg("median", [Decimal("1.1"), Decimal("2.2"), None])
+        assert result == Decimal("1.65") and isinstance(result, Decimal)
+
     def test_median_all_nan_returns_none(self) -> None:
         assert reduce_agg("median", [float("nan"), float("nan")]) is None
 

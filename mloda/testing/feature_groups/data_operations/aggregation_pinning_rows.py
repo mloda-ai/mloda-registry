@@ -1,14 +1,15 @@
-"""Hand-computed pinning rows of the aggregation, window, frame and scalar aggregate references."""
+"""Pinning rows of the aggregation, window, frame and scalar aggregate references."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any
 
 from mloda.user import DataType
 
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import aggregate, declared_data_type
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable, TypedColumns
 
 NAN = float("nan")
@@ -26,6 +27,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "ties": "Rows tied on order_by keep their input order.",
         "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
         "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
+        "sweep": "Every accepted aggregation over every source type keeps its declared output type (generated rows).",
     }
 )
 
@@ -76,6 +78,11 @@ _FRAME_BOOL = {
     "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
     "v": (_B, (True, False, True)),
 }
+_FRAME_F32 = {
+    "g": (_S, ("a", "a")),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+    "v": (DataType.FLOAT, (1.5, 2.0)),
+}
 
 
 def _frame_dtype_row(feature: str, source: TypedColumns, expected: tuple[DataType, tuple[Any, ...]]) -> PinningRow:
@@ -87,6 +94,139 @@ def _frame_dtype_row(feature: str, source: TypedColumns, expected: tuple[DataTyp
         expected={feature: expected},
         context=_BY_G_ORDER_O,
     )
+
+
+_INTS = (1, 3, 3)
+_FLOATS = (1.5, 3.0, 3.0)
+_BOOLS = (True, False, True)
+# Each source column is named after its variant, so a failing row id names the combination.
+SWEEP_SOURCES: tuple[tuple[str, DataType, tuple[Any, ...]], ...] = tuple(
+    variant
+    for name, data_type, values in (
+        ("int8", DataType.INT8, _INTS),
+        ("int32", DataType.INT32, _INTS),
+        ("int64", DataType.INT64, _INTS),
+        ("uint8", DataType.UINT8, _INTS),
+        ("uint64", DataType.UINT64, _INTS),
+        ("float", DataType.FLOAT, _FLOATS),
+        ("double", DataType.DOUBLE, _FLOATS),
+        ("bool", DataType.BOOLEAN, _BOOLS),
+    )
+    for variant in (
+        (name, data_type, values),
+        (f"{name}_null", data_type, (values[0], None, *values[1:])),
+    )
+)
+
+# Hardcoded, as mloda.testing must not import mloda.community; test_reference_pinning guards them.
+AGGREGATION_SWEEP_AGGS = (
+    "sum",
+    "avg",
+    "mean",
+    "count",
+    "min",
+    "max",
+    "std",
+    "std_pop",
+    "std_samp",
+    "var",
+    "var_pop",
+    "var_samp",
+    "median",
+    "mode",
+    "nunique",
+    "first",
+    "last",
+)
+SCALAR_SWEEP_AGGS = (
+    "sum",
+    "avg",
+    "mean",
+    "count",
+    "min",
+    "max",
+    "std",
+    "std_pop",
+    "std_samp",
+    "var",
+    "var_pop",
+    "var_samp",
+    "median",
+)
+FRAME_SWEEP_AGGS = ("sum", "avg", "count", "min", "max", "std", "var", "median")
+RESAMPLE_SWEEP_AGGS = ("mean", "sum", "count", "min", "max")
+
+
+def sweep_cases(aggs: tuple[str, ...]) -> Iterator[tuple[str, DataType, tuple[Any, ...], str, DataType]]:
+    """(source name, source type, values, agg, declared output type) for each combination the reference accepts."""
+    for source, data_type, values in SWEEP_SOURCES:
+        for agg in aggs:
+            try:
+                out_type = declared_data_type(agg, data_type)
+            except ValueError:
+                continue
+            yield source, data_type, values, agg, out_type
+
+
+def _aggregation_sweep() -> Iterator[PinningRow]:
+    for source, data_type, values, agg, out_type in sweep_cases(AGGREGATION_SWEEP_AGGS):
+        feature = f"{source}__{agg}_agg"
+        yield PinningRow(
+            case="sweep",
+            feature=feature,
+            inputs={"g": (_S, ("a",) * len(values)), source: (data_type, values)},
+            expected={"g": (_S, ("a",)), feature: (out_type, (aggregate(list(values), agg),))},
+            context=_BY_G,
+        )
+
+
+def _window_sweep() -> Iterator[PinningRow]:
+    for source, data_type, values, agg, out_type in sweep_cases(AGGREGATION_SWEEP_AGGS):
+        feature = f"{source}__{agg}_window"
+        ordered = agg in ("first", "last")
+        inputs: TypedColumns = {"g": (_S, ("a",) * len(values)), source: (data_type, values)}
+        if ordered:
+            inputs = {**inputs, "o": (_I, tuple(range(len(values))))}
+        yield PinningRow(
+            case="sweep",
+            feature=feature,
+            inputs=inputs,
+            expected={feature: (out_type, (aggregate(list(values), agg),) * len(values))},
+            context=_BY_G_ORDER_O if ordered else _BY_G,
+        )
+
+
+def _frame_sweep() -> Iterator[PinningRow]:
+    for source, data_type, values, agg, out_type in sweep_cases(FRAME_SWEEP_AGGS):
+        frames: tuple[tuple[str, Callable[[int], tuple[Any, ...]], bool], ...] = (
+            (f"{source}__expanding_{agg}", lambda i: values[: i + 1], False),
+            (f"{source}__{agg}_rolling_2", lambda i: values[max(0, i - 1) : i + 1], False),
+            (f"{source}__{agg}_2_day_window", lambda i: values[max(0, i - 1) : i + 1], True),
+        )
+        for feature, frame, timed in frames:
+            order: tuple[DataType, tuple[Any, ...]] = (
+                (_TS, tuple(_utc(2023, 1, i + 1) for i in range(len(values))))
+                if timed
+                else (_I, tuple(range(len(values))))
+            )
+            yield PinningRow(
+                case="sweep",
+                feature=feature,
+                inputs={"region": (_S, ("a",) * len(values)), "ts": order, source: (data_type, values)},
+                expected={feature: (out_type, tuple(aggregate(list(frame(i)), agg) for i in range(len(values))))},
+                context=_BY_REGION_ORDER_TS,
+            )
+
+
+def _scalar_sweep() -> Iterator[PinningRow]:
+    for source, data_type, values, agg, out_type in sweep_cases(SCALAR_SWEEP_AGGS):
+        feature = f"{source}__{agg}_scalar"
+        yield PinningRow(
+            case="sweep",
+            feature=feature,
+            inputs={source: (data_type, values)},
+            expected={feature: (out_type, (aggregate(list(values), agg),) * len(values))},
+        )
 
 
 AGGREGATION_PINNING = PinningTable(
@@ -222,6 +362,7 @@ AGGREGATION_PINNING = PinningTable(
             expected={"g": (_S, ("a", "b")), "v__sum_agg": (_U, (2, None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
+        *_aggregation_sweep(),
     ),
 )
 
@@ -331,6 +472,7 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             expected={"v__sum_window": (_U, (2, 2, 2, None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
+        *_window_sweep(),
     ),
 )
 
@@ -460,6 +602,8 @@ FRAME_AGGREGATE_PINNING = PinningTable(
         _frame_dtype_row("v__sum_rolling_2", _FRAME_BOOL, (_U, (1, 1, 1))),
         _frame_dtype_row("v__sum_2_day_window", _FRAME_BOOL, (_U, (1, 1, 1))),
         _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
+        _frame_dtype_row("v__avg_2_day_window", _FRAME_F32, (_D, (1.5, 1.75))),
+        *_frame_sweep(),
     ),
 )
 
@@ -501,5 +645,6 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             expected={"v__sum_scalar": (_U, (2, 2, 2, 2))},
             context={"mask": ("c", "equal", "X")},
         ),
+        *_scalar_sweep(),
     ),
 )

@@ -10,6 +10,7 @@ import pytest
 from mloda.provider import CHAIN_SEPARATOR, INPUT_SEPARATOR, Divergence, DivergenceKind, Implementation
 from mloda.user import DataType, Options
 
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import declared_data_type
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
 from mloda.testing.feature_groups.data_operations.helpers import (
     assert_values_with_nulls,
@@ -171,12 +172,18 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
     def _lost_input_type(
         adapter: Any, row: PinningRow, created: Any, column: str, data_type: DataType
     ) -> tuple[Any] | None:
-        """Return a 1-tuple with the fixture type of the first source input that lost the declared type, else None."""
+        """A 1-tuple with the fixture type of the first source that lost its type, if ``data_type`` is that source's
+        type or its sum widening (a count or mean column over a lost source is no excuse), else None."""
         for source in column.split(CHAIN_SEPARATOR, 1)[0].split(INPUT_SEPARATOR):
             if source in row.inputs:
                 input_type = row.inputs[source][0]
-                if input_type == data_type and adapter.has_type(created, source, input_type) is False:
-                    return (adapter.column_type(created, source),)
+                if adapter.has_type(created, source, input_type) is False:
+                    try:
+                        widened: DataType | None = declared_data_type("sum", input_type)
+                    except ValueError:
+                        widened = None
+                    if data_type in (input_type, widened):
+                        return (adapter.column_type(created, source),)
         return None
 
     def test_mixin_pinned_row(self, pinned_row_case: str) -> None:

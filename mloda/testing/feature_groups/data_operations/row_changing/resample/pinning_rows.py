@@ -1,13 +1,18 @@
-"""Hand-computed pinning rows of the resample reference."""
+"""Pinning rows of the resample reference."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
 
 from mloda.user import DataType
 
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import aggregate
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
+    RESAMPLE_SWEEP_AGGS,
+    sweep_cases,
+)
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
 
 NAN = float("nan")
@@ -21,7 +26,8 @@ RESAMPLE_RULES: Mapping[str, str] = MappingProxyType(
         "null_time": "A None timestamp is its own bucket, with or without partition_by.",
         "partition_keys": "NaN partition keys merge, a None key is its own group, 0.0 and -0.0 merge and keep the first-seen value.",
         "whole_table": "Without partition_by the buckets alone group the rows.",
-        "dtype": "count is int64, mean is float64, sum widens ints to int64, uint64 to uint64 and floats to float64, min and max keep the source type.",
+        "dtype": "count is int64, max keeps a string source type, and a partition column keeps its source type.",
+        "sweep": "Every accepted aggregation over every source type keeps its declared output type (generated rows).",
         "empty": "An empty input gives empty columns: the partition columns, the time column, then the feature.",
         "key_source": "A source column equal to time_column aggregates the floored bucket start, so min and max equal the bucket label; a partition column aggregates its own values.",
     }
@@ -47,6 +53,18 @@ def _row(
     context: Mapping[str, object] = _CTX,
 ) -> PinningRow:
     return PinningRow(case=case, feature=feature, inputs=inputs, expected=expected, context=context)
+
+
+def _resample_sweep() -> Iterator[PinningRow]:
+    for source, data_type, values, agg, out_type in sweep_cases(RESAMPLE_SWEEP_AGGS):
+        feature = f"{source}__resample_1_hour_{agg}"
+        stamps = tuple(_t(8, 10 * (i + 1)) for i in range(len(values)))
+        yield _row(
+            "sweep",
+            feature,
+            {"p": (_S, ("a",) * len(values)), "ts": (_TS, stamps), source: (data_type, values)},
+            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), feature: (out_type, (aggregate(list(values), agg),))},
+        )
 
 
 _A4 = ("a",) * 4
@@ -308,50 +326,6 @@ RESAMPLE_PINNING = PinningTable(
         ),
         _row(
             "dtype",
-            "v__resample_1_hour_mean",
-            {"p": (_S, ("a",) * 2), "ts": (_TS, (_t(8, 10), _t(8, 20))), "v": (_I, (1, 2))},
-            # mean of an int source is a double
-            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_mean": (_D, (1.5,))},
-        ),
-        _row(
-            "dtype",
-            "v__resample_1_hour_sum",
-            {"p": (_S, ("a",) * 2), "ts": (_TS, (_t(8, 10), _t(8, 20))), "v": (DataType.INT32, (3, 4))},
-            # a signed int sum widens to int64
-            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_sum": (_I, (7,))},
-        ),
-        _row(
-            "dtype",
-            "v__resample_1_hour_sum",
-            {"p": (_S, ("a",) * 2), "ts": (_TS, (_t(8, 10), _t(8, 20))), "v": (DataType.UINT64, (3, 4))},
-            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_sum": (DataType.UINT64, (7,))},
-        ),
-        _row(
-            "dtype",
-            "v__resample_1_hour_sum",
-            {"p": (_S, ("a",) * 2), "ts": (_TS, (_t(8, 10), _t(8, 20))), "v": (DataType.FLOAT, (1.5, 2.0))},
-            # a float sum is a double
-            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_sum": (_D, (3.5,))},
-        ),
-        _row(
-            "dtype",
-            "v__resample_1_hour_mean",
-            {
-                "p": (_S, ("a",) * 3),
-                "ts": (_TS, (_t(8, 10), _t(8, 20), _t(8, 30))),
-                "v": (DataType.FLOAT, (1.5, None, 2.0)),
-            },
-            # a float mean is a double
-            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_mean": (_D, (1.75,))},
-        ),
-        _row(
-            "dtype",
-            "v__resample_1_hour_min",
-            {"p": (_S, ("a",) * 2), "ts": (_TS, (_t(8, 10), _t(8, 20))), "v": (DataType.INT32, (5, 3))},
-            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_min": (DataType.INT32, (3,))},
-        ),
-        _row(
-            "dtype",
             "v__resample_1_hour_max",
             {"p": (_S, ("a",) * 3), "ts": (_TS, (_t(8, 10), _t(8, 20), _t(8, 30))), "v": (_S, ("b", "a", None))},
             {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_max": (_S, ("b",))},
@@ -403,5 +377,6 @@ RESAMPLE_PINNING = PinningTable(
                 "p__resample_1_hour_sum": (DataType.INT64, (2, 2)),
             },
         ),
+        *_resample_sweep(),
     ),
 )

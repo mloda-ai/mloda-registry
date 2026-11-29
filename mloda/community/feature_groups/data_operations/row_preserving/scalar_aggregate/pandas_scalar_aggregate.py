@@ -10,7 +10,7 @@ from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
-from mloda.community.feature_groups.data_operations.pandas_helpers import sum_source
+from mloda.community.feature_groups.data_operations.pandas_helpers import widen_source
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
     ScalarAggregateFeatureGroup,
 )
@@ -64,8 +64,8 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             data = data.copy()
         col = data[agg_source]
 
+        col = widen_source(col, agg_type)
         if agg_type == "sum":
-            col = sum_source(col)
             result = col.sum(min_count=1)
         elif agg_type == "min":
             result = col.min()

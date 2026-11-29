@@ -11,6 +11,8 @@ import pyarrow as pa
 import pytest
 from mloda.user import DataType, Feature, Options
 
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import AGGREGATION_SWEEP_AGGS, SWEEP_SOURCES
+
 NAN = float("nan")
 _TS_UTC = pa.timestamp("us", tz="UTC")
 _DATATYPE_TO_PA = {DataType.INT64: pa.int64(), DataType.DOUBLE: pa.float64()}
@@ -257,6 +259,19 @@ class TestDeclaredType:
     @pytest.mark.parametrize("source_type", [pa.int64(), pa.float64(), pa.string(), _TS_UTC])
     def test_value_picking_keeps_source_type(self, agg_type: str, source_type: pa.DataType) -> None:
         assert self._declared(agg_type, source_type) == source_type
+
+    @pytest.mark.parametrize("agg", AGGREGATION_SWEEP_AGGS)
+    @pytest.mark.parametrize("data_type", sorted({source[1] for source in SWEEP_SOURCES}, key=str))
+    def test_declared_data_type_agrees_with_declared_type(self, agg: str, data_type: DataType) -> None:
+        from mloda.testing.feature_groups.data_operations.aggregation_helpers import declared_data_type
+
+        try:
+            expected = DataType.from_arrow_type(self._declared(agg, DataType.to_arrow_type(data_type)))
+        except ValueError:
+            with pytest.raises(ValueError):
+                declared_data_type(agg, data_type)
+            return
+        assert declared_data_type(agg, data_type) == expected
 
 
 def _rule_cases() -> list[tuple[Any, str, Options, str]]:

@@ -22,7 +22,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     apply_null_safe_agg,
     coerce_count_dtype,
     null_safe_groupby,
-    sum_source,
+    widen_source,
 )
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
@@ -92,9 +92,8 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
             frame = data
             if spec.agg in ("sum", "mean"):
                 # Widen into a helper column: data is shared and the source may be a key.
-                # The sum widening also gives a float32 mean its float64 type.
                 source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
-                frame = data[keys].assign(**{source_col: sum_source(data[spec.source_col])})
+                frame = data[keys].assign(**{source_col: widen_source(data[spec.source_col], spec.agg)})
             grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)

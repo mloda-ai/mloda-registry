@@ -28,6 +28,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
     coerce_count_dtype,
     null_safe_groupby,
+    restore_dtype,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
@@ -153,6 +154,12 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if mask_spec is not None:
             data, agg_col = apply_pandas_mask(data, source_col, mask_spec, taken=taken)
 
+        if agg_type in ("min", "max") and cls._is_object_bool(data[agg_col]):
+            raise ValueError(
+                f"Pandas frame aggregate cannot compute {agg_type!r} over bool column {source_col!r} holding a null: "
+                "pandas rolling and expanding windows return 1.0 or 0.0 instead of a bool. Use Polars or DuckDB."
+            )
+
         # partition_by=[]: apply expanding/rolling directly on the column instead of grouping.
         window_source = data[agg_col] if not partition_by else null_safe_groupby(data, partition_by, agg_col)
 
@@ -187,6 +194,8 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             data[feature_name] = cls._compute_fixed_freq_time(
                 data, agg_col, partition_by, order_by, agg_type, size, unit
             )
+            if agg_type in ("min", "max"):
+                data[feature_name] = cls._restore_extreme(data[feature_name], data[agg_col])
             coerce_count_dtype(data, feature_name, agg_type)
             data = data.sort_values(by=rn_col)
             drop_cols = [rn_col]
@@ -206,6 +215,9 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         else:
             result = getattr(window_obj, pandas_func)().reset_index(level=reset_levels, drop=True)
 
+        if agg_type in ("min", "max"):
+            # Windows compute in float64; min and max pick a source value, so cast back to the source type.
+            result = cls._restore_extreme(result, data[agg_col])
         data[feature_name] = result
         coerce_count_dtype(data, feature_name, agg_type)
 
@@ -217,6 +229,22 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         data = data.drop(columns=drop_cols)
 
         return data
+
+    @staticmethod
+    def _restore_extreme(result: pd.Series, source: pd.Series) -> pd.Series:
+        """Cast *result* back to the source dtype unless a 64-bit integer beyond 2**53 would round in float64."""
+        dtype = source.dtype
+        if pd.api.types.is_integer_dtype(dtype) and dtype.itemsize == 8:
+            limit = 2**53
+            if bool(((source > limit) | (source < -limit)).any()):
+                return result
+        return restore_dtype(result, dtype)
+
+    @staticmethod
+    def _is_object_bool(column: pd.Series) -> bool:
+        return bool(
+            pd.api.types.is_object_dtype(column.dtype) and pd.api.types.infer_dtype(column, skipna=True) == "boolean"
+        )
 
     @classmethod
     def _assert_time_rule_supported(

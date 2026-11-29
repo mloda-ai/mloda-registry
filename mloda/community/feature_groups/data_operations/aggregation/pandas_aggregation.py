@@ -17,12 +17,14 @@ from mloda.community.feature_groups.data_operations.helper_columns import unique
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
 from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
+    WIDENED_AGG_TYPES,
     apply_null_safe_agg,
     coerce_count_dtype,
     coerce_spread_dtype,
     compute_mode_winners,
     null_safe_groupby,
-    sum_source,
+    restore_dtype,
+    widen_source,
 )
 
 _SUPPORTED_AGG_TYPES = {*PANDAS_AGG_FUNCS.keys(), "mode"}
@@ -89,11 +91,13 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
             )
         else:
             agg_source = source_col
-            if source_col in partition_by or agg_type == "sum":
-                # Aggregate a copy: a key source would collide in reset_index; sums need widening.
-                agg_source = unique_helper_name("__mloda_agg_source__", set(data.columns) | {feature_name})
-                widened = sum_source(data[source_col]) if agg_type == "sum" else data[source_col]
-                data = data.assign(**{agg_source: widened})
+            if source_col in partition_by or agg_type in WIDENED_AGG_TYPES:
+                # Aggregate a widened copy; a key source would also collide in reset_index.
+                original = data[source_col]
+                widened = widen_source(original, agg_type)
+                if widened is not original or source_col in partition_by:
+                    agg_source = unique_helper_name("__mloda_agg_source__", set(data.columns) | {feature_name})
+                    data = data.assign(**{agg_source: widened})
 
         # No partition columns: fold the whole table into one group via a constant helper column.
         helper_col: str | None = None
@@ -145,4 +149,8 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
         all_partitions[feature_name] = pd.NA
 
         combined = pd.concat([winners, all_partitions], ignore_index=True, sort=False)
-        return combined.groupby(partition_by, dropna=False, as_index=False)[feature_name].first().reset_index(drop=True)
+        result = (
+            combined.groupby(partition_by, dropna=False, as_index=False)[feature_name].first().reset_index(drop=True)
+        )
+        result[feature_name] = restore_dtype(result[feature_name], data[source_col].dtype)
+        return result

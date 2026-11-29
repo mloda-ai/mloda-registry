@@ -114,6 +114,8 @@ def sum_source(series: Any) -> Any:
     """Widen *series* to the reference sum dtype (int64, uint64 or float64, nullable kept); others unchanged."""
     dtype = series.dtype
     nullable = isinstance(dtype, pd.api.extensions.ExtensionDtype)
+    if pd.api.types.is_object_dtype(dtype) and pd.api.types.infer_dtype(series, skipna=True) == "boolean":
+        return series.astype("UInt64")  # a bool column with a None is object
     if pd.api.types.is_bool_dtype(dtype) or pd.api.types.is_unsigned_integer_dtype(dtype):
         return series.astype("UInt64" if nullable else "uint64")
     if pd.api.types.is_integer_dtype(dtype):
@@ -121,6 +123,25 @@ def sum_source(series: Any) -> Any:
     if pd.api.types.is_float_dtype(dtype):
         return series.astype("Float64" if nullable else "float64")
     return series
+
+
+WIDENED_AGG_TYPES = frozenset({"sum", "avg", "mean", "median", *_DDOF_BY_AGG_TYPE})
+
+
+def widen_source(series: Any, agg_type: str) -> Any:
+    """*series* widened for *agg_type*: sums to the reference sum dtype, float-returning aggs float32 to float64."""
+    if agg_type == "sum":
+        return sum_source(series)
+    if agg_type in WIDENED_AGG_TYPES and pd.api.types.is_float_dtype(series.dtype):
+        return series.astype("Float64" if isinstance(series.dtype, pd.api.extensions.ExtensionDtype) else "float64")
+    return series
+
+
+def restore_dtype(column: Any, dtype: Any) -> Any:
+    """*column* cast back to *dtype*; a numpy dtype is skipped when the column holds a null."""
+    if isinstance(pd.api.types.pandas_dtype(dtype), pd.api.extensions.ExtensionDtype):
+        return column.astype(dtype)
+    return column if column.isna().any() else column.astype(dtype)
 
 
 def coerce_spread_dtype(data: Any, feature_name: str, agg_type: str) -> None:

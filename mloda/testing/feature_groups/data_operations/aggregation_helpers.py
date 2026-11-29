@@ -9,7 +9,10 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
+
+from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.helpers import masked_column
 
@@ -191,27 +194,88 @@ def ordered_groups(key_columns: list[list[Any]], order_values: list[Any], num_ro
     ]
 
 
+class SourceKind(Enum):
+    """The source column classes the declared-type rules tell apart."""
+
+    SIGNED = "signed"
+    UNSIGNED = "unsigned"
+    BOOL = "bool"
+    FLOAT = "float"
+    NULL = "null"
+    OTHER = "other"
+
+
+class OutKind(Enum):
+    """The declared output of an aggregate: a fixed type, or the source type kept."""
+
+    INT64 = "int64"
+    UINT64 = "uint64"
+    FLOAT64 = "float64"
+    KEEP = "keep"
+
+
+def declared_out_kind(agg_type: str, kind: SourceKind, source_label: str) -> OutKind:
+    """The pyarrow-free rule core behind ``declared_type`` and ``declared_data_type``."""
+    if agg_type in ("count", "nunique"):
+        return OutKind.INT64
+    if agg_type == "sum":
+        if kind is SourceKind.SIGNED:
+            return OutKind.INT64
+        if kind in (SourceKind.UNSIGNED, SourceKind.BOOL):
+            return OutKind.UINT64
+        if kind in (SourceKind.FLOAT, SourceKind.NULL):
+            return OutKind.FLOAT64
+        raise ValueError(f"Aggregation 'sum' is not defined for source type {source_label}")
+    if agg_type in ("min", "max", "first", "last", "mode"):
+        return OutKind.KEEP
+    if agg_type in SUPPORTED_AGG_TYPES:
+        if kind in (SourceKind.BOOL, SourceKind.OTHER):
+            raise ValueError(f"Aggregation '{agg_type}' is not defined for source type {source_label}")
+        return OutKind.FLOAT64
+    raise unsupported_agg_type_error(agg_type, SUPPORTED_AGG_TYPES)
+
+
 def declared_type(agg_type: str, source_type: pa.DataType) -> pa.DataType:
     """Output type of an aggregate column."""
     import pyarrow as pa
 
-    if agg_type in ("count", "nunique"):
-        return pa.int64()
-    if agg_type == "sum":
-        if pa.types.is_signed_integer(source_type):
-            return pa.int64()
-        if pa.types.is_unsigned_integer(source_type) or pa.types.is_boolean(source_type):
-            return pa.uint64()
-        if pa.types.is_floating(source_type) or pa.types.is_null(source_type):
-            return pa.float64()
-        raise ValueError(f"Aggregation 'sum' is not defined for source type {source_type}")
-    if agg_type in ("min", "max", "first", "last", "mode"):
-        return source_type
-    if agg_type in SUPPORTED_AGG_TYPES:
-        if not (pa.types.is_integer(source_type) or pa.types.is_floating(source_type) or pa.types.is_null(source_type)):
-            raise ValueError(f"Aggregation '{agg_type}' is not defined for source type {source_type}")
-        return pa.float64()
-    raise unsupported_agg_type_error(agg_type, SUPPORTED_AGG_TYPES)
+    if pa.types.is_signed_integer(source_type):
+        kind = SourceKind.SIGNED
+    elif pa.types.is_unsigned_integer(source_type):
+        kind = SourceKind.UNSIGNED
+    elif pa.types.is_boolean(source_type):
+        kind = SourceKind.BOOL
+    elif pa.types.is_floating(source_type):
+        kind = SourceKind.FLOAT
+    elif pa.types.is_null(source_type):
+        kind = SourceKind.NULL
+    else:
+        kind = SourceKind.OTHER
+    out = declared_out_kind(agg_type, kind, str(source_type))
+    return {OutKind.INT64: pa.int64(), OutKind.UINT64: pa.uint64(), OutKind.FLOAT64: pa.float64()}.get(out, source_type)
+
+
+_SIGNED = (DataType.INT8, DataType.INT32, DataType.INT64)
+_UNSIGNED = (DataType.UINT8, DataType.UINT64)
+_FLOATS = (DataType.FLOAT, DataType.DOUBLE)
+
+
+def declared_data_type(agg_type: str, source_type: DataType) -> DataType:
+    """``declared_type`` over a ``DataType``, without importing pyarrow."""
+    if source_type in _SIGNED:
+        kind = SourceKind.SIGNED
+    elif source_type in _UNSIGNED:
+        kind = SourceKind.UNSIGNED
+    elif source_type is DataType.BOOLEAN:
+        kind = SourceKind.BOOL
+    elif source_type in _FLOATS:
+        kind = SourceKind.FLOAT
+    else:
+        kind = SourceKind.OTHER
+    out = declared_out_kind(agg_type, kind, source_type.name)
+    return {OutKind.INT64: DataType.INT64, OutKind.UINT64: DataType.UINT64, OutKind.FLOAT64: DataType.DOUBLE}.get(
+        out, source_type
+    )
 
 
 def compute_groups(table: pa.Table, specs: Sequence[AggregationSpec], keys: list[str]) -> pa.Table:

@@ -21,6 +21,8 @@ Divergences fall into four kinds, each with its own mitigation.
 | Accepted tolerance | Float accumulation order differs between columnar reductions and SQL window functions. | Cross-framework comparison uses `pytest.approx(rel=1e-6)` when the test flips `use_approx=True`. |
 | Collision-free helper naming | Row-preserving implementations tag rows with helper columns (to restore input order after a reordering window function). A user column with the same name would collide silently. | Every backend picks a collision-free helper name at runtime, so any user column name is accepted. The SQL backends (DuckDB, SQLite) use `pick_helper_column_name`; the pandas/polars/pyarrow backends use `unique_helper_name` (`helper_columns.py`). |
 
+`sum` and `mean` over a null-typed (all-None) source return int64 on PyArrow, object on pandas and Null on Polars instead of the reference's float64; the values are correct, and the type is not pinned because `DataType` has no null member.
+
 An entry is added here only after a cross-framework test or an explicit audit has confirmed the divergence.
 
 ---
@@ -378,22 +380,24 @@ regression_test:
 - **Mitigation kind**: Explicit runtime error.
 - **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC. The `time_rule` group option (core's `TimeRule` knobs) changes the span: with `calendar_units="fixed_length"` every unit is elapsed, so day and week windows run on pandas, SQLite and Polars even on DST zones. A `gap` or `repeated` knob that moves a calendar bound on a named zone is rejected by Polars and DuckDB (Pandas rejects `repeated`), and `month_end="raise"` on a month or year window is declined by Polars and DuckDB through `accepts`. Python dict follows every knob.
 
-### Pandas frame_aggregate rejects min, max and median over a datetime or timedelta source
+### Pandas frame_aggregate rejects min, max and median over a datetime or timedelta source, and min and max over a bool column holding a null
 
 <!-- machine-checked
 operation: frame_aggregate
 framework: pandas
-condition: pandas rolling and expanding windows aggregate only numeric columns, so min, max and median over a datetime or timedelta source fail with a cryptic DataError
+condition: pandas rolling and expanding windows aggregate only numeric columns, so min, max and median over a datetime or timedelta source fail with a cryptic DataError, and min and max over a bool column holding a null (or turned object by a mask) come back as 1.0 or 0.0 instead of a bool
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
 regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/frame_aggregate/frame_aggregate.py::FrameAggregateTestBase::test_cross_framework_time_window_source_equals_order_with_mask
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_pandas_rejects_datetime_min_max_in_rolling_frame
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_pandas_rejects_min_max_over_a_bool_source_made_object_by_a_mask
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row
 -->
 
 - **Operations**: `row_preserving/frame_aggregate` (every frame type; min, max and median over datetime or timedelta sources, other non-count aggregates over datetimes are unsupported everywhere).
 - **Mitigation kind**: Explicit runtime error.
-- **How**: `PandasFrameAggregate._compute_frame` checks the source dtype up front and raises a `ValueError` naming the aggregate and the datetime or timedelta column, instead of pandas' `DataError`. `count` works and is unaffected. Use Polars or DuckDB for these aggregates. `FrameAggregateTestBase.supports_datetime_min_max_source()` defaults `True`; pandas overrides it to `False`.
+- **How**: `PandasFrameAggregate._compute_frame` checks the source dtype up front and raises a `ValueError` naming the aggregate and the datetime or timedelta column, instead of pandas' `DataError`. `count` works and is unaffected. The same check raises for `min` and `max` over a bool column holding a null, or made object by a mask, since pandas windows return floats there. Use Polars or DuckDB for these aggregates. `FrameAggregateTestBase.supports_datetime_min_max_source()` defaults `True`; pandas overrides it to `False`.
 
 ### SQLite + Polars reject std/var/median frame aggregates at match time
 
