@@ -77,6 +77,10 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
                 has_values = pl.col(spec.source_col).count() > 0
                 total = sum_source(pl.col(spec.source_col), data.collect_schema()[spec.source_col]).sum()
                 expr = pl.when(has_values).then(total).otherwise(None).alias(spec.feature_name)
+            elif spec.agg == "mean":
+                # Float32 sources widen to Float64 per the reference.
+                source = sum_source(pl.col(spec.source_col), data.collect_schema()[spec.source_col])
+                expr = source.mean().alias(spec.feature_name)
             else:
                 expr = _POLARS_AGG_EXPRS[spec.agg](spec.source_col).alias(spec.feature_name)
             exprs.append(expr)

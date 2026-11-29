@@ -335,6 +335,17 @@ RESAMPLE_PINNING = PinningTable(
         ),
         _row(
             "dtype",
+            "v__resample_1_hour_mean",
+            {
+                "p": (_S, ("a",) * 3),
+                "ts": (_TS, (_t(8, 10), _t(8, 20), _t(8, 30))),
+                "v": (DataType.FLOAT, (1.5, None, 2.0)),
+            },
+            # a float mean is a double
+            {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_mean": (_D, (1.75,))},
+        ),
+        _row(
+            "dtype",
             "v__resample_1_hour_min",
             {"p": (_S, ("a",) * 2), "ts": (_TS, (_t(8, 10), _t(8, 20))), "v": (DataType.INT32, (5, 3))},
             {"p": (_S, ("a",)), "ts": (_TS, (_t(8),)), "v__resample_1_hour_min": (DataType.INT32, (3,))},
