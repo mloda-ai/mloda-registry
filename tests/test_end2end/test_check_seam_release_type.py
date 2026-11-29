@@ -3,7 +3,7 @@ tables must ship as a ``minor:`` release, because mloda-enterprise pins mloda-co
 
 from __future__ import annotations
 
-import subprocess
+import subprocess  # nosec
 import sys
 from pathlib import Path
 from typing import Any
