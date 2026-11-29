@@ -90,7 +90,7 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
         else:
             agg_source = source_col
             if source_col in partition_by or agg_type == "sum":
-                # A key as its own source would collide in reset_index; sums aggregate a widened copy.
+                # Aggregate a copy: a key source would collide in reset_index; sums need widening.
                 agg_source = unique_helper_name("__mloda_agg_source__", set(data.columns) | {feature_name})
                 widened = sum_source(data[source_col]) if agg_type == "sum" else data[source_col]
                 data = data.assign(**{agg_source: widened})

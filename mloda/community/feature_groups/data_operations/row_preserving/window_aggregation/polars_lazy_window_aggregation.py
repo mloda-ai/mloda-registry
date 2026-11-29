@@ -81,7 +81,7 @@ class PolarsLazyWindowAggregation(Implementation[WindowAggregationFeatureGroup])
             dtype = data.collect_schema()[actual_source]
             expr = nan_to_null(pl.col(actual_source), dtype).median().over(partition_by).alias(feature_name)
         elif agg_type == "sum":
-            # Polars sum() of an all-null group is 0; PyArrow parity needs null.
+            # All-null groups sum to null, as in PyArrow (Polars gives 0).
             dtype = data.collect_schema()[actual_source]
             total = sum_source(pl.col(actual_source), dtype).sum().over(partition_by)
             has_values = pl.col(actual_source).count().over(partition_by) > 0

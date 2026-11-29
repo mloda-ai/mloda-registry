@@ -177,7 +177,7 @@ def apply_pandas_mask(
     """Return a copy of a pandas DataFrame with a masked copy of *source_col* under a temp name.
 
     Returns ``(data_copy, temp_name)``. The source column and all keys are left unchanged.
-    *keep_integer* masks a nullable copy of the sum-widened source, so a numpy integer or bool source keeps an integer type.
+    *keep_integer* masks a sum-widened nullable copy, so numpy integer and bool sources stay integer.
     """
     from mloda.user.pandas import PandasDataFrame
 
