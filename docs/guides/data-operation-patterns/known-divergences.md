@@ -741,12 +741,11 @@ regression_test:
 
 <!-- machine-checked
 operation: point_arithmetic, scalar_arithmetic
-framework: pyarrow, pandas, polars_lazy, python_dict, sqlite
+framework: pandas, polars_lazy, python_dict, sqlite
 condition: add, subtract and multiply on integers that overflow the result width return a wrapped, widened or unbounded value instead of raising
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/arithmetic/base.py
 regression_test:
-- mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_pyarrow.py::TestPyArrowPointArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_pandas.py::TestPandasPointArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_polars_lazy.py::TestPolarsLazyPointArithmetic::test_mixin_integer_overflow
 - mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_python_dict.py::TestPythonDictPointArithmetic::test_mixin_integer_overflow
@@ -759,8 +758,8 @@ regression_test:
 
 - **Operations**: `point_arithmetic` and `scalar_arithmetic` `add`/`subtract`/`multiply`.
 - **Where it lives**: the overflow records in `arithmetic/base.py`.
-- **Reference behavior**: Integer overflow is an error, as on DuckDB.
-- **Native behavior**: PyArrow (point), Pandas and Polars lazy wrap at the operand width; PythonDict returns the unbounded result; SQLite turns an int64 overflow into REAL.
+- **Reference behavior**: Integer overflow is an error, as on DuckDB and PyArrow.
+- **Native behavior**: Pandas and Polars lazy wrap at the operand width; PythonDict returns the unbounded result; SQLite turns an int64 overflow into REAL.
 - **Mitigation kind**: Accepted divergence, declared as `GAP` records so DuckDB is not preferred for every arithmetic step.
 - **Regression signal**: `test_mixin_integer_overflow` fails if a backend starts raising.
 
@@ -1084,7 +1083,6 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 
 | Framework | Kind | Variant | Cause | Applies to | Reason |
 |---|---|---|---|---|---|
-| PyArrow | gap |  | backend | `add`, `multiply`, `subtract` | wraps an integer overflow at the operand width instead of raising |
 | Pandas | gap |  | backend | `add`, `multiply`, `subtract` | wraps an integer overflow at the operand width instead of raising |
 | Polars lazy | gap |  | backend | `add`, `multiply`, `subtract` | wraps an integer overflow at the operand width instead of raising |
 | SQLite | gap |  | backend | `add`, `multiply`, `subtract` | keeps 64-bit integers and turns an int64 overflow into REAL instead of raising |
