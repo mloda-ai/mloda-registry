@@ -5,10 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
+from typing import Any
 
 from mloda.user import DataType
 
-from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
+from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable, TypedColumns
 
 NAN = float("nan")
 
@@ -62,6 +63,29 @@ def _calendar_row(stamps: tuple[datetime, ...], unit: str) -> PinningRow:
         inputs={"region": (_S, ("A",) * 3), "ts": (_TS, stamps), "value": (_I, (1, 10, 100))},
         expected={feature: (_I, (1, 11, 110))},
         context=_BY_REGION_ORDER_TS,
+    )
+
+
+_FRAME_I32 = {
+    "g": (_S, ("a", "a")),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+    "v": (_I32, (2**31 - 1, 1)),
+}
+_FRAME_BOOL = {
+    "g": (_S, ("a",) * 3),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
+    "v": (_B, (True, False, True)),
+}
+
+
+def _frame_dtype_row(feature: str, source: TypedColumns, expected: tuple[DataType, tuple[Any, ...]]) -> PinningRow:
+    """A sum-dtype row over the shared Int32 or Boolean frame inputs, ordered by o within g."""
+    return PinningRow(
+        case="dtype",
+        feature=feature,
+        inputs=source,
+        expected={feature: expected},
+        context=_BY_G_ORDER_O,
     )
 
 
@@ -296,6 +320,17 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             expected={"v__sum_window": (_U, (2, 2, 2))},
             context=_BY_G,
         ),
+        PinningRow(
+            case="mask",
+            feature="v__sum_window",
+            inputs={
+                "g": (_S, ("a", "a", "a", "b")),
+                "c": (_S, ("X", "Y", "X", "Y")),
+                "v": (_B, (True, True, True, True)),
+            },
+            expected={"v__sum_window": (_U, (2, 2, 2, None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
     ),
 )
 
@@ -418,83 +453,13 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             expected={"v__cumsum": (_I, (1, 2, 5))},
             context=_BY_G_ORDER_O,
         ),
-        PinningRow(
-            case="dtype",
-            feature="v__cumsum",
-            inputs={
-                "g": (_S, ("a", "a")),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
-                "v": (_I32, (2**31 - 1, 1)),
-            },
-            expected={"v__cumsum": (_I, (2**31 - 1, 2**31))},
-            context=_BY_G_ORDER_O,
-        ),
-        PinningRow(
-            case="dtype",
-            feature="v__sum_rolling_2",
-            inputs={
-                "g": (_S, ("a", "a")),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
-                "v": (_I32, (2**31 - 1, 1)),
-            },
-            expected={"v__sum_rolling_2": (_I, (2**31 - 1, 2**31))},
-            context=_BY_G_ORDER_O,
-        ),
-        PinningRow(
-            case="dtype",
-            feature="v__sum_2_day_window",
-            inputs={
-                "g": (_S, ("a", "a")),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
-                "v": (_I32, (2**31 - 1, 1)),
-            },
-            expected={"v__sum_2_day_window": (_I, (2**31 - 1, 2**31))},
-            context=_BY_G_ORDER_O,
-        ),
-        PinningRow(
-            case="dtype",
-            feature="v__cumsum",
-            inputs={
-                "g": (_S, ("a",) * 3),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
-                "v": (_B, (True, False, True)),
-            },
-            expected={"v__cumsum": (_U, (1, 1, 2))},
-            context=_BY_G_ORDER_O,
-        ),
-        PinningRow(
-            case="dtype",
-            feature="v__sum_rolling_2",
-            inputs={
-                "g": (_S, ("a",) * 3),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
-                "v": (_B, (True, False, True)),
-            },
-            expected={"v__sum_rolling_2": (_U, (1, 1, 1))},
-            context=_BY_G_ORDER_O,
-        ),
-        PinningRow(
-            case="dtype",
-            feature="v__sum_2_day_window",
-            inputs={
-                "g": (_S, ("a",) * 3),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
-                "v": (_B, (True, False, True)),
-            },
-            expected={"v__sum_2_day_window": (_U, (1, 1, 1))},
-            context=_BY_G_ORDER_O,
-        ),
-        PinningRow(
-            case="dtype",
-            feature="v__cumavg",
-            inputs={
-                "g": (_S, ("a", "a")),
-                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
-                "v": (_I32, (2**31 - 1, 1)),
-            },
-            expected={"v__cumavg": (_D, (2147483647.0, 1073741824.0))},
-            context=_BY_G_ORDER_O,
-        ),
+        _frame_dtype_row("v__cumsum", _FRAME_I32, (_I, (2**31 - 1, 2**31))),
+        _frame_dtype_row("v__sum_rolling_2", _FRAME_I32, (_I, (2**31 - 1, 2**31))),
+        _frame_dtype_row("v__sum_2_day_window", _FRAME_I32, (_I, (2**31 - 1, 2**31))),
+        _frame_dtype_row("v__cumsum", _FRAME_BOOL, (_U, (1, 1, 2))),
+        _frame_dtype_row("v__sum_rolling_2", _FRAME_BOOL, (_U, (1, 1, 1))),
+        _frame_dtype_row("v__sum_2_day_window", _FRAME_BOOL, (_U, (1, 1, 1))),
+        _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
     ),
 )
 
