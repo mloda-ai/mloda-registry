@@ -2,9 +2,9 @@
 
 Floors the time column with ``Series.dt.floor`` (the same shared fixed-freq
 aliases used for bucketization), groups by ``(*partition_by, bucket)`` with
-``dropna=False`` and aggregates via the shared pandas helpers. ``sum`` widens
-its source per the reference and uses ``min_count=1`` so an all-null bucket is
-null, matching the reference rather than pandas' default ``0.0``.
+``dropna=False`` and aggregates via the shared pandas helpers. ``sum`` and
+``mean`` widen their source per the reference; ``sum`` uses ``min_count=1`` so
+an all-null bucket is null, matching the reference rather than pandas' ``0.0``.
 """
 
 from __future__ import annotations
@@ -90,8 +90,9 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
         for spec in aggs:
             source_col = spec.source_col
             frame = data
-            if spec.agg == "sum":
+            if spec.agg in ("sum", "mean"):
                 # Widen into a helper column: data is shared and the source may be a key.
+                # The sum widening also gives a float32 mean its float64 type.
                 source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
                 frame = data[keys].assign(**{source_col: sum_source(data[spec.source_col])})
             grouped = null_safe_groupby(frame, keys, source_col)

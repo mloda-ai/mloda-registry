@@ -60,8 +60,8 @@ The reference takes ms and us timestamps with no zone or UTC; other zones and ns
 | Backend | Mechanism |
 |---|---|
 | PyArrow | `floor_temporal` → `group_by([*partition, bucket]).aggregate(...)`. |
-| Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` widens its source to the reference sum type and uses `min_count=1`). |
-| Polars (lazy) | floor via `dt.truncate` → `group_by(maintain_order=True)` with an all-null `sum` guard. |
+| Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` and `mean` widen their source to the reference sum type; `sum` uses `min_count=1`). |
+| Polars (lazy) | floor via `dt.truncate` → `group_by(maintain_order=True)` with an all-null `sum` guard (a Float32 `mean` source widens to Float64). |
 | DuckDB | epoch-anchored floor (not the native `time_bucket` 2000-01-03 anchor) → `GROUP BY`. |
 | Python dict | epoch-anchored floor (shared with time bucketization) → row indices grouped by `(*partition_by, bucket_start)` in first-occurrence order, each group reduced skipping nulls. |
 | SQLite | not implemented in v1. |

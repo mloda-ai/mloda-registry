@@ -3,7 +3,8 @@
 Floors the time column with ``dt.truncate`` (the same shared duration-token
 helper used for bucketization), groups by ``(*partition_by, bucket)`` and
 aggregates. Polars ``sum()`` returns ``0`` for an all-null group, so the sum
-path coerces all-null buckets to ``None`` to match the reference.
+path coerces all-null buckets to ``None`` to match the reference. ``sum`` and
+``mean`` widen their source with the shared ``sum_source`` (Float32 to Float64).
 """
 
 from __future__ import annotations
@@ -77,6 +78,10 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
                 has_values = pl.col(spec.source_col).count() > 0
                 total = sum_source(pl.col(spec.source_col), data.collect_schema()[spec.source_col]).sum()
                 expr = pl.when(has_values).then(total).otherwise(None).alias(spec.feature_name)
+            elif spec.agg == "mean":
+                # Float32 sources widen to Float64 per the reference.
+                source = sum_source(pl.col(spec.source_col), data.collect_schema()[spec.source_col])
+                expr = source.mean().alias(spec.feature_name)
             else:
                 expr = _POLARS_AGG_EXPRS[spec.agg](spec.source_col).alias(spec.feature_name)
             exprs.append(expr)
