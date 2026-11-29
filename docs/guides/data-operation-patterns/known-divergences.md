@@ -1218,7 +1218,7 @@ A divergence the planner, `explain`, the plan lock and lineage should see is dec
 
 A difference that exists only because the framework holds NaN as null (an order_by tie, a merged partition key, a NaN value or result read as null, an all-NaN min/max returning null) is not a record: `ComputeFramework.nan_is_null()` declares it for the whole framework. Only what an operation chooses to do with a missing value (skip NaN, not count it) is a `nan_as_null` record.
 
-A `pinned_divergences()` pin on a test twin needs an entry whose `regression_test` names `::test_mixin_pinned_row[<row id>]`; `test_every_pinned_row_is_declared` enforces it. An identical-pin subclass row (nullable-int, view-input) is covered by its parent `Test*` class's row ref; name the subclass row only when its pin differs.
+A `pinned_divergences()` pin on a test twin needs an entry whose `regression_test` names `::test_mixin_pinned_row[<row id>]`; `test_every_pinned_row_is_declared` enforces it. The reverse is checked by `test_every_pinned_row_ref_names_a_pinned_row`: a removed pin fails until its row ref goes, and a row pinned only on DuckDB 1.x is listed in `DUCKDB1_ONLY_ROW_REFS`. An identical-pin subclass row (nullable-int, view-input) is covered by its parent `Test*` class's row ref; name the subclass row only when its pin differs.
 
 Do not add speculative entries. If an audit only uncovered a hypothetical divergence, add a failing regression test first so the entry corresponds to something the test suite measures.
 
