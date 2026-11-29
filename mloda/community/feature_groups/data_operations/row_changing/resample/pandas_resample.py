@@ -21,7 +21,9 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
     apply_null_safe_agg,
     coerce_count_dtype,
+    minmax_source,
     null_safe_groupby,
+    restore_object_strings,
     sum_source,
 )
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
@@ -95,12 +97,22 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
                 # The sum widening also gives a float32 mean its float64 type.
                 source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
                 frame = data[keys].assign(**{source_col: sum_source(data[spec.source_col])})
+            minmax_cast = False
+            if spec.agg in ("min", "max"):
+                source = data[spec.source_col]
+                cast = minmax_source(source)
+                if cast is not source:
+                    minmax_cast = True
+                    source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
+                    frame = data[keys].assign(**{source_col: cast})
             grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)
                 .rename(spec.feature_name)
                 .reset_index()
             )
+            if minmax_cast:
+                part[spec.feature_name] = restore_object_strings(part[spec.feature_name])
             coerce_count_dtype(part, spec.feature_name, spec.agg)
 
             if result is None:

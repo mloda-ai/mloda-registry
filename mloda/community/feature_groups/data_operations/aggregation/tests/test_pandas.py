@@ -68,6 +68,22 @@ class TestPandasAggregation(CapabilityHookTestMixin, PandasTestMixin, Aggregatio
         actual = {int(k): (None if pd.isna(v) else int(v)) for k, v in zip(result["value_int"], result[feature_name])}
         assert actual == {1: 1, 2: 2, 3: None}
 
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", ["a", None]), ("max", ["c", None])])
+    def test_min_max_over_an_object_string_column_with_none(self, agg_type: str, expected: list[str | None]) -> None:
+        """An object string column holding None aggregates by value; an all-None group is None in an object column."""
+        feature_name = f"v__{agg_type}_agg"
+        data = pd.DataFrame(
+            {
+                "g": ["a", "a", "a", "a", "a", "b"],
+                "v": pd.Series(["b", "a", None, "c", "b", None], dtype=object),
+            }
+        )
+        fs = make_feature_set(feature_name, ["g"])
+        result = calculate_with(self.implementation_class(), data, fs).sort_values("g").reset_index(drop=True)
+        assert result[feature_name].dtype == object
+        assert result[feature_name].tolist() == expected
+        assert result[feature_name].iloc[1] is None
+
 
 class TestPandasAggregationNullableInt(PandasNullableIntTestMixin, TestPandasAggregation):
     """Runs the aggregation suite on nullable pandas int columns."""

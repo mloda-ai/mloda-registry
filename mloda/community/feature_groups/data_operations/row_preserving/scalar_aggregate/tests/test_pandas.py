@@ -34,6 +34,14 @@ class TestPandasScalarAggregate(CapabilityHookTestMixin, PandasTestMixin, Scalar
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
         return (("value__median_scalar", Options()),)
 
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", "a"), ("max", "c")])
+    def test_min_max_over_an_object_string_column_with_none(self, agg_type: str, expected: str) -> None:
+        """An object string column holding None aggregates by value and broadcasts to every row."""
+        data = pd.DataFrame({"v": pd.Series(["b", "a", None, "c", "b"], dtype=object)})
+        fs = make_feature_set(f"v__{agg_type}_scalar")
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert result[f"v__{agg_type}_scalar"].tolist() == [expected] * 5
+
 
 class TestPandasScalarAggregateNullableInt(PandasNullableIntTestMixin, TestPandasScalarAggregate):
     """Runs the scalar_aggregate suite on nullable pandas int columns."""

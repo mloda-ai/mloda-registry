@@ -30,6 +30,23 @@ class TestPandasWindowAggregation(PandasTestMixin, WindowAggregationTestBase):
     def implementation_class(cls) -> Any:
         return PandasWindowAggregation
 
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", "a"), ("max", "c")])
+    def test_min_max_over_an_object_string_column_with_none(self, agg_type: str, expected: str) -> None:
+        """An object string column holding None broadcasts by value; an all-None group is None in an object column."""
+        feature_name = f"v__{agg_type}_window"
+        data = pd.DataFrame(
+            {
+                "g": ["a", "a", "a", "a", "a", "b"],
+                "v": pd.Series(["b", "a", None, "c", "b", None], dtype=object),
+            }
+        )
+        fs = make_feature_set(feature_name, ["g"])
+        result = calculate_with(self.implementation_class(), data, fs)
+        column = result[feature_name]
+        assert column.dtype == object
+        assert column.tolist() == [expected] * 5 + [None]
+        assert column.iloc[5] is None
+
 
 class TestPandasWindowAggregationNullableInt(PandasNullableIntTestMixin, TestPandasWindowAggregation):
     """Runs the window_aggregation suite on nullable pandas int columns."""

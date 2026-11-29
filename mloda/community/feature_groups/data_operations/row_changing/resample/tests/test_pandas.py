@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 
 pytest.importorskip("pandas")
 
+import pandas as pd
+
 from mloda.community.feature_groups.data_operations.row_changing.resample.pandas_resample import (
     PandasResample,
 )
 from mloda.testing.feature_groups.data_operations.base import declares_nan_as_null
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
     PandasTestMixin,
@@ -46,6 +50,24 @@ class TestPandasResample(PandasTestMixin, ResampleTestBase):
             if declares_nan_as_null(cls.implementation_class(), frozenset({subtype})):
                 divergences[row_id] = columns
         return divergences
+
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", ["a", None]), ("max", ["c", None])])
+    def test_min_max_over_an_object_string_column_with_none(self, agg_type: str, expected: list[str | None]) -> None:
+        """An object string column holding None resamples by value; an all-None bucket is None in an object column."""
+        feature_name = f"v__resample_1_hour_{agg_type}"
+        stamps = [datetime(2024, 1, 1, 8, minute, tzinfo=timezone.utc) for minute in (10, 20, 30, 40, 50, 15)]
+        data = pd.DataFrame(
+            {
+                "p": ["a", "a", "a", "a", "a", "b"],
+                "ts": pd.Series(stamps),
+                "v": pd.Series(["b", "a", None, "c", "b", None], dtype=object),
+            }
+        )
+        fs = make_feature_set(feature_name, ["p"], time_column="ts")
+        result = calculate_with(self.implementation_class(), data, fs).sort_values("p").reset_index(drop=True)
+        assert result[feature_name].dtype == object
+        assert result[feature_name].tolist() == expected
+        assert result[feature_name].iloc[1] is None
 
 
 class TestPandasResampleNullableInt(PandasNullableIntTestMixin, TestPandasResample):

@@ -123,6 +123,18 @@ def sum_source(series: Any) -> Any:
     return series
 
 
+def minmax_source(series: Any) -> Any:
+    """Cast an object string *series* to ``string`` so min/max skip None; others are returned unchanged."""
+    if series.dtype == object and pd.api.types.infer_dtype(series, skipna=True) == "string":
+        return series.astype("string")
+    return series
+
+
+def restore_object_strings(series: Any) -> Any:
+    """Turn a ``string`` min/max result back into object with None for nulls."""
+    return series.astype(object).where(series.notna(), None)
+
+
 def coerce_spread_dtype(data: Any, feature_name: str, agg_type: str) -> None:
     """Cast *feature_name* to float in place for std/var: zero rows keep the integer dtype, nullable singletons give object."""
     column = data[feature_name]

@@ -17,7 +17,9 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_count_dtype,
     coerce_spread_dtype,
     compute_mode_winners,
+    minmax_source,
     null_safe_groupby,
+    restore_object_strings,
     sum_source,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
@@ -112,9 +114,19 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         if agg_type == "sum":
             agg_source = unique_helper_name("__mloda_sum_source__", set(data.columns) | {feature_name})
             data[agg_source] = sum_source(data[source_col])
+        minmax_cast = False
+        if agg_type in ("min", "max"):
+            source = data[source_col]
+            cast = minmax_source(source)
+            if cast is not source:
+                minmax_cast = True
+                agg_source = unique_helper_name("__mloda_minmax_source__", set(data.columns) | {feature_name})
+                data[agg_source] = cast
 
         grouped = null_safe_groupby(data, partition_by, agg_source)
         result_series = apply_null_safe_agg(grouped, pandas_func, agg_type, method="transform")
+        if minmax_cast:
+            result_series = restore_object_strings(result_series)
 
         if agg_source != source_col:
             data = data.drop(columns=[agg_source])

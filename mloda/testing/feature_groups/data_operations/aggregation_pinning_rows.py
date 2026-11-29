@@ -38,6 +38,7 @@ _B = DataType.BOOLEAN
 _U = DataType.UINT64
 
 _BY_G = {"partition_by": ["g"]}
+_STR_NONE_INPUTS = {"g": (_S, ("a",) * 5 + ("b",)), "v": (_S, ("b", "a", None, "c", "b", None))}
 _BY_G_ORDER_O = {"partition_by": ["g"], "order_by": "o"}
 _BY_REGION_ORDER_TS = {"partition_by": ["region"], "order_by": "ts"}
 
@@ -222,6 +223,27 @@ AGGREGATION_PINNING = PinningTable(
             expected={"g": (_S, ("a", "b")), "v__sum_agg": (_U, (2, None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
+        PinningRow(
+            case="none",
+            feature="v__min_agg",
+            inputs=_STR_NONE_INPUTS,
+            expected={"g": (_S, ("a", "b")), "v__min_agg": (_S, ("a", None))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="none",
+            feature="v__max_agg",
+            inputs=_STR_NONE_INPUTS,
+            expected={"g": (_S, ("a", "b")), "v__max_agg": (_S, ("c", None))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="mask",
+            feature="v__max_agg",
+            inputs={"g": (_S, ("a", "a", "b")), "c": (_S, ("X", "Y", "X")), "v": (_S, ("b", "c", None))},
+            expected={"g": (_S, ("a", "b")), "v__max_agg": (_S, ("b", None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
     ),
 )
 
@@ -330,6 +352,20 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             },
             expected={"v__sum_window": (_U, (2, 2, 2, None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
+        PinningRow(
+            case="none",
+            feature="v__min_window",
+            inputs=_STR_NONE_INPUTS,
+            expected={"v__min_window": (_S, ("a", "a", "a", "a", "a", None))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="none",
+            feature="v__max_window",
+            inputs=_STR_NONE_INPUTS,
+            expected={"v__max_window": (_S, ("c", "c", "c", "c", "c", None))},
+            context=_BY_G,
         ),
     ),
 )
@@ -500,6 +536,18 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             },
             expected={"v__sum_scalar": (_U, (2, 2, 2, 2))},
             context={"mask": ("c", "equal", "X")},
+        ),
+        PinningRow(
+            case="none",
+            feature="v__min_scalar",
+            inputs={"v": (_S, ("b", "a", None, "c", "b"))},
+            expected={"v__min_scalar": (_S, ("a",) * 5)},
+        ),
+        PinningRow(
+            case="none",
+            feature="v__max_scalar",
+            inputs={"v": (_S, ("b", "a", None, "c", "b"))},
+            expected={"v__max_scalar": (_S, ("c",) * 5)},
         ),
     ),
 )
