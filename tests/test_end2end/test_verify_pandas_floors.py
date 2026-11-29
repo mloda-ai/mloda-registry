@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from tests.ci_workflow import job_text, locked_version
 from tests.recording_run import recording_run
 from tests.script_loader import load_script, version_tuple
 from tests.toml_loader import load_toml
@@ -21,8 +22,6 @@ from tests.tox_ini import tox_block, tox_deps
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT_PATH = _REPO_ROOT / "scripts" / "verify_pandas_floors.py"
 _PACKAGES_CONFIG = _REPO_ROOT / "config" / "packages.toml"
-_CI_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yaml"
-_UV_LOCK = _REPO_ROOT / "uv.lock"
 
 _HELD_NUMPY = "1.26.4"
 
@@ -45,16 +44,6 @@ def _packages() -> dict[str, dict[str, Any]]:
 
 def _entry(*requirements: str) -> dict[str, Any]:
     return {"path": "x", "optional_dependencies": {"pandas": list(requirements)}}
-
-
-def _ci_job_block(job: str) -> str:
-    match = re.search(rf"^  {re.escape(job)}:\n(.*?)(?=^  [\w-]+:\n|\Z)", _CI_WORKFLOW.read_text("utf-8"), re.M | re.S)
-    assert match is not None, f".github/workflows/ci.yaml has no job '{job}'"
-    return match.group(1)
-
-
-def _locked_version(name: str) -> str:
-    return next(p["version"] for p in load_toml(_UV_LOCK)["package"] if p["name"] == name)
 
 
 def _pandas_leaves() -> list[tuple[str, dict[str, Any]]]:
@@ -83,6 +72,11 @@ def test_pandas_specifier_is_none_without_a_pandas_extra() -> None:
 def test_pandas_specifier_rejects_anything_but_bare_or_a_single_floor(requirement: str) -> None:
     with pytest.raises(ValueError):
         _fn("pandas_specifier")(_entry(requirement))
+
+
+def test_pandas_specifier_rejects_a_pandas_extra_without_a_pandas_requirement() -> None:
+    with pytest.raises(ValueError):
+        _fn("pandas_specifier")(_entry("pyarrow>=14"))
 
 
 def test_floor_groups_put_each_pandas_leaf_in_the_group_of_its_declared_specifier() -> None:
@@ -166,6 +160,7 @@ def test_verify_group_installs_from_an_isolated_cwd_then_runs_pytest_from_the_re
 ) -> None:
     script = _script()
     calls: list[tuple[list[str], dict[str, Any]]] = []
+    monkeypatch.setenv("PYTEST_WORKERS", "3")
     monkeypatch.setattr(subprocess, "run", _version_run(calls, "2.1"))
     suite = str(tmp_path / "leaf" / "tests")
 
@@ -175,7 +170,7 @@ def test_verify_group_installs_from_an_isolated_cwd_then_runs_pytest_from_the_re
     assert Path(install["cwd"]) != _REPO_ROOT
     pytest_command, pytest_kwargs = next((c, k) for c, k in calls if "-m pytest" in _flat(c))
     assert Path(pytest_kwargs["cwd"]) == _REPO_ROOT
-    assert "-n 2 --dist worksteal" in _flat(pytest_command) or "--dist worksteal" in _flat(pytest_command)
+    assert "-n 3 --dist worksteal" in _flat(pytest_command)
     assert "python_files=test_pandas.py test_pandas_*.py" in " ".join(pytest_command)
     assert suite in pytest_command
 
@@ -189,6 +184,17 @@ def test_verify_group_fails_when_pandas_does_not_import(monkeypatch: pytest.Monk
 
     assert error is not None and "probe exploded" in error
     assert not any("-m pytest" in _flat(c) for c, _ in calls), "pytest must not run on a broken install"
+
+
+def test_verify_group_fails_when_the_install_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = _script()
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+    monkeypatch.setattr(subprocess, "run", recording_run(calls, fail_on="uv pip install"))
+
+    error = script.verify_group(">=2.1", ["suite"])
+
+    assert error is not None and "install" in error
+    assert not any("-m pytest" in _flat(c) for c, _ in calls), "pytest must not run after a failed install"
 
 
 def test_verify_group_fails_when_the_installed_version_is_not_the_floor(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,13 +252,13 @@ def test_tox_env_runs_the_script_on_python311_with_exact_pins() -> None:
     deps = tox_deps("pandas-floors")
     assert "numpy==1.26.4" in deps and "pyarrow==25.0.0" in deps
     for package in ("mloda", "pytest", "pytest-xdist", "pytz"):
-        assert f"{package}=={_locked_version(package)}" in deps, package
+        assert f"{package}=={locked_version(package)}" in deps, package
     assert not any(dep.startswith("pandas") for dep in deps)
 
 
 def test_ci_runs_the_pandas_floors_job_on_python311_outside_the_build_matrix() -> None:
-    job = _ci_job_block("pandas-floors")
+    job = job_text("pandas-floors")
     assert re.search(r'python-version:\s*"3\.11"', job)
     assert re.search(r"^\s*run:\s*tox -e pandas-floors\s*$", job, re.MULTILINE)
-    build = _ci_job_block("build")
+    build = job_text("build")
     assert "pandas-floors" not in build

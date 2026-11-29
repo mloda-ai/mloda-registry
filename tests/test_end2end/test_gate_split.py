@@ -22,14 +22,13 @@ from pathlib import Path
 
 import pytest
 
+from tests.ci_workflow import job_text, locked_version
 from tests.toml_loader import load_toml
 from tests.tox_ini import split_factor_condition
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TOX_INI = _REPO_ROOT / "tox.ini"
-_CI_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yaml"
 _PACKAGES_TOML = _REPO_ROOT / "config" / "packages.toml"
-_UV_LOCK = _REPO_ROOT / "uv.lock"
 
 _PYTEST = "pytest"
 _MYPY_LINUX = "mypy --strict --platform linux"
@@ -187,18 +186,9 @@ def test_every_gate_env_declares_tests_and_lint_variants() -> None:
     )
 
 
-def _job_text(name: str) -> str:
-    """Text of the ci.yaml job ``name``, up to the next job."""
-    match = re.search(
-        rf"^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)", _CI_WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
-    )
-    assert match is not None, f".github/workflows/ci.yaml has no '{name}' job"
-    return match.group(1)
-
-
 def _build_job() -> str:
     """Text of the ci.yaml ``build`` job, up to the next job."""
-    return _job_text("build")
+    return job_text("build")
 
 
 def _scalar(value: str) -> str:
@@ -332,7 +322,7 @@ def test_duckdb1_env_installs_duckdb_1_and_asserts_the_major() -> None:
 
 def test_ci_has_a_duckdb1_job_outside_the_build_matrix() -> None:
     """A separate ci.yaml job runs ``tox -e duckdb1``; the build job never names it."""
-    assert re.search(r"^\s*run:\s*tox -e duckdb1\s*$", _job_text("duckdb1"), re.MULTILINE), (
+    assert re.search(r"^\s*run:\s*tox -e duckdb1\s*$", job_text("duckdb1"), re.MULTILINE), (
         "the ci.yaml duckdb1 job has no 'run: tox -e duckdb1' step"
     )
     assert "duckdb1" not in _build_job(), "the ci.yaml build job must not name duckdb1: it has its own job"
@@ -371,7 +361,7 @@ def test_no_pyarrow_env_asserts_pyarrow_absent_then_runs_the_python_dict_suites(
 
 def test_ci_has_a_no_pyarrow_job_outside_the_build_matrix() -> None:
     """A separate ci.yaml job runs ``tox -e no-pyarrow``; the build job never names it."""
-    assert re.search(r"^\s*run:\s*tox -e no-pyarrow\s*$", _job_text("no-pyarrow"), re.MULTILINE), (
+    assert re.search(r"^\s*run:\s*tox -e no-pyarrow\s*$", job_text("no-pyarrow"), re.MULTILINE), (
         "the ci.yaml no-pyarrow job has no 'run: tox -e no-pyarrow' step"
     )
     assert "no-pyarrow" not in _build_job(), "the ci.yaml build job must not name no-pyarrow: it has its own job"
@@ -427,14 +417,6 @@ def _pyarrow14_uv_line(prefix: tuple[str, ...]) -> tuple[int, list[str]]:
     found = [(i, shlex.split(line)) for i, line in enumerate(pre) if tuple(shlex.split(line)[: len(prefix)]) == prefix]
     assert len(found) == 1, f"pyarrow14 commands_pre needs exactly one '{' '.join(prefix)}' line, has {pre}"
     return found[0]
-
-
-def _locked_version(name: str) -> str:
-    match = re.search(
-        rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', _UV_LOCK.read_text(encoding="utf-8"), re.MULTILINE
-    )
-    assert match is not None, f"uv.lock does not lock {name}"
-    return match.group(1)
 
 
 def test_pyarrow14_env_pins_the_declared_pyarrow_floor() -> None:
@@ -500,7 +482,7 @@ def test_pyarrow14_constrained_install_names_only_locked_packages_without_versio
         f"pyarrow14 'uv pip install' must install exactly pytest, pytest-xdist and pytz, has {names}"
     )
     for name in names:
-        _locked_version(name)
+        locked_version(name)
 
 
 def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:
@@ -521,7 +503,7 @@ def test_pyarrow14_env_fails_on_errors() -> None:
 
 def test_ci_has_a_pyarrow14_job_outside_the_build_matrix() -> None:
     """A separate ci.yaml job runs ``tox -e pyarrow14``; the build job never names it."""
-    assert re.search(r"^\s*run:\s*tox -e pyarrow14\s*$", _job_text("pyarrow14"), re.MULTILINE), (
+    assert re.search(r"^\s*run:\s*tox -e pyarrow14\s*$", job_text("pyarrow14"), re.MULTILINE), (
         "the ci.yaml pyarrow14 job has no 'run: tox -e pyarrow14' step"
     )
     assert "pyarrow14" not in _build_job(), "the ci.yaml build job must not name pyarrow14: it has its own job"

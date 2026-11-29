@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 pd = pytest.importorskip("pandas")
@@ -12,6 +14,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_count_dtype,
     coerce_spread_dtype,
     null_safe_groupby,
+    string_source,
     sum_source,
 )
 
@@ -207,6 +210,25 @@ class TestSumSource:
     ) -> None:
         source = pd.Series(values, dtype=source_dtype)
         result = sum_source(source)
+        assert str(result.dtype) == expected_dtype
+        assert result.isna().tolist() == source.isna().tolist()
+        assert result.dropna().tolist() == source.dropna().tolist()
+
+    @pytest.mark.parametrize(
+        "values, source_dtype, expected_dtype",
+        [
+            pytest.param(["a", None, "b"], object, "string", id="strings_and_none"),
+            pytest.param(["a", 1], object, "object", id="mixed_types"),
+            pytest.param([1, 2], "int64", "int64", id="non_object"),
+            pytest.param([None, None], object, "object", id="all_none"),
+        ],
+    )
+    def test_string_source_converts_only_string_objects(
+        self, values: list[object], source_dtype: Any, expected_dtype: str
+    ) -> None:
+        """Object strings plus nulls become string dtype; everything else is unchanged."""
+        source = pd.Series(values, dtype=source_dtype)
+        result = string_source(source)
         assert str(result.dtype) == expected_dtype
         assert result.isna().tolist() == source.isna().tolist()
         assert result.dropna().tolist() == source.dropna().tolist()
