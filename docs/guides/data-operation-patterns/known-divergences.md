@@ -891,9 +891,9 @@ regression_test:
 -->
 
 - **Operations**: `sum` of `aggregation`, `scalar_aggregate`, `window_aggregation`, `frame_aggregate` and `resample`.
-- **Where it lives**: the sum overflow records in `data_operations/base.py`, and the frame sum record on `PandasFrameAggregate`.
+- **Where it lives**: the sum overflow records in `data_operations/base.py`, and the pandas frame sum `gap` record on `PandasFrameAggregate`.
 - **Reference behavior**: An out-of-range integer sum is an error, as on DuckDB and SQLite.
-- **Native behavior**: Pandas, Polars lazy and PyArrow wrap; PythonDict returns the unbounded sum; pandas frame sums are float64.
+- **Native behavior**: Pandas, Polars lazy and PyArrow wrap; PythonDict returns the unbounded sum; pandas frame sums are float64 and return a float instead of raising.
 - **Mitigation kind**: Accepted divergence, declared as `gap` records so the sum steps do not move to DuckDB or SQLite.
 - **Regression signal**: `test_mixin_integer_overflow` fails if a backend starts raising.
 
@@ -1122,7 +1122,7 @@ regression_test:
 - **Operations**: `frame_aggregate` (`sum`, including `cumsum`).
 - **Reference behavior**: The sum of a signed integer column is INT64 and of an unsigned or bool one UINT64.
 - **Native pandas behavior**: Rolling and expanding windows compute in float64, so the sum is float64 whatever the source type and loses precision above 2**53.
-- **Mitigation kind**: Declared `TYPE` record on `PandasFrameAggregate`; no lossless native fix exists. The precision loss is declared by a `GAP` record on `sum` and pinned by the `precision` row in `test_mixin_pinned_row`.
+- **Mitigation kind**: Declared `TYPE` record on `PandasFrameAggregate`; no lossless native fix exists. The precision loss is declared by a `value` record on `sum` (no ranking change, since the `type` record already marks pandas frame sums as divergent) and pinned by the `precision` row in `test_mixin_pinned_row`.
 - **How**: The record excuses the `sum` output columns of the pinned type check only.
 - **Regression signal**: `test_mixin_pinned_row` fails if another output column changes type, and `test_mixin_pinned_type_divergences_excuse_a_column` fails once pandas keeps the type and the record excuses nothing.
 
@@ -1163,7 +1163,8 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 | Pandas | variant | `nan_as_null` | backend | `avg`, `std`, `sum`, `var` | skips NaN |
 | Pandas | variant | `nan_as_null` | backend | `count` | does not count NaN |
 | Pandas | type |  | backend | `sum` | rolling and expanding sums of an integer column come back as float64 |
-| Pandas | gap |  | backend | `sum` | frame sums compute in float64, so an integer sum loses precision above 2**53 and does not raise outside int64 or uint64 |
+| Pandas | value |  | backend | `sum` | frame sums compute in float64, so an integer sum loses precision above 2**53 |
+| Pandas | gap |  | backend | `sum` | frame sums compute in float64, so an integer sum outside int64 or uint64 returns a float instead of raising |
 | Polars lazy | gap |  | backend | `sum` | wraps an integer sum outside int64 or uint64 instead of raising |
 | SQLite | variant | `nan_as_null` | backend | `avg`, `sum` | skips NaN |
 | SQLite | variant | `nan_as_null` | backend | `count` | does not count NaN |
