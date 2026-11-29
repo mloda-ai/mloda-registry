@@ -12,7 +12,9 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_count_dtype,
     coerce_spread_dtype,
     null_safe_groupby,
+    restore_dtype,
     sum_source,
+    widen_source,
 )
 
 
@@ -198,6 +200,7 @@ class TestSumSource:
             pytest.param([1.5, None], "Float32", "Float64", id="nullable_float32"),
             pytest.param([1.5, 2.5], "float64", "float64", id="float64"),
             pytest.param([1.5, None], "Float64", "Float64", id="nullable_float64"),
+            pytest.param([True, None], "object", "UInt64", id="object_bool_with_none"),
             pytest.param(["a", "b"], "object", "object", id="object"),
             pytest.param(["a", None], "string", "string", id="string"),
         ],
@@ -210,3 +213,39 @@ class TestSumSource:
         assert str(result.dtype) == expected_dtype
         assert result.isna().tolist() == source.isna().tolist()
         assert result.dropna().tolist() == source.dropna().tolist()
+
+
+class TestWidenSource:
+    @pytest.mark.parametrize("agg_type", ["avg", "mean", "median", "std"])
+    @pytest.mark.parametrize(
+        ("source_dtype", "expected_dtype"),
+        [
+            pytest.param("float32", "float64", id="float32"),
+            pytest.param("Float32", "Float64", id="nullable_float32"),
+        ],
+    )
+    def test_float32_widens_for_float_returning_aggs(
+        self, agg_type: str, source_dtype: str, expected_dtype: str
+    ) -> None:
+        result = widen_source(pd.Series([1.5, 2.5], dtype=source_dtype), agg_type)
+        assert str(result.dtype) == expected_dtype
+
+    def test_int_source_is_unchanged_for_mean(self) -> None:
+        assert str(widen_source(pd.Series([1, 2], dtype="int32"), "mean").dtype) == "int32"
+
+    @pytest.mark.parametrize("dtype", ["int8", "uint32", "bool", "float32"])
+    def test_sum_gives_the_sum_source(self, dtype: str) -> None:
+        source = pd.Series([1, 0], dtype=dtype)
+        assert widen_source(source, "sum").dtype == sum_source(source).dtype
+
+
+class TestRestoreDtype:
+    def test_column_without_null_is_cast_to_the_dtype(self) -> None:
+        result = restore_dtype(pd.Series([1.0, 2.0], dtype="float64"), "int32")
+        assert str(result.dtype) == "int32"
+
+    def test_column_with_null_is_returned_unchanged(self) -> None:
+        column = pd.Series([1.0, None], dtype="float64")
+        result = restore_dtype(column, "int32")
+        assert str(result.dtype) == "float64"
+        assert result.isna().tolist() == [False, True]

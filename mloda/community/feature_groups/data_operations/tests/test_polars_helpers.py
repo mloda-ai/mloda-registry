@@ -9,7 +9,12 @@ import pytest
 
 pl = pytest.importorskip("polars")
 
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null, sum_source
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    float_source,
+    nan_skipping_extreme,
+    nan_to_null,
+    sum_source,
+)
 
 
 class TestNanToNull:
@@ -79,6 +84,22 @@ class TestNanSkippingExtreme:
         fn = lambda col: col.rolling_max(window_size=2, min_samples=1)  # noqa: E731
         result = _rolling(fn, [1, 2, 3], dtype=pl.Int64())
         assert result == [1, 2, 3]
+
+
+class TestFloatSource:
+    """Float32 -> Float64, every other dtype untouched."""
+
+    @pytest.mark.parametrize(
+        ("dtype", "expected"),
+        [
+            pytest.param(pl.Float32(), pl.Float64(), id="float32"),
+            pytest.param(pl.Float64(), pl.Float64(), id="float64_untouched"),
+            pytest.param(pl.Int32(), pl.Int32(), id="int32_untouched"),
+        ],
+    )
+    def test_only_float32_is_widened(self, dtype: Any, expected: Any) -> None:
+        df = pl.DataFrame({"val": pl.Series([1, 2], dtype=dtype)})
+        assert df.select(float_source(pl.col("val"), dtype)).schema["val"] == expected
 
 
 class TestSumSource:

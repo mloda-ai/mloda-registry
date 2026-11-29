@@ -78,6 +78,11 @@ _FRAME_BOOL = {
     "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
     "v": (_B, (True, False, True)),
 }
+_FRAME_F32 = {
+    "g": (_S, ("a", "a")),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+    "v": (DataType.FLOAT, (1.5, 2.0)),
+}
 
 
 def _frame_dtype_row(feature: str, source: TypedColumns, expected: tuple[DataType, tuple[Any, ...]]) -> PinningRow:
@@ -596,6 +601,7 @@ FRAME_AGGREGATE_PINNING = PinningTable(
         _frame_dtype_row("v__sum_rolling_2", _FRAME_BOOL, (_U, (1, 1, 1))),
         _frame_dtype_row("v__sum_2_day_window", _FRAME_BOOL, (_U, (1, 1, 1))),
         _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
+        _frame_dtype_row("v__avg_2_day_window", _FRAME_F32, (_D, (1.5, 1.75))),
         *_frame_sweep(),
     ),
 )

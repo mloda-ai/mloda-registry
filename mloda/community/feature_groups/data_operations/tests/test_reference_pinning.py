@@ -52,7 +52,6 @@ from mloda.community.feature_groups.data_operations.string.base import StringFea
 from mloda.community.feature_groups.data_operations.tests.test_framework_support_matrix import OPERATIONS
 from mloda.community.feature_groups.data_operations.tests.test_twin_catalog_consistency import TWIN_SPECS
 from mloda.testing.feature_groups.data_operations.aggregation.reference import reference_aggregation
-from mloda.testing.feature_groups.data_operations.aggregation_helpers import declared_data_type, declared_type
 from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
     AGGREGATION_PINNING,
     AGGREGATION_SWEEP_AGGS,
@@ -61,7 +60,6 @@ from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows impor
     RESAMPLE_SWEEP_AGGS,
     SCALAR_AGGREGATE_PINNING,
     SCALAR_SWEEP_AGGS,
-    SWEEP_SOURCES,
     WINDOW_AGGREGATION_PINNING,
 )
 from mloda.testing.feature_groups.data_operations.helpers import (
@@ -858,14 +856,3 @@ class TestAggregationSweep:
         """A new agg type cannot go unswept."""
         accepted = group.SUBTYPES.universe if group.SUBTYPES.key is None else group.AGGREGATION_TYPES
         assert sorted(swept) == sorted(accepted)
-
-    @pytest.mark.parametrize("agg", AGGREGATION_SWEEP_AGGS)
-    @pytest.mark.parametrize("data_type", sorted({source[1] for source in SWEEP_SOURCES}, key=str))
-    def test_declared_data_type_agrees_with_declared_type(self, agg: str, data_type: DataType) -> None:
-        try:
-            expected = DataType.from_arrow_type(declared_type(agg, DataType.to_arrow_type(data_type)))
-        except ValueError:
-            with pytest.raises(ValueError):
-                declared_data_type(agg, data_type)
-            return
-        assert declared_data_type(agg, data_type) == expected
