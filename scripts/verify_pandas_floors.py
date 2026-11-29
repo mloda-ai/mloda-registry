@@ -4,7 +4,7 @@
 Leaves are grouped by their declared pandas specifier; per group pandas is installed into the current
 environment (numpy held), its version is checked, and the leaves' test_pandas*.py suites run.
 
-Run: python scripts/verify_pandas_floors.py
+Run: tox -e pandas-floors
 Exit code: 1 if any group fails to install, resolves the wrong version or fails its tests, 0 otherwise.
 """
 
@@ -78,7 +78,7 @@ def install_commands(specifier: str, numpy_version: str) -> list[list[str]]:
     python = ["--python", sys.executable]
     held = f"numpy=={numpy_version}"
     if specifier:
-        return [["uv", "pip", "install", *python, f"pandas=={specifier[2:]}", held]]
+        return [["uv", "pip", "install", *python, "--only-binary", ":all:", f"pandas=={specifier[2:]}", held]]
     return [
         ["uv", "pip", "uninstall", *python, "pandas"],
         ["uv", "pip", "install", *python, "--resolution", "lowest-direct", "--only-binary", ":all:", "pandas", held],
@@ -128,6 +128,9 @@ def verify_group(specifier: str, dirs: list[Path] | list[str]) -> str | None:
 
 
 def main() -> int:
+    if os.environ.get("TOX_ENV_NAME") != "pandas-floors":
+        print("This runs only under `tox -e pandas-floors` (it uninstalls and downgrades pandas in the running env).")
+        return 1
     load_packages_config: Callable[[], dict[str, dict[str, Any]]] = _load_sibling(
         "published_packages"
     ).load_packages_config

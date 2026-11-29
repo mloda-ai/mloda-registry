@@ -91,22 +91,27 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
         for spec in aggs:
             source_col = spec.source_col
             frame = data
-            if spec.agg in ("sum", "min", "max"):
+            restore_object = False
+            converted: pd.Series[Any] | None = None
+            if spec.agg == "sum":
+                converted = sum_source(data[spec.source_col])
+            elif spec.agg in ("min", "max"):
+                original = data[spec.source_col]
+                converted = string_source(original)
+                restore_object = converted is not original
+                if not restore_object:
+                    converted = None
+            if converted is not None:
                 # Convert into a helper column: data is shared and the source may be a key.
                 source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
-                converted = sum_source if spec.agg == "sum" else string_source
-                frame = data[keys].assign(**{source_col: converted(data[spec.source_col])})
+                frame = data[keys].assign(**{source_col: converted})
             grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)
                 .rename(spec.feature_name)
                 .reset_index()
             )
-            if (
-                spec.agg in ("min", "max")
-                and frame[source_col].dtype == "string"
-                and data[spec.source_col].dtype == object
-            ):
+            if restore_object:
                 part[spec.feature_name] = (
                     part[spec.feature_name].astype(object).where(part[spec.feature_name].notna(), None)
                 )
