@@ -49,7 +49,7 @@ def test_use_sdk_defaults_client_emits_inside_the_spawned_worker(
         "OpenLineageExtender(use_sdk_defaults=True)'s lazily-built client never wrote an event marker "
         "file; the spawned worker never emitted an OpenLineage event"
     )
-    lines = [line for line in marker_path.read_text().splitlines() if line.strip()]
+    lines = [line for line in marker_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert lines, "marker file exists but has no content"
     worker_event_types = set()
     for line in lines:

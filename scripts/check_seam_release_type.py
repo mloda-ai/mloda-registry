@@ -61,7 +61,7 @@ def evaluate(base_source: str | None, head_source: str | None, pr_title: str, su
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], capture_output=True, text=True)  # nosec
+    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")  # nosec
 
 
 def main() -> int:

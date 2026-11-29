@@ -63,7 +63,7 @@ def _sandbox_workspace(
     (tmp_path / "config").mkdir()
     shutil.copy(_REPO_ROOT / "config" / "shared.toml", tmp_path / "config" / "shared.toml")
     (tmp_path / "config" / "packages.toml").write_text(packages_toml, encoding="utf-8")
-    (tmp_path / "pyproject.toml").write_text(root_pyproject)
+    (tmp_path / "pyproject.toml").write_text(root_pyproject, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", *argv])
 
@@ -293,24 +293,24 @@ def test_check_mode_fails_when_root_core_marker_missing_or_stale(
     """Check mode must report out of date for a missing or stale marker and not write."""
     root = tmp_path / "pyproject.toml"
     content = _root_content(marker_line)
-    root.write_text(content)
+    root.write_text(content, encoding="utf-8")
     monkeypatch.setattr(gen, "ROOT_PYPROJECT", root)
 
     ok, msg = gen.update_root_core_dependency(_SYNTHETIC_SHARED, check=True)
 
     assert ok is False
     assert "out of date" in msg
-    assert root.read_text() == content
+    assert root.read_text(encoding="utf-8") == content
 
 
 def test_write_mode_inserts_root_core_marker_idempotently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Write mode inserts the marker above the entry, then is a byte-identical no-op."""
     root = tmp_path / "pyproject.toml"
-    root.write_text(_root_content(None))
+    root.write_text(_root_content(None), encoding="utf-8")
     monkeypatch.setattr(gen, "ROOT_PYPROJECT", root)
 
     assert gen.update_root_core_dependency(_SYNTHETIC_SHARED, check=False) == (True, "updated")
-    lines = root.read_text().splitlines()
+    lines = root.read_text(encoding="utf-8").splitlines()
     entry_index = lines.index(_CORE_ENTRY_LINE.rstrip("\n"))
     assert lines[entry_index - 1] == "    " + gen.CORE_DEPENDENCY_MARKER
 
@@ -324,12 +324,12 @@ def test_write_mode_ignores_commented_out_core_pin(tmp_path: Path, monkeypatch: 
     """A commented-out pin above the entry must stay a comment, not become a live dependency."""
     commented = '    # "mloda>=0.13.0",'
     root = tmp_path / "pyproject.toml"
-    root.write_text(_root_content(commented))
+    root.write_text(_root_content(commented), encoding="utf-8")
     monkeypatch.setattr(gen, "ROOT_PYPROJECT", root)
 
     ok, _msg = gen.update_root_core_dependency(_SYNTHETIC_SHARED, check=False)
 
-    text = root.read_text()
+    text = root.read_text(encoding="utf-8")
     assert ok is True
     deps = loads_toml(text)["project"]["dependencies"]
     assert [d for d in deps if d.startswith("mloda")] == [_SYNTHETIC_SHARED["defaults"]["core_dependency"]], text
@@ -343,13 +343,13 @@ def test_root_core_dependency_fails_when_multiple_entries_match(
     """More than one live mloda entry must fail without writing."""
     root = tmp_path / "pyproject.toml"
     content = _root_content(None) + '[project.optional-dependencies]\nextra = [\n    "mloda>=0.14.0",\n]\n'
-    root.write_text(content)
+    root.write_text(content, encoding="utf-8")
     monkeypatch.setattr(gen, "ROOT_PYPROJECT", root)
 
     ok, _msg = gen.update_root_core_dependency(_SYNTHETIC_SHARED, check=check)
 
     assert ok is False
-    assert root.read_text() == content
+    assert root.read_text(encoding="utf-8") == content
 
 
 def _meta_package_config(py_typed: bool | None = None) -> dict[str, Any]:
@@ -590,15 +590,23 @@ _LIC_PKG_PATH = "mloda/lic"
 
 
 def _license_workspace(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *argv: str, pkg_path: str = _LIC_PKG_PATH
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *argv: str,
+    pkg_path: str = _LIC_PKG_PATH,
+    description: str = "Lic",
+    unmanaged_root: bool = False,
 ) -> Path:
-    """Sandbox with one package at ``pkg_path``, a valid root pyproject and the license sources."""
+    """Sandbox with one package at ``pkg_path``; ``unmanaged_root`` gives a non-ASCII root with no core marker."""
     core = load_toml(_REPO_ROOT / "config" / "shared.toml")["defaults"]["core_dependency"]
+    marker = "" if unmanaged_root else f"    {gen.CORE_DEPENDENCY_MARKER}\n"
+    comment = "# Ángel\n" if unmanaged_root else ""
+    root = f'{comment}[project]\nname = "sandbox-root"\ndependencies = [\n{marker}    "{core}",\n]\n'
     _sandbox_workspace(
         tmp_path,
         monkeypatch,
-        f'[packages.mloda-lic]\ndescription = "Lic"\npath = "{pkg_path}"\ndependencies = []\n',
-        f'[project]\nname = "sandbox-root"\ndependencies = [\n    {gen.CORE_DEPENDENCY_MARKER}\n    "{core}",\n]\n',
+        f'[packages.mloda-lic]\ndescription = "{description}"\npath = "{pkg_path}"\ndependencies = []\n',
+        root,
         *argv,
     )
     (tmp_path / pkg_path).mkdir(parents=True)
@@ -611,6 +619,23 @@ _FORM_CASES = [
     pytest.param(_LIC_PKG_PATH, {"LICENSE": "LICENSE-APACHE", "NOTICE": "NOTICE.md"}, id="apache"),
     pytest.param("mloda/enterprise/x", {"LICENSE": "mloda/enterprise/LICENSE"}, id="proprietary"),
 ]
+
+
+def test_write_mode_keeps_non_ascii_text_as_utf8_and_check_then_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Root and package files are rewritten as UTF-8 with non-ASCII text intact, and --check then passes."""
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, description="Ángel", unmanaged_root=True)
+
+    assert gen.main() == 0
+
+    root_text = (tmp_path / "pyproject.toml").read_bytes().decode("utf-8")
+    assert "# Ángel" in root_text
+    assert gen.CORE_DEPENDENCY_MARKER in root_text
+    assert "[tool.uv.workspace]" in root_text
+    assert load_toml(pkg_dir / "pyproject.toml")["project"]["description"] == "Ángel"
+    monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", "--check"])
+    assert gen.main() == 0
 
 
 @pytest.mark.parametrize("stale", [None, b"stale\n"], ids=["absent", "stale"])

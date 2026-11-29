@@ -369,7 +369,7 @@ def third_party_import_roots_by_file(root_dir: Path) -> dict[str, list[Path]]:
 
 def _write(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
 
 
 @pytest.mark.parametrize(

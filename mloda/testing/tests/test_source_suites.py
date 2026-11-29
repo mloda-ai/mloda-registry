@@ -51,4 +51,4 @@ class TestMlodaTestingSensorCsvFG(ReadFileFGTestMixin):
         names = list(columns)
         rows = zip(*(columns[name] for name in names))
         lines = ["#sensor-schema " + ",".join(names), *(",".join(str(v) for v in row) for row in rows)]
-        path.write_text("\n".join(lines) + "\n")
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")

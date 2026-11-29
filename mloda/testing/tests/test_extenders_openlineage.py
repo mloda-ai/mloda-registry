@@ -75,7 +75,7 @@ class TestFileTransport:
         transport.emit(event)
 
         assert event.eventType is not None
-        assert marker_path.read_text() == f"{event.eventType.value}\n"
+        assert marker_path.read_text(encoding="utf-8") == f"{event.eventType.value}\n"
 
     def test_raises_type_error_for_non_run_event(self, tmp_path: Path) -> None:
         transport = FileTransport(tmp_path / "marker.txt")
@@ -107,7 +107,7 @@ class TestBufferingFileTransport:
         for event in events:
             assert event.eventType is not None
             expected_lines.append(event.eventType.value)
-        assert marker_path.read_text().splitlines() == expected_lines
+        assert marker_path.read_text(encoding="utf-8").splitlines() == expected_lines
 
     def test_no_marker_file_when_nothing_was_emitted(self, tmp_path: Path) -> None:
         marker_path = tmp_path / "marker.txt"
@@ -132,7 +132,7 @@ class TestBufferingFileTransport:
         copy.close()
 
         assert event.eventType is not None
-        assert marker_path.read_text().splitlines() == [event.eventType.value]
+        assert marker_path.read_text(encoding="utf-8").splitlines() == [event.eventType.value]
 
 
 class TestMakeRecordingClient:

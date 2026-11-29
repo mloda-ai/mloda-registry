@@ -111,7 +111,7 @@ def read_runs(*paths: str | Path) -> list[list[dict[str, Any]]]:
     """Group NDJSON files, read in the given order, into runs: each run is its root events then its step events."""
     events: list[dict[str, Any]] = []
     for path in paths:
-        for line in Path(path).read_text().splitlines():
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             try:

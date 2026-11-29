@@ -129,7 +129,7 @@ def find_named_form_string_credential_usages(root: Path) -> list[str]:
 
 def _write(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body)
+    path.write_text(body, encoding="utf-8")
 
 
 # Single lines of ``m.py`` whose named-form credential value is a bare string.

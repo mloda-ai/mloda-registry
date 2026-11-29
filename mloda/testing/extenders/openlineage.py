@@ -114,7 +114,7 @@ class FileTransport(Transport):
         line = _event_type_line(type(self).__name__, event)
         if line is None:
             return
-        with open(self._marker_path, "a") as handle:
+        with open(self._marker_path, "a", encoding="utf-8") as handle:
             handle.write(line)
 
 
@@ -139,7 +139,7 @@ class BufferingFileTransport(Transport):
     def close(self, timeout: float = -1.0) -> bool:
         if not self._buffer:
             return True
-        with open(self._marker_path, "a") as handle:
+        with open(self._marker_path, "a", encoding="utf-8") as handle:
             for line in self._buffer:
                 handle.write(line)
         self._buffer = []
@@ -161,7 +161,7 @@ class _PidTaggedFileTransport(Transport):
             raise TypeError(f"_PidTaggedFileTransport only records RunEvent, got {type(event).__name__}")
         if event.eventType is None:
             return
-        with open(self._marker_path, "a") as handle:
+        with open(self._marker_path, "a", encoding="utf-8") as handle:
             handle.write(f"{os.getpid()}:{event.eventType.value}\n")
 
 

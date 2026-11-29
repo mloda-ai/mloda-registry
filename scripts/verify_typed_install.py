@@ -76,7 +76,7 @@ def main() -> int:
             return 1
 
         python = venv_python(venv_dir(tmpdir))
-        (Path(tmpdir) / "probe.py").write_text(PROBE_SOURCE)
+        (Path(tmpdir) / "probe.py").write_text(PROBE_SOURCE, encoding="utf-8")
         # cwd is the temp dir, so the checkout cannot shadow the installed packages.
         result = subprocess.run(  # nosec
             [str(python), "-m", "mypy", "--strict", "--ignore-missing-imports", "probe.py"],
