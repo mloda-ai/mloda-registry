@@ -110,9 +110,14 @@ class SqliteRank(Implementation[RankFeatureGroup]):
                 raise ValueError(f"Unsupported rank type for SQLite: {rank_type}")
             rank_func = standard_func
 
-        return data.window(
-            rank_func,
-            feature_name,
-            partition_by=partition_by,
-            order_by=[OrderBy(order_by, nulls="last")],
-        )
+        order_spec = [OrderBy(order_by, nulls="last")]
+        if rank_type == "row_number" or rank_type.startswith("ntile_"):
+            # rn (input position) breaks order_by ties; rank/dense_rank/percent_rank must not.
+            rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
+            return (
+                data.with_row_number(rn)
+                .window(rank_func, feature_name, partition_by=partition_by, order_by=[*order_spec, rn])
+                .select(*original_cols, feature_name)
+            )
+
+        return data.window(rank_func, feature_name, partition_by=partition_by, order_by=order_spec)
