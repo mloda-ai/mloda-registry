@@ -1,4 +1,4 @@
-"""Pinning rows (hand-computed, then a generated dtype sweep) of the aggregation, window, frame and scalar aggregate references."""
+"""Pinning rows of the aggregation, window, frame and scalar aggregate references."""
 
 from __future__ import annotations
 

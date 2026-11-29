@@ -92,7 +92,7 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
         else:
             agg_source = source_col
             if source_col in partition_by or agg_type in WIDENED_AGG_TYPES:
-                # Aggregate a copy: a key source would collide in reset_index; sums and float-returning aggs need widening.
+                # Aggregate a widened copy; a key source would also collide in reset_index.
                 agg_source = unique_helper_name("__mloda_agg_source__", set(data.columns) | {feature_name})
                 widened = widen_source(data[source_col], agg_type)
                 data = data.assign(**{agg_source: widened})

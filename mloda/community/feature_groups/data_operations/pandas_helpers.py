@@ -138,7 +138,7 @@ def widen_source(series: Any, agg_type: str) -> Any:
 
 
 def restore_dtype(column: Any, dtype: Any) -> Any:
-    """*column* cast back to the source *dtype* (mode and windows detour through object or float64); kept if it has a null."""
+    """*column* cast back to *dtype*, unless it holds a null."""
     return column if column.isna().any() else column.astype(dtype)
 
 

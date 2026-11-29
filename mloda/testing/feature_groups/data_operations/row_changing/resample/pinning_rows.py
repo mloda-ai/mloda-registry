@@ -1,4 +1,4 @@
-"""Pinning rows (hand-computed, then a generated dtype sweep) of the resample reference."""
+"""Pinning rows of the resample reference."""
 
 from __future__ import annotations
 
