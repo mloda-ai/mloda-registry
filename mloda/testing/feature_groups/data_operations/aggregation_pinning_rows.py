@@ -123,6 +123,7 @@ AGGREGATION_PINNING = PinningTable(
             expected={"k": (_S, ("a",)), "v__nunique_agg": (_I, (1,))},
             context={"partition_by": ["k"]},
         ),
+        # Keys unsorted with the NaN group between them, so first-occurrence, null-last and null-first orders all differ.
         PinningRow(
             case="partition_keys",
             feature="val__sum_agg",

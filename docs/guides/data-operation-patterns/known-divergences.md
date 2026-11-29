@@ -711,9 +711,9 @@ regression_test:
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row
 -->
 
-- **Operations**: `aggregation` (partition key row 8) and `resample` (rows 1, 7, 24 and, on DuckDB, 25). SQLite has no resample.
+- **Operations**: `aggregation` (partition key row 8 and, on DuckDB, 11) and `resample` (rows 1, 7, 24 and, on DuckDB, 25). SQLite has no resample.
 - **Native behavior**: Pandas groupby sorts the keys and DuckDB orders by the partition columns (`rel.order(partition_cols)`), so groups come out sorted, with a NaN key after every real key. SQLite's sorter-based `GROUP BY` returns groups ascending with the NULL key (NaN read as NULL) first, since SQLite orders NULL below every value. The reference keeps first-occurrence order.
-- **Mitigation kind**: Accepted divergence. Group order is not part of the result contract. Pandas and DuckDB sort on purpose; SQL does not promise SQLite's order, so its twin pin catches a change.
+- **Mitigation kind**: Accepted divergence. Group order is not part of the result contract. Pandas and DuckDB sort natively; SQL does not promise SQLite's order, so its twin pin catches a change.
 - **Regression signal**: each twin's `test_mixin_pinned_row` pins the sorted rows. Row 8's keys are unsorted with the NaN group between them, so first-occurrence, null-last and null-first orders all differ.
 
 ### SQLite, Polars lazy and DuckDB 1.x return a merged signed-zero key as +0.0
