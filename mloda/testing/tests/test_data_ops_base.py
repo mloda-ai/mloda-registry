@@ -1077,8 +1077,8 @@ class TestEnabledWithImplementations:
 
         package = tmp_path / "probe_manifest_pkg"
         package.mkdir()
-        (package / "__init__.py").write_text("")
-        (package / "manifest.py").write_text("import probe_manifest_missing_dependency\n")
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "manifest.py").write_text("import probe_manifest_missing_dependency\n", encoding="utf-8")
         monkeypatch.syspath_prepend(str(tmp_path))
 
         class _ProbeBrokenManifestGroup(OperationFeatureGroup):

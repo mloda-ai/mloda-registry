@@ -4063,7 +4063,8 @@ class TestOpenLineageExtenderRunAll:
         log_path = tmp_path / "events.ndjson"
         config_path = tmp_path / "openlineage.yml"
         config_path.write_text(
-            f"transport:\n  type: file\n  log_file_path: {log_path}\n  append: {str(append).lower()}\n"
+            f"transport:\n  type: file\n  log_file_path: {log_path}\n  append: {str(append).lower()}\n",
+            encoding="utf-8",
         )
         monkeypatch.delenv("OPENLINEAGE_DISABLED", raising=False)
         monkeypatch.delenv("OPENLINEAGE_URL", raising=False)

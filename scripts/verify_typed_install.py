@@ -83,6 +83,7 @@ def main() -> int:
             capture_output=True,
             text=True,
             cwd=tmpdir,
+            encoding="utf-8",
         )
 
     output = result.stdout + result.stderr

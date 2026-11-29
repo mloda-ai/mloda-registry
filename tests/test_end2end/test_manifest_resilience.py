@@ -168,16 +168,17 @@ def test_skips_backend_via_traceback_blame_when_transitive_reraise_drops_name(
     framework_dir = tmp_path / "regmanifest_casea_framework"
     framework_dir.mkdir()
     (framework_dir / "__init__.py").write_text(
-        "raise ModuleNotFoundError('regmanifest_casea_framework failed to import its native extension')\n"
+        "raise ModuleNotFoundError('regmanifest_casea_framework failed to import its native extension')\n",
+        encoding="utf-8",
     )
 
     backend_pkg_dir = tmp_path / "regmanifest_casea_pkg"
     backend_pkg_dir.mkdir()
-    (backend_pkg_dir / "__init__.py").write_text("")
+    (backend_pkg_dir / "__init__.py").write_text("", encoding="utf-8")
     (backend_pkg_dir / "pandas_backend.py").write_text(
-        "import regmanifest_casea_framework\n\n\nclass PandasClass:\n    pass\n"
+        "import regmanifest_casea_framework\n\n\nclass PandasClass:\n    pass\n", encoding="utf-8"
     )
-    (backend_pkg_dir / "polars_backend.py").write_text("class KeptClass:\n    pass\n")
+    (backend_pkg_dir / "polars_backend.py").write_text("class KeptClass:\n    pass\n", encoding="utf-8")
 
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(

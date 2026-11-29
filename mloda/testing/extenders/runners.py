@@ -441,7 +441,7 @@ def run_until_ready_then_sigterm(
     timeout is one deadline over the whole run; on expiry the child is killed and the output so far is reported.
     The child should wait in short sleeps after ready: a SIGTERM just before a long sleep is handled only after it."""
     proc = subprocess.Popen(  # nosec
-        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
+        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, encoding="utf-8", errors="replace"
     )
     lines: list[str] = []
     ready = threading.Event()

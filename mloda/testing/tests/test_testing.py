@@ -33,6 +33,7 @@ def test_import_does_not_load_pytest_outside_pytest() -> None:
         [sys.executable, "-c", "import sys, mloda.testing; print('pytest' in sys.modules)"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "False"
@@ -91,7 +92,7 @@ def test_kit_works_without_optional_roots() -> None:
     mirrors = [name.replace("mloda._testing", "mloda.testing", 1) for name in _core_testing_modules()]
     ungated = load_script("kit_modules", _SCRIPTS_DIR / "kit_modules.py").kit_modules()[None]
     command = [sys.executable, "-c", _WITHOUT_OPTIONAL_ROOTS_PROBE, *mirrors, *ungated]
-    result = subprocess.run(command, capture_output=True, text=True)  # nosec
+    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")  # nosec
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "() () None"
 
@@ -152,7 +153,7 @@ print("ok")
 def test_pyarrow_guard_raises_module_not_found_outside_pytest() -> None:
     """Outside pytest the guard raises ModuleNotFoundError."""
     result = subprocess.run(  # nosec
-        [sys.executable, "-c", _OUTSIDE_PYTEST_PROBE], capture_output=True, text=True, timeout=120
+        [sys.executable, "-c", _OUTSIDE_PYTEST_PROBE], capture_output=True, text=True, timeout=120, encoding="utf-8"
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "ok"
@@ -184,9 +185,9 @@ def _run_pytest_without_pyarrow(project: Path, files: dict[str, str]) -> subproc
     for relative, content in files.items():
         path = project / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
+        path.write_text(content, encoding="utf-8")
     ini = project / "empty.ini"
-    ini.write_text("[pytest]\n")
+    ini.write_text("[pytest]\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")}
     env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
     command = [
@@ -204,7 +205,7 @@ def _run_pytest_without_pyarrow(project: Path, files: dict[str, str]) -> subproc
         "-rs",
         str(project),
     ]
-    return subprocess.run(command, capture_output=True, text=True, env=env, timeout=120)  # nosec
+    return subprocess.run(command, capture_output=True, text=True, env=env, timeout=120, encoding="utf-8")  # nosec
 
 
 def test_pyarrow_guard_in_root_conftest_is_a_usage_error(tmp_path: Path) -> None:

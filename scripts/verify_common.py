@@ -38,7 +38,7 @@ def install(requirements: list[str], tmpdir: str) -> str | None:
     ]
     for command in commands:
         # Run in the temp dir so the checkout cannot shadow installed packages or apply workspace [tool.uv] filters.
-        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir)  # nosec
+        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir, encoding="utf-8")  # nosec
         if result.returncode != 0:
             return f"{' '.join(command)} failed:\n{(result.stderr or result.stdout)[-500:]}"
     return None
@@ -51,7 +51,7 @@ def install_and_probe(requirements: list[str], probe: str) -> str | None:
         if error is not None:
             return error
         command = [str(venv_python(venv_dir(tmpdir))), "-c", probe]
-        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir)  # nosec
+        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir, encoding="utf-8")  # nosec
         if result.returncode != 0:
             return f"probe failed:\n{(result.stderr or result.stdout)[-500:]}"
     return None
@@ -60,7 +60,7 @@ def install_and_probe(requirements: list[str], probe: str) -> str | None:
 def build_wheel(name: str, out_dir: Path) -> tuple[Path | None, str | None]:
     """Build one package's wheel into out_dir; (wheel, None) or (None, error message)."""
     command = ["uv", "build", "--package", name, "--out-dir", str(out_dir), "--wheel", "--no-build-isolation"]
-    result = subprocess.run(command, capture_output=True, text=True, cwd=REPO_ROOT)  # nosec
+    result = subprocess.run(command, capture_output=True, text=True, cwd=REPO_ROOT, encoding="utf-8")  # nosec
     if result.returncode != 0:
         return None, f"{name}: build failed:\n{(result.stderr or result.stdout)[-500:]}"
     wheels = find_wheels(out_dir, name)

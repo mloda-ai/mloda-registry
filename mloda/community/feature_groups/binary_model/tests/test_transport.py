@@ -150,7 +150,7 @@ def _own_zombie_children() -> list[int]:
         if not entry.name.isdigit():
             continue
         try:
-            stat_text = (entry / "stat").read_text()
+            stat_text = (entry / "stat").read_text(encoding="utf-8")
         except OSError:
             continue
         closing = stat_text.rfind(")")
@@ -435,9 +435,9 @@ class TestInvocationDirectory:
         victim.mkdir()
         dead_dir = victim / f"{_dead_child_pid()}-taxes"
         dead_dir.mkdir()
-        (dead_dir / "return.pdf").write_text("precious")
-        (dead_dir / transport.LOCK_FILE_NAME).write_text("")
-        (victim / "01-notes.md").write_text("notes")
+        (dead_dir / "return.pdf").write_text("precious", encoding="utf-8")
+        (dead_dir / transport.LOCK_FILE_NAME).write_text("", encoding="utf-8")
+        (victim / "01-notes.md").write_text("notes", encoding="utf-8")
         before = sorted(victim.iterdir())
         os.symlink(victim, tmp_path / TEMP_PARENT_NAME)
         with pytest.raises(UnsafeInvocationDirectoryError, match="symlink"):
@@ -456,7 +456,7 @@ class TestInvocationDirectory:
 
     def test_regular_file_parent_is_refused_as_not_a_directory(self, tmp_path: Path) -> None:
         parent = tmp_path / TEMP_PARENT_NAME
-        parent.write_text("not a directory")
+        parent.write_text("not a directory", encoding="utf-8")
         with pytest.raises(UnsafeInvocationDirectoryError, match="not a directory"):
             with InvocationDirectory(parent=parent):
                 pass
@@ -531,7 +531,7 @@ class TestInvocationDirectory:
         parent = tmp_path / TEMP_PARENT_NAME
         parent.mkdir(parents=True)
         dead_sibling_file = parent / f"{_dead_child_pid()}-deadfile"
-        dead_sibling_file.write_text("stray file")
+        dead_sibling_file.write_text("stray file", encoding="utf-8")
         if platform == "nt":
             _as_windows(monkeypatch, lambda queried: False)
         with InvocationDirectory(parent=parent):
@@ -558,7 +558,7 @@ class TestInvocationDirectory:
         parent.mkdir(parents=True)
         dead_sibling = parent / f"{_dead_child_pid()}-deadbeef"
         dead_sibling.mkdir()
-        (dead_sibling / transport.LOCK_FILE_NAME).write_text("")
+        (dead_sibling / transport.LOCK_FILE_NAME).write_text("", encoding="utf-8")
         with InvocationDirectory(parent=parent):
             assert not dead_sibling.exists()
 
@@ -733,15 +733,15 @@ class TestInvocationDirectory:
         sibling = parent / ".tmp-0123abcd"
         fd: int | None = None
         if kind == "plain_file":
-            sibling.write_text("stray")
+            sibling.write_text("stray", encoding="utf-8")
         else:
             sibling.mkdir()
             if kind == "unlocked":
-                (sibling / transport.LOCK_FILE_NAME).write_text("")
+                (sibling / transport.LOCK_FILE_NAME).write_text("", encoding="utf-8")
             elif kind == "held":
                 fd = _hold_lock(sibling / transport.LOCK_FILE_NAME)
             elif kind.startswith("lock_init"):
-                (sibling / ".lock-init").write_text("")
+                (sibling / ".lock-init").write_text("", encoding="utf-8")
             if kind.endswith("_old"):
                 old = time.time() - 2 * getattr(transport, "_STAGING_GRACE_SECONDS", 600.0)
                 os.utime(sibling, (old, old))
@@ -981,7 +981,7 @@ class TestWindowsParentSecurity:
 
     def test_file_is_not_a_directory(self, tmp_path: Path) -> None:
         file = tmp_path / "file"
-        file.write_text("x")
+        file.write_text("x", encoding="utf-8")
         assert _open_reason(file) == "not a directory"
 
     def test_inherited_everyone_write_is_refused_but_private_creation_is_accepted(self, tmp_path: Path) -> None:
@@ -1282,7 +1282,7 @@ class TestRunBinary:
         cmd = STUB_CMD
         if case == "non_executable_file":
             not_executable = tmp_path / "not-a-binary"
-            not_executable.write_text("not a script")
+            not_executable.write_text("not a script", encoding="utf-8")
             not_executable.chmod(0o600)
             cmd = [str(not_executable)]
         elif case == "executable_without_shebang_or_elf_header":

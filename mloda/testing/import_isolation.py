@@ -184,6 +184,8 @@ def _run_probe(
         text=True,
         timeout=timeout,
         env=None if env is None else dict(env),
+        encoding="utf-8",
+        errors="replace",
     )
     if completed.returncode != 0:
         raise AssertionError(f"probe subprocess failed: {completed.stderr}")

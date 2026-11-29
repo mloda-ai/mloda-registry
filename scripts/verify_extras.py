@@ -234,14 +234,14 @@ def _install_and_probe(
     # The owning package itself must import with and without its extra.
     for module in owner_modules:
         command = [str(_venv_python(venv)), "-c", f"import {module}"]
-        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir)  # nosec
+        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir, encoding="utf-8")  # nosec
         if result.returncode != 0:
             errors.append(f"{specifier}: import {module} failed:\n{result.stderr[-500:]}")
         else:
             messages.append(f"  ✓ base package OK: {module}")
     for member, module in member_modules.items():
         command = [str(_venv_python(venv)), "-c", f"import {module}"]
-        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir)  # nosec
+        result = subprocess.run(command, capture_output=True, text=True, cwd=tmpdir, encoding="utf-8")  # nosec
         if expect_import:
             if result.returncode == 0:
                 messages.append(f"  ✓ {member}: imports")
@@ -278,13 +278,15 @@ def _install_and_probe_external(
     messages: list[str] = []
     errors: list[str] = []
     for module in owner_modules:
-        result = subprocess.run([python, "-c", f"import {module}"], capture_output=True, text=True, cwd=tmpdir)  # nosec
+        result = subprocess.run(
+            [python, "-c", f"import {module}"], capture_output=True, text=True, cwd=tmpdir, encoding="utf-8"
+        )  # nosec
         if result.returncode != 0:
             errors.append(f"{specifier}: import {module} failed:\n{result.stderr[-500:]}")
         else:
             messages.append(f"  ✓ base package OK: {module}")
     probe = external_extra_probe(distributions, binary_distributions)
-    result = subprocess.run([python, "-c", probe], capture_output=True, text=True, cwd=tmpdir)  # nosec
+    result = subprocess.run([python, "-c", probe], capture_output=True, text=True, cwd=tmpdir, encoding="utf-8")  # nosec
     if result.returncode != 0:
         errors.append(f"{specifier}: probe failed:\n{result.stderr[-500:]}")
     else:

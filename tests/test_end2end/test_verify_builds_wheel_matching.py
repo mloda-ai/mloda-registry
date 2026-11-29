@@ -396,7 +396,7 @@ def test_published_wheels_raises_when_two_wheels_match(tmp_path: Path) -> None:
 def _write_packages_config(root: Path, body: str) -> None:
     """A minimal config/packages.toml under ``root``, for driving published_packages.py's CLI."""
     (root / "config").mkdir(parents=True, exist_ok=True)
-    (root / "config" / "packages.toml").write_text(body)
+    (root / "config" / "packages.toml").write_text(body, encoding="utf-8")
 
 
 def test_cli_wheels_prints_matched_wheel_paths_one_per_line(

@@ -27,8 +27,8 @@ from mloda.testing.import_isolation import (
 def _write_throwaway_package(base: Path, name: str) -> None:
     package_dir = base / name
     package_dir.mkdir()
-    (package_dir / "__init__.py").write_text("")
-    (package_dir / "leaf.py").write_text("MARKER = 'loaded'\n")
+    (package_dir / "__init__.py").write_text("", encoding="utf-8")
+    (package_dir / "leaf.py").write_text("MARKER = 'loaded'\n", encoding="utf-8")
 
 
 def test_cold_imported_leaf_and_parent_attribute_are_gone_after_context_exit(
@@ -61,7 +61,7 @@ def test_cold_imported_sibling_submodule_is_gone_after_context_exit(
     inside the same context must not leak into sys.modules once the context exits."""
     package_name = f"ii_throwaway_{uuid.uuid4().hex}"
     _write_throwaway_package(tmp_path, package_name)
-    (tmp_path / package_name / "extra.py").write_text("MARKER = 'extra'\n")
+    (tmp_path / package_name / "extra.py").write_text("MARKER = 'extra'\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     leaf_name = f"{package_name}.leaf"
@@ -85,11 +85,11 @@ def test_cold_imported_submodule_under_the_evicted_package_is_gone_after_context
     package_name = f"ii_throwaway_{uuid.uuid4().hex}"
     package_dir = tmp_path / package_name
     package_dir.mkdir()
-    (package_dir / "__init__.py").write_text("")
+    (package_dir / "__init__.py").write_text("", encoding="utf-8")
     sub_dir = package_dir / "sub"
     sub_dir.mkdir()
-    (sub_dir / "__init__.py").write_text("")
-    (sub_dir / "inner.py").write_text("MARKER = 'inner'\n")
+    (sub_dir / "__init__.py").write_text("", encoding="utf-8")
+    (sub_dir / "inner.py").write_text("MARKER = 'inner'\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     sub_name = f"{package_name}.sub"
@@ -136,8 +136,8 @@ def test_evict_root_removes_first_imports_at_every_depth_and_restores_preloaded_
     for relative in ("branch", "branch/nested"):
         directory = tmp_path / package_name / relative
         directory.mkdir()
-        (directory / "__init__.py").write_text("")
-    (tmp_path / package_name / "branch" / "nested" / "deep.py").write_text("MARKER = 'deep'\n")
+        (directory / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / package_name / "branch" / "nested" / "deep.py").write_text("MARKER = 'deep'\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     root_names = [package_name, f"{package_name}.leaf"]
@@ -173,7 +173,7 @@ def test_repeated_root_eviction_restores_a_namespace_package_without_new_descend
     package_name = f"ii_throwaway_{uuid.uuid4().hex}"
     namespace_dir = tmp_path / package_name / "branch"
     namespace_dir.mkdir(parents=True)
-    (namespace_dir / "leaf.py").write_text("MARKER = 'namespace leaf'\n")
+    (namespace_dir / "leaf.py").write_text("MARKER = 'namespace leaf'\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
     names = [package_name, f"{package_name}.branch", f"{package_name}.branch.leaf"]
     for name in names:
@@ -207,8 +207,12 @@ def test_evict_entry_points_removes_cold_loaded_entry_point_modules_and_keeps_al
         _write_throwaway_package(tmp_path, name)
     dist_info = tmp_path / f"ii_throwaway_dist_{suffix}-0.0.0.dist-info"
     dist_info.mkdir()
-    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: ii-throwaway-dist-{suffix}\nVersion: 0.0.0\n")
-    (dist_info / "entry_points.txt").write_text(f"[{group}]\ncold = {cold_name}.leaf\nwarm = {warm_name}.leaf\n")
+    (dist_info / "METADATA").write_text(
+        f"Metadata-Version: 2.1\nName: ii-throwaway-dist-{suffix}\nVersion: 0.0.0\n", encoding="utf-8"
+    )
+    (dist_info / "entry_points.txt").write_text(
+        f"[{group}]\ncold = {cold_name}.leaf\nwarm = {warm_name}.leaf\n", encoding="utf-8"
+    )
     monkeypatch.syspath_prepend(str(tmp_path))
 
     cold_leaf = f"{cold_name}.leaf"
@@ -242,7 +246,7 @@ def test_fresh_import_report_lists_root_modules_without_mloda_or_the_twin_packag
     _write_throwaway_package(tmp_path, package_name)
     _write_throwaway_package(tmp_path, twin_name)
     (tmp_path / package_name / "user.py").write_text(
-        f"import {twin_name}.leaf\nimport {package_name}.leaf\nprint('loaded', end='')\n"
+        f"import {twin_name}.leaf\nimport {package_name}.leaf\nprint('loaded', end='')\n", encoding="utf-8"
     )
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(sys, "path", [*sys.path, tmp_path / "not_a_str_entry"])
@@ -266,17 +270,18 @@ def test_fresh_import_report_lists_exactly_the_feature_groups_defined_under_root
     twin_name = f"{package_name}_twin"
     for name in (package_name, twin_name):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "__init__.py").write_text("")
+        (tmp_path / name / "__init__.py").write_text("", encoding="utf-8")
     (tmp_path / twin_name / "groups.py").write_text(
-        "from mloda.provider import FeatureGroup\n\n\nclass TwinGroup(FeatureGroup):\n    pass\n"
+        "from mloda.provider import FeatureGroup\n\n\nclass TwinGroup(FeatureGroup):\n    pass\n", encoding="utf-8"
     )
     (tmp_path / package_name / "groups.py").write_text(
         f"import {twin_name}.groups\n"
         "from mloda.provider import FeatureGroup\n\n\n"
         "class Base(FeatureGroup):\n    pass\n\n\n"
-        "class Concrete(Base):\n    pass\n"
+        "class Concrete(Base):\n    pass\n",
+        encoding="utf-8",
     )
-    (tmp_path / package_name / "only_twin.py").write_text(f"import {twin_name}.groups\n")
+    (tmp_path / package_name / "only_twin.py").write_text(f"import {twin_name}.groups\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     with_groups = fresh_import_report(f"{package_name}.groups", package_name)
@@ -296,7 +301,7 @@ def test_fresh_import_report_says_no_mloda_core_for_a_root_in_the_mloda_namespac
     name = f"ii_throwaway_{uuid.uuid4().hex}"
     leaf_dir = tmp_path / "mloda" / name
     leaf_dir.mkdir(parents=True)
-    (leaf_dir / "leaf.py").write_text("MARKER = 'loaded'\n")
+    (leaf_dir / "leaf.py").write_text("MARKER = 'loaded'\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     report = fresh_import_report(f"mloda.{name}.leaf", f"mloda.{name}")
@@ -320,7 +325,7 @@ def test_fresh_import_report_fails_with_a_clear_message_when_the_child_does_not_
     """A raising or silent-exit import fails the report with an informative message."""
     package_name = f"ii_throwaway_{uuid.uuid4().hex}"
     _write_throwaway_package(tmp_path, package_name)
-    (tmp_path / package_name / "broken.py").write_text(module_source)
+    (tmp_path / package_name / "broken.py").write_text(module_source, encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     with pytest.raises(AssertionError) as excinfo:
@@ -339,7 +344,7 @@ def test_fresh_import_report_ignores_a_json_py_in_the_current_directory(
     _write_throwaway_package(pkg_base, package_name)
     cwd = tmp_path / "cwd"
     cwd.mkdir()
-    (cwd / "json.py").write_text("raise RuntimeError('shadowed json')\n")
+    (cwd / "json.py").write_text("raise RuntimeError('shadowed json')\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(pkg_base))
     monkeypatch.chdir(cwd)
 
@@ -354,7 +359,7 @@ def test_fresh_import_report_raises_timeout_expired_when_the_child_exceeds_the_t
     """A child slower than `timeout` raises subprocess.TimeoutExpired."""
     package_name = f"ii_throwaway_{uuid.uuid4().hex}"
     _write_throwaway_package(tmp_path, package_name)
-    (tmp_path / package_name / "slow.py").write_text("import time\ntime.sleep(30)\n")
+    (tmp_path / package_name / "slow.py").write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     with pytest.raises(subprocess.TimeoutExpired):
@@ -374,9 +379,9 @@ def _write_dist_info(base: Path, name: str, requires: Sequence[str] = (), top_le
     dist_info = base / f"{re.sub(r'[-_.]+', '_', name)}-0.0.0.dist-info"
     dist_info.mkdir()
     lines = ["Metadata-Version: 2.1", f"Name: {name}", "Version: 0.0.0", *(f"Requires-Dist: {r}" for r in requires)]
-    (dist_info / "METADATA").write_text("\n".join(lines) + "\n")
+    (dist_info / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if top_level:
-        (dist_info / "top_level.txt").write_text("\n".join(top_level) + "\n")
+        (dist_info / "top_level.txt").write_text("\n".join(top_level) + "\n", encoding="utf-8")
 
 
 def test_assert_imports_with_base_deps_passes_a_clean_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -594,8 +599,8 @@ def test_base_import_names_collects_the_base_closure_as_import_names(
     _write_dist_info(tmp_path, f"ii-root2-{s}", requires=[f"ii-missing-{s}"], top_level=[f"ii_root2_{s}"])
     nameless = tmp_path / f"ii_nameless_{s}-0.0.0.dist-info"
     nameless.mkdir()
-    (nameless / "METADATA").write_text("Metadata-Version: 2.1\nVersion: 0.0.0\n")
-    (nameless / "top_level.txt").write_text(f"ii_nameless_{s}\n")
+    (nameless / "METADATA").write_text("Metadata-Version: 2.1\nVersion: 0.0.0\n", encoding="utf-8")
+    (nameless / "top_level.txt").write_text(f"ii_nameless_{s}\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
 
     assert base_import_names(f"ii-root-{s}") == frozenset(

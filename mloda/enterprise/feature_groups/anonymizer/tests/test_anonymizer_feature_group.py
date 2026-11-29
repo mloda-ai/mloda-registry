@@ -532,7 +532,7 @@ class TestIntegration:
         )
         lock_path = tmp_path / "plan.lock"
         write_plan_lock(plan, lock_path)
-        lock_text = lock_path.read_text()
+        lock_text = lock_path.read_text(encoding="utf-8")
         options_text = " ".join(repr(step.feature_set_options.group) for step in plan if step.feature_set_options)
         assert KEY_HANDLE in options_text, "with no handle in the rendering the key check below would be vacuous"
         assert KNOWN_ANSWER_KEY not in options_text

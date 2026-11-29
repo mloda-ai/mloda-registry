@@ -5,10 +5,13 @@ Backend guard: flags any ``mloda_plugins.compute_framework`` import or dotted pa
 the markdown docs unless allowlisted. Import from the public ``mloda.user.<backend>`` modules instead."""
 
 import ast
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+from tests.python_sources import parsed_modules, skipped
+
+_GUARD_MODULES = ("test_no_internal_core_imports.py",)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCAN_ROOT = _REPO_ROOT / "mloda"
@@ -17,8 +20,6 @@ _TESTS_ROOT = _REPO_ROOT / "tests"
 _DOC_GLOBS = ("*.md", "docs/**/*.md", "mloda/**/*.md")
 _DEEP_BACKEND = "mloda_plugins.compute_framework"
 _BASE = "mloda_plugins.compute_framework.base_implementations"
-
-_SKIP_DIRS = {"__pycache__", "site-packages", "node_modules", "build", "dist", ".venv"}
 
 # (module, name) pairs with no public mloda.user/mloda.provider equivalent yet. Keyed by the
 # exact module too, so a name that merely matches one of these (imported from some other
@@ -35,36 +36,13 @@ def _is_core_module(name: str) -> bool:
     return name == "mloda.core" or name.startswith("mloda.core.")
 
 
-def _skipped(rel: Path) -> bool:
-    return any(part.startswith(".") or part in _SKIP_DIRS or part.endswith(".egg-info") for part in rel.parts)
-
-
-def _parsed_modules(root: Path) -> Iterator[tuple[Path, ast.Module]]:
-    """Yield (relative path, parsed tree) for each scannable .py file under root."""
-    for path in root.rglob("*.py"):
-        rel = path.relative_to(root)
-        if _skipped(rel):
-            continue
-        if path.name == "test_no_internal_core_imports.py":
-            continue
-        try:
-            source = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        try:
-            tree = ast.parse(source, filename=str(path))
-        except SyntaxError:
-            continue
-        yield rel, tree
-
-
 def find_unused_allowlist_entries(
     root: Path, allowlist: set[tuple[str, str]] = _ALLOWED_INTERNAL_IMPORTS
 ) -> list[tuple[str, str]]:
     """Return sorted allowlist pairs never imported via `from <module> import <name>` under root."""
     used = {
         (node.module, alias.name)
-        for _, tree in _parsed_modules(root)
+        for _, tree in parsed_modules(root, exclude_names=_GUARD_MODULES)
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module is not None
         for alias in node.names
@@ -75,7 +53,7 @@ def find_unused_allowlist_entries(
 def find_internal_core_imports(root: Path, allowlist: set[tuple[str, str]] = _ALLOWED_INTERNAL_IMPORTS) -> list[str]:
     """Return "relpath:lineno: ..." for every non-allowlisted mloda.core import under root."""
     hits: list[str] = []
-    for rel, tree in _parsed_modules(root):
+    for rel, tree in parsed_modules(root, exclude_names=_GUARD_MODULES):
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 if node.module is None or not _is_core_module(node.module):
@@ -103,7 +81,7 @@ def find_deep_backend_imports(root: Path, allowlist: set[tuple[str, str]] = _ALL
     """Return "relpath:lineno: ..." for every non-allowlisted deep compute_framework import or string under root."""
     hint = "import from mloda.user.<backend> instead"
     hits: list[str] = []
-    for rel, tree in _parsed_modules(root):
+    for rel, tree in parsed_modules(root, exclude_names=_GUARD_MODULES):
         where = rel.as_posix()
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
@@ -131,7 +109,7 @@ def find_deep_backend_doc_mentions(root: Path) -> list[str]:
     hits: list[str] = []
     for path in found:
         rel = path.relative_to(root)
-        if _skipped(rel):
+        if skipped(rel):
             continue
         try:
             lines = path.read_text(encoding="utf-8").splitlines()
