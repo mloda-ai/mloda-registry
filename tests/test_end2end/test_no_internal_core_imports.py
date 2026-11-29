@@ -198,6 +198,8 @@ def test_build_artifact_dirs_not_scanned(tmp_path: Path) -> None:
     _write(tmp_path / "dist" / "m.py", body)
     _write(tmp_path / "pkg.egg-info" / "m.py", body)
     _write(tmp_path / ".venv" / "lib" / "m.py", body)
+    for skip_dir in ("node_modules", ".tox", "__pycache__", "site-packages"):
+        _write(tmp_path / "pkg" / skip_dir / "m.py", body)
     assert find_internal_core_imports(tmp_path) == []
 
 
