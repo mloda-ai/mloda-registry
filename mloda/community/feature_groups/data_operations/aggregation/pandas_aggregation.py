@@ -93,13 +93,13 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
         else:
             agg_source = source_col
             source = data[source_col]
-            minmax_cast = agg_type in ("min", "max") and minmax_source(source) is not source
+            cast = minmax_source(source) if agg_type in ("min", "max") else source
+            minmax_cast = cast is not source
             if source_col in partition_by or agg_type == "sum" or minmax_cast:
-                # Aggregate a copy: a key source would collide in reset_index; sums need widening.
+                # Aggregate a copy: a key source would collide in reset_index; sums need widening;
+                # min/max over object strings need the string cast.
                 agg_source = unique_helper_name("__mloda_agg_source__", set(data.columns) | {feature_name})
-                widened = sum_source(data[source_col]) if agg_type == "sum" else data[source_col]
-                if agg_type in ("min", "max"):
-                    widened = minmax_source(widened)
+                widened = sum_source(source) if agg_type == "sum" else cast
                 data = data.assign(**{agg_source: widened})
 
         if mask_spec is not None and agg_type in ("min", "max"):
