@@ -53,8 +53,11 @@ This module parses those blocks and asserts:
   records is named by at least one entry's machine block.
 - ``test_record_docs_links_resolve_to_a_heading`` -- a record's ``docs`` link into this page
   names an existing heading anchor.
-- ``test_every_pinned_twin_is_declared`` -- every twin with ``pinned_divergences()`` pins is
-  named by an entry's ``regression_test`` (itself or an identical-pins ``Test*`` ancestor).
+- ``test_every_pinned_row_is_declared`` -- every pinned row of a twin is named by an entry's
+  ``regression_test`` as ``...::test_mixin_pinned_row[<row id>]`` (the twin's or an identical-pin
+  ``Test*`` ancestor's row).
+- ``test_every_pinned_row_ref_names_a_pinned_row`` -- every row ref names a row some twin pins;
+  DuckDB 1.x-only rows are listed in ``DUCKDB1_ONLY_ROW_REFS``.
 
 When the entry checks fail, the doc references a test or file that no longer exists:
 either restore the guard or update the entry's machine block to point at the
@@ -84,6 +87,7 @@ from mloda.community.feature_groups.data_operations.tests.test_framework_support
     splice_into_doc,
 )
 from mloda.community.feature_groups.data_operations.tests.test_twin_catalog_consistency import TWIN_SPECS
+from mloda.testing.feature_groups.data_operations.mixins.frameworks import duckdb_below_2
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -229,12 +233,24 @@ def _assert_leaf_is_live(cls: type, method_name: str, ref: str) -> None:
 def _resolve_test_ref(ref: str) -> None:
     """Resolve a ``path.py::Class[::method]`` reference to a real test symbol.
 
+    ``<path>::<Class>::test_mixin_pinned_row[<row id>]`` is also allowed; the row id must be a
+    key of the class's ``pinned_row_cases()``.
+
     Raises ``AssertionError`` if the file, module, attribute chain, or leaf-test
     shape does not resolve. For a concrete ``Test*`` class citing an inherited
     ``(self)``-only ``test`` method, also asserts the method is live (does not
     skip) for that class via ``_assert_leaf_is_live``.
     """
     parts = ref.split("::")
+    row_id: str | None = None
+    suffixed = re.fullmatch(r"(\w+)\[(.+)\]", parts[-1])
+    if suffixed:
+        leaf_name, row_id = suffixed.group(1), suffixed.group(2)
+        if leaf_name != "test_mixin_pinned_row" or len(parts) != 3 or not parts[1].startswith("Test"):
+            raise AssertionError(
+                f"a [row id] suffix is only allowed on <path>::<TestClass>::test_mixin_pinned_row: {ref!r}"
+            )
+        parts[-1] = leaf_name
     rel = parts[0]
     if not rel.endswith(".py"):
         raise AssertionError(f"reference path must be a .py file: {ref!r}")
@@ -277,6 +293,10 @@ def _resolve_test_ref(ref: str) -> None:
         cls = getattr(module, parts[1])
         if inspect.isclass(cls):
             _assert_leaf_is_live(cls, leaf, ref)
+    if row_id is not None:
+        cls = getattr(module, parts[1])
+        if row_id not in cls.pinned_row_cases():
+            raise AssertionError(f"unknown pinned row id {row_id!r} for {parts[1]}: {ref!r}")
 
 
 def _applies_to_cell(record: Divergence) -> str:
@@ -526,7 +546,29 @@ def test_cited_capability_mixin_refs_are_live() -> None:
     _assert_leaf_is_live(TestSqliteFrameAggregate, "test_mixin_capability_hook_rejects", "ref")
 
 
-# --- every twin with pins is declared ----------------------------------------
+def test_resolve_test_ref_checks_pinned_row_suffix() -> None:
+    """A `[row id]` suffix is accepted only on `test_mixin_pinned_row` and only for a row the twin pins."""
+    from mloda.community.feature_groups.data_operations.row_preserving.rank.tests.test_python_dict import (
+        TestPythonDictRank,
+    )
+
+    row_id = "3-order_tiers-o__row_number_ranked"
+    assert row_id in TestPythonDictRank.pinned_row_cases()
+    path = "mloda/community/feature_groups/data_operations/row_preserving/rank/tests/test_python_dict.py"
+    base = f"{path}::TestPythonDictRank::test_mixin_pinned_row"
+    _resolve_test_ref(f"{base}[{row_id}]")
+    with pytest.raises(AssertionError, match="unknown pinned row id"):
+        _resolve_test_ref(f"{base}[no-such-row]")
+    with pytest.raises(AssertionError, match="only allowed on"):
+        _resolve_test_ref(f"{path}::TestPythonDictRank::test_mixin_pinned_divergences_name_rows[{row_id}]")
+    with pytest.raises(AssertionError, match="only allowed on"):
+        _resolve_test_ref(f"{path}::test_mixin_pinned_row[{row_id}]")
+    base_path = "mloda/testing/feature_groups/data_operations/row_preserving/rank/rank.py"
+    with pytest.raises(AssertionError, match="only allowed on"):
+        _resolve_test_ref(f"{base_path}::RankTestBase::test_mixin_pinned_row[{row_id}]")
+
+
+# --- every pinned row is declared --------------------------------------------
 
 
 def _node_id(cls: type) -> str:
@@ -537,21 +579,37 @@ def _pins(cls: type) -> Any:
     return cls.pinned_divergences()  # type: ignore[attr-defined]
 
 
-def undeclared_pinned_twins(twins: Iterable[type], named_refs: set[str]) -> list[str]:
-    """Node ids of pinned twins named neither directly nor via an identical-pins ``Test*`` ancestor (``repr`` equality)."""
-    missing: list[str] = []
+# Row refs pinned only under ``duckdb_below_2()``, so stale on DuckDB 2.x.
+DUCKDB1_ONLY_ROW_REFS: frozenset[str] = frozenset(
+    {
+        "mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py"
+        "::TestDuckdbAggregation::test_mixin_pinned_row[6-signed_zero-v__count_agg]",
+        "mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py"
+        "::TestDuckdbResample::test_mixin_pinned_row[27-partition_keys-v__resample_1_hour_count]",
+    }
+)
+
+_ROW_REF_RE = re.compile(r".*::test_mixin_pinned_row\[.+\]")
+
+
+def pinned_row_coverage(twins: Iterable[type], named_refs: set[str]) -> tuple[list[str], list[str]]:
+    """Return ``(undeclared, stale)``: pinned row ids no ref covers, and row refs covering no pinned row."""
+    undeclared: list[str] = []
+    live: set[str] = set()
     for twin in twins:
-        pins = _pins(twin)
-        if not pins:
-            continue
         covering = [c for c in twin.__mro__ if c is twin or c.__name__.startswith("Test")]
-        if not any(
-            _node_id(c) in named_refs
-            for c in covering
-            if issubclass(c, PinnedRowTestMixin) and repr(_pins(c)) == repr(pins)
-        ):
-            missing.append(_node_id(twin))
-    return missing
+        covering = [c for c in covering if issubclass(c, PinnedRowTestMixin)]
+        for row_id, pin in _pins(twin).items():
+            candidates = {
+                f"{_node_id(c)}[{row_id}]"
+                for c in covering
+                if row_id in _pins(c) and repr(_pins(c)[row_id]) == repr(pin)
+            }
+            live |= candidates
+            if not candidates & named_refs:
+                undeclared.append(f"{_node_id(twin)}[{row_id}]")
+    stale = sorted(ref for ref in named_refs if _ROW_REF_RE.fullmatch(ref) and ref not in live)
+    return undeclared, stale
 
 
 def _discovered_twins() -> list[type]:
@@ -575,20 +633,46 @@ def _discovered_twins() -> list[type]:
     return twins
 
 
-def test_every_pinned_twin_is_declared() -> None:
-    """Every twin with pins is named by an entry (per twin, not per pinned row)."""
+def _doc_coverage() -> tuple[list[str], list[str]]:
+    """Return ``pinned_row_coverage`` of the discovered twins against the doc's regression_test refs."""
     twins = _discovered_twins()
     assert any(t.__name__ == "TestPandasRank" for t in twins), "twin discovery found no known pinned twin"
     named = {ref for _title, data in _collected_entries() for ref in data.get("regression_test", [])}
-    missing = undeclared_pinned_twins(twins, named)
+    return pinned_row_coverage(twins, named)
+
+
+def test_every_pinned_row_is_declared() -> None:
+    """Every pinned row is named by an entry's `regression_test` (its own or an identical-pin ancestor's row)."""
+    missing = _doc_coverage()[0]
     assert missing == [], (
-        "twins with pinned_divergences() but no entry naming them; add each to an entry's regression_test:\n  "
-        + "\n  ".join(missing)
+        "pinned rows with no entry naming them; add each to an entry's regression_test:\n  " + "\n  ".join(missing)
     )
 
 
-def test_undeclared_pinned_twins_coverage_rule() -> None:
-    """Unnamed twins are reported; identical inherited pins are covered; extra or changed pins are not.
+def test_every_pinned_row_ref_names_a_pinned_row() -> None:
+    """Every row-suffixed ref in the doc covers a pinned row, except refs pinned only under DuckDB 1.x."""
+    stale = _doc_coverage()[1]
+    # A stale ref into a module that skips on import (missing backend) skips the test here instead of failing.
+    for ref in stale:
+        _resolve_test_ref(ref)
+    expected = frozenset() if duckdb_below_2() else DUCKDB1_ONLY_ROW_REFS
+    unexpected = sorted(set(stale) - expected)
+    not_stale = sorted(expected - set(stale))
+    assert not unexpected, (
+        "row refs naming no pinned row; remove the ref (and its DUCKDB1_ONLY_ROW_REFS entry, if any), "
+        "restore the pin, or if the pin is DuckDB 1.x-only add it to DUCKDB1_ONLY_ROW_REFS:\n  "
+        + "\n  ".join(unexpected)
+    )
+    assert not not_stale, (
+        "DUCKDB1_ONLY_ROW_REFS entries that are not stale or not in the doc; drop them from DUCKDB1_ONLY_ROW_REFS:\n  "
+        + "\n  ".join(not_stale)
+    )
+
+
+def test_pinned_row_coverage_rule() -> None:
+    """Unnamed pinned rows and row refs covering no pinned row are reported; a bare node id declares nothing.
+
+    Identical inherited rows are covered by the parent's row ref; extra or changed rows are not.
 
     The probes are local so the module-level ``Test*`` scans in the mixin isolation checks skip them."""
 
@@ -614,10 +698,31 @@ def test_undeclared_pinned_twins_coverage_rule() -> None:
     class TestProbeNoPins(_PinsProbe):
         pass
 
-    named = {_node_id(TestProbeNamed)}
-    assert undeclared_pinned_twins([TestProbeNamed], set()) == [_node_id(TestProbeNamed)]
-    assert undeclared_pinned_twins([TestProbeNamed], named) == []
-    assert undeclared_pinned_twins([TestProbeSame], named) == []
-    assert undeclared_pinned_twins([TestProbeExtra], named) == [_node_id(TestProbeExtra)]
-    assert undeclared_pinned_twins([TestProbeChanged], named) == [_node_id(TestProbeChanged)]
-    assert undeclared_pinned_twins([TestProbeNoPins], set()) == []
+    def row(cls: type, r: str) -> str:
+        return _node_id(cls) + f"[{r}]"
+
+    named = {row(TestProbeNamed, "0-a-f")}
+    assert pinned_row_coverage([TestProbeNamed], set())[0] == [row(TestProbeNamed, "0-a-f")]
+    assert pinned_row_coverage([TestProbeNamed], {_node_id(TestProbeNamed)})[0] == [row(TestProbeNamed, "0-a-f")]
+    assert pinned_row_coverage([TestProbeNamed], named)[0] == []
+    assert pinned_row_coverage([TestProbeSame], named)[0] == []
+    assert pinned_row_coverage([TestProbeExtra], named)[0] == [row(TestProbeExtra, "1-a-f")]
+    assert pinned_row_coverage([TestProbeChanged], named)[0] == [row(TestProbeChanged, "0-a-f")]
+    assert pinned_row_coverage([TestProbeNoPins], set())[0] == []
+    assert pinned_row_coverage([TestProbeNoPins], set())[1] == []
+
+    def stale(twins: list[type], refs: set[str]) -> list[str]:
+        return pinned_row_coverage(twins, refs)[1]
+
+    assert stale([TestProbeNamed], named) == []
+    assert stale([TestProbeSame], named) == []
+    assert stale([TestProbeNamed], {row(TestProbeNamed, "0-a-f"), row(TestProbeNamed, "1-a-f")}) == [
+        row(TestProbeNamed, "1-a-f")
+    ]
+    assert stale([TestProbeSame], {row(TestProbeNamed, "0-a-f"), row(TestProbeSame, "0-a-f")}) == []
+    assert stale([TestProbeChanged], named) == [row(TestProbeNamed, "0-a-f")]
+    assert stale([TestProbeNoPins], named) == [row(TestProbeNamed, "0-a-f")]
+    assert stale([TestProbeChanged], {row(TestProbeChanged, "0-a-f")}) == []
+    assert stale([TestProbeExtra], {row(TestProbeExtra, "1-a-f")}) == []
+    assert stale([TestProbeNamed], {_node_id(TestProbeNamed)}) == []
+    assert stale([TestProbeNamed], {_node_id(TestProbeNamed).rsplit("::", 1)[0] + "::test_other[x]"}) == []
