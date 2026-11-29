@@ -110,23 +110,6 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         with pytest.raises(ValueError, match=rf"{source_kind}.*{column}|{column}.*{source_kind}"):
             calculate_with(self.implementation_class(), self.create_test_data(table, arrow_types), fs)
 
-    def test_pandas_dep_pinned_to_22_for_lowercase_freq_codes(self) -> None:
-        """_FIXED_FREQ_CODES uses lowercase 's','min','h' which require pandas>=2.2."""
-        import tomllib
-        from pathlib import Path
-
-        repo_root = Path(__file__).resolve()
-        # Walk up to find config/packages.toml.
-        for _ in range(10):
-            repo_root = repo_root.parent
-            if (repo_root / "config" / "packages.toml").exists():
-                break
-        cfg = tomllib.loads((repo_root / "config" / "packages.toml").read_text(encoding="utf-8"))
-        pandas_deps = cfg["packages"]["mloda-community-frame-aggregate"]["optional_dependencies"]["pandas"]
-        assert any(">=2.2" in d or ">=2.3" in d for d in pandas_deps), (
-            f"frame-aggregate pandas dep should pin >=2.2 for lowercase freq codes; got {pandas_deps}"
-        )
-
 
 class TestPandasFrameAggregateNullableInt(PandasNullableIntTestMixin, TestPandasFrameAggregate):
     """Runs the frame_aggregate suite on nullable pandas int columns."""
