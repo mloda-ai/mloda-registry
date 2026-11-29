@@ -491,5 +491,15 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             inputs={"v": (_I32, (2**31 - 1, 1))},
             expected={"v__sum_scalar": (_I, (2**31, 2**31))},
         ),
+        PinningRow(
+            case="mask",
+            feature="v__sum_scalar",
+            inputs={
+                "c": (_S, ("X", "Y", "X", "Y")),
+                "v": (_B, (True, True, True, True)),
+            },
+            expected={"v__sum_scalar": (_U, (2, 2, 2, 2))},
+            context={"mask": ("c", "equal", "X")},
+        ),
     ),
 )
