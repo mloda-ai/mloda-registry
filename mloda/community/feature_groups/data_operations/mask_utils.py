@@ -171,17 +171,25 @@ def apply_pandas_mask(
     source_col: str,
     mask_spec: list[tuple[str, str, Any]],
     taken: Iterable[str] = (),
+    *,
+    keep_integer: bool = False,
 ) -> tuple[Any, str]:
     """Return a copy of a pandas DataFrame with a masked copy of *source_col* under a temp name.
 
     Returns ``(data_copy, temp_name)``. The source column and all keys are left unchanged.
+    *keep_integer* masks a nullable copy, so a numpy integer source keeps an integer type.
     """
     from mloda.user.pandas import PandasDataFrame
 
     temp_name = unique_helper_name(MASKED_SOURCE_HELPER, set(data.columns) | set(taken))
     mask = build_mask_from_spec(PandasDataFrame.mask_engine(), data, mask_spec)
     data = data.copy()
-    data[temp_name] = data[source_col].where(mask)
+    source = data[source_col]
+    if keep_integer:
+        from mloda.community.feature_groups.data_operations.pandas_helpers import nullable
+
+        source = nullable(source)
+    data[temp_name] = source.where(mask)
     return data, temp_name
 
 

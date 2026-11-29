@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("pandas")
 
 import pandas as pd
-from mloda.user import Options
+from mloda.user import DataType, Options
 
 from mloda.community.feature_groups.data_operations.aggregation.pandas_aggregation import (
     PandasAggregation,
@@ -18,20 +18,17 @@ from mloda.community.feature_groups.data_operations.aggregation.pandas_aggregati
 from mloda.testing.feature_groups.data_operations.aggregation.aggregation import (
     AggregationTestBase,
 )
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
     PandasTestMixin,
 )
+from mloda.testing.typed_data import TypedTestData
 
 
 class TestPandasAggregation(CapabilityHookTestMixin, PandasTestMixin, AggregationTestBase):
     """All tests inherited from the base class."""
-
-    @classmethod
-    def checks_pinned_types(cls) -> bool:
-        """A masked integer sum comes back as float64."""
-        return False
 
     @classmethod
     def implementation_class(cls) -> Any:
@@ -52,6 +49,24 @@ class TestPandasAggregation(CapabilityHookTestMixin, PandasTestMixin, Aggregatio
             # The NaN partition is returned last, as a null key, instead of in first-occurrence order.
             "8-partition_keys-val__sum_agg": {"grp": [1.0, 2.0, None], "val__sum_agg": [100.0, 200.0, 30.0]},
         }
+
+    def test_masked_sum_over_a_source_that_is_a_key_keeps_an_integer_type(self) -> None:
+        """A masked integer sum grouped by its own source stays an integer column and the key keeps its dtype."""
+        feature_name = "value_int__sum_agg"
+        data = self.create_test_data(
+            TypedTestData(
+                {
+                    "value_int": (DataType.INT64, (1, 1, 2, 3)),
+                    "category": (DataType.STRING, ("X", "Y", "X", "Y")),
+                }
+            )
+        )
+        fs = make_feature_set(feature_name, ["value_int"], mask=("category", "equal", "X"))
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert pd.api.types.is_integer_dtype(result[feature_name].dtype)
+        assert result["value_int"].dtype == data["value_int"].dtype
+        actual = {int(k): (None if pd.isna(v) else int(v)) for k, v in zip(result["value_int"], result[feature_name])}
+        assert actual == {1: 1, 2: 2, 3: None}
 
 
 class TestPandasAggregationNullableInt(PandasNullableIntTestMixin, TestPandasAggregation):

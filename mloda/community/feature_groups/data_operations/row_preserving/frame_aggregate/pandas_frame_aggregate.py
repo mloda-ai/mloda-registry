@@ -65,6 +65,12 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             subtypes=frozenset({"count"}),
             reason="does not count NaN",
         ),
+        Divergence(
+            kind=DivergenceKind.TYPE,
+            cause=Cause.BACKEND,
+            subtypes=frozenset({"sum"}),
+            reason="rolling and expanding sums of an integer column come back as float64",
+        ),
     )
 
     @classmethod

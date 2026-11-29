@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 from typing import Any, Callable
 
 import pytest
@@ -12,7 +13,11 @@ duckdb = pytest.importorskip("duckdb")
 import pyarrow as pa
 from mloda.user.duckdb import DuckdbRelation
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_agg_sql, nan_to_null_sql
+from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    nan_policy_agg_sql,
+    nan_to_null_sql,
+    sum_cast_type,
+)
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import duckdb_test_connection
 
 
@@ -111,6 +116,18 @@ class TestNanPolicyAggSql:
         agg_sql = nan_policy_agg_sql(rel, "v", '"v"', "max", "MAX")
         assert agg_sql == 'MAX("v")'
 
+    def test_integer_sum_is_cast_to_bigint(self) -> None:
+        rel = _relation(self.conn, [1, 2, 3], dtype=pa.int64())
+        assert nan_policy_agg_sql(rel, "v", '"v"', "sum", "SUM") == 'CAST(SUM("v") AS BIGINT)'
+
+    def test_integer_sum_without_cast_stays_bare(self) -> None:
+        rel = _relation(self.conn, [1, 2, 3], dtype=pa.int64())
+        assert nan_policy_agg_sql(rel, "v", '"v"', "sum", "SUM", cast_sum=False) == 'SUM("v")'
+
+    def test_decimal_sum_is_not_cast(self) -> None:
+        rel = _relation(self.conn, [Decimal("1.50"), Decimal("2.25")], dtype=pa.decimal128(10, 2))
+        assert nan_policy_agg_sql(rel, "v", '"v"', "sum", "SUM") == 'SUM("v")'
+
     @pytest.mark.parametrize("run", _RUNNERS, ids=_RUNNER_IDS)
     def test_min_all_nan_stays_nan_via_plain_min(self, run: Callable[[DuckdbRelation, str], Any]) -> None:
         """MIN needs no wrapping guard: DuckDB's plain MIN already skips NaN and stays NaN when all-NaN."""
@@ -151,3 +168,33 @@ class TestNanPolicyAggSql:
         rel = _relation(self.conn, [1.0, 2.0])
         with pytest.raises(ValueError, match="order"):
             nan_policy_agg_sql(rel, "v", '"v"', "mode", "MODE")
+
+
+class TestSumCastType:
+    """Signed integer -> BIGINT, unsigned integer or boolean -> UBIGINT, float -> no cast."""
+
+    def setup_method(self) -> None:
+        self.conn = duckdb_test_connection()
+
+    def teardown_method(self) -> None:
+        self.conn.close()
+
+    @pytest.mark.parametrize(
+        ("dtype", "expected"),
+        [
+            pytest.param(pa.int8(), "BIGINT", id="int8"),
+            pytest.param(pa.int16(), "BIGINT", id="int16"),
+            pytest.param(pa.int32(), "BIGINT", id="int32"),
+            pytest.param(pa.int64(), "BIGINT", id="int64"),
+            pytest.param(pa.uint8(), "UBIGINT", id="uint8"),
+            pytest.param(pa.uint16(), "UBIGINT", id="uint16"),
+            pytest.param(pa.uint32(), "UBIGINT", id="uint32"),
+            pytest.param(pa.uint64(), "UBIGINT", id="uint64"),
+            pytest.param(pa.bool_(), "UBIGINT", id="bool"),
+            pytest.param(pa.float32(), None, id="float32"),
+            pytest.param(pa.float64(), None, id="float64"),
+        ],
+    )
+    def test_cast_target_of_the_source_column(self, dtype: pa.DataType, expected: str | None) -> None:
+        values = [True, False] if pa.types.is_boolean(dtype) else [1, 2]
+        assert sum_cast_type(_relation(self.conn, values, dtype=dtype), "v") == expected

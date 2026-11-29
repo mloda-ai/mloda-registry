@@ -9,7 +9,7 @@ import pytest
 
 pl = pytest.importorskip("polars")
 
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null
+from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null, sum_source
 
 
 class TestNanToNull:
@@ -79,3 +79,27 @@ class TestNanSkippingExtreme:
         fn = lambda col: col.rolling_max(window_size=2, min_samples=1)  # noqa: E731
         result = _rolling(fn, [1, 2, 3], dtype=pl.Int64())
         assert result == [1, 2, 3]
+
+
+class TestSumSource:
+    """Signed integer -> Int64, unsigned integer or Boolean -> UInt64, Float32 -> Float64."""
+
+    @pytest.mark.parametrize(
+        ("dtype", "values", "expected"),
+        [
+            pytest.param(pl.Int8(), [1, 2], pl.Int64(), id="int8"),
+            pytest.param(pl.Int32(), [1, 2], pl.Int64(), id="int32"),
+            pytest.param(pl.Int64(), [1, 2], pl.Int64(), id="int64"),
+            pytest.param(pl.UInt8(), [1, 2], pl.UInt64(), id="uint8"),
+            pytest.param(pl.UInt32(), [1, 2], pl.UInt64(), id="uint32"),
+            pytest.param(pl.UInt64(), [1, 2], pl.UInt64(), id="uint64"),
+            pytest.param(pl.Boolean(), [True, False], pl.UInt64(), id="bool"),
+            pytest.param(pl.Float32(), [1.5, 2.5], pl.Float64(), id="float32"),
+            pytest.param(pl.Float64(), [1.5, 2.5], pl.Float64(), id="float64_untouched"),
+        ],
+    )
+    def test_source_is_cast_to_the_pinned_sum_type(self, dtype: Any, values: list[Any], expected: Any) -> None:
+        df = pl.DataFrame({"val": pl.Series(values, dtype=dtype)})
+        summed = df.select(sum_source(pl.col("val"), dtype).sum().alias("total"))
+        assert summed.schema["total"] == expected
+        assert summed.to_series().to_list() == [sum(values)]

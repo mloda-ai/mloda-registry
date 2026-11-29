@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any, ClassVar
 
 import pytest
-from mloda.provider import Implementation
+from mloda.provider import Cause, Divergence, DivergenceKind, Implementation
 from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
@@ -532,3 +532,138 @@ class TestLostFixtureType:
         host = _make_host(_returns(result), None, table=table, adapter=adapter, checks_types=True)
         with pytest.raises(AssertionError, match=r"a__f.*INT64"):
             host.test_mixin_pinned_row(_CASE_ID)
+
+
+_TYPE_RESULT: dict[str, list[Any]] = {"f": [10, 20], "a": [1, 2]}
+
+
+def _record(kind: DivergenceKind = DivergenceKind.TYPE, **kwargs: Any) -> Divergence:
+    if kind is DivergenceKind.VARIANT:
+        kwargs["variant"] = "v"
+    kwargs.setdefault("reason", "stub")
+    return Divergence(kind=kind, cause=Cause.BACKEND, **kwargs)
+
+
+def _impl_with(*records: Divergence, result: dict[str, list[Any]] = _TYPE_RESULT) -> type:
+    """An abstract Implementation (no calculate) holding ``records`` that ``calculate_with`` can run; subtype is the feature."""
+
+    class Framework:
+        @classmethod
+        def get_class_name(cls) -> str:
+            return "Stub"
+
+    class Impl(Implementation[Any]):
+        feature_group: ClassVar[Any] = _returns(result)
+        compute_framework: ClassVar[Any] = Framework
+        divergences = tuple(records)
+
+        @classmethod
+        def canonical_subtype(cls, group: Any, feature_name: str, options: Any) -> str | None:
+            return feature_name
+
+    return Impl
+
+
+def _type_host(
+    *records: Divergence,
+    adapter: Any = None,
+    checks_types: bool = True,
+    table: PinningTable | None = None,
+    result: dict[str, list[Any]] = _TYPE_RESULT,
+) -> Any:
+    impl = _impl_with(*records, result=result)
+    adapter = _TypedAdapter(False) if adapter is None else adapter
+    return _make_host(impl, None, table=table, adapter=adapter, checks_types=checks_types, implementation=impl)
+
+
+_COVERS: dict[str, Any] = {"subtypes": frozenset({"f"})}
+
+
+class TestTypeDivergences:
+    @pytest.mark.parametrize(
+        ("record", "excused"),
+        [
+            pytest.param(_record(**_COVERS), True, id="subtype_scoped_covering"),
+            pytest.param(_record(), True, id="scopeless"),
+            pytest.param(_record(subtypes=frozenset({"other"})), False, id="other_subtype"),
+            pytest.param(_record(DivergenceKind.GAP, **_COVERS), False, id="gap"),
+            pytest.param(_record(DivergenceKind.VALUE, **_COVERS), False, id="value"),
+            pytest.param(_record(DivergenceKind.VARIANT, **_COVERS), False, id="variant"),
+            pytest.param(_record(outputs=frozenset({"x"})), False, id="outputs_scoped"),
+        ],
+    )
+    def test_only_a_covering_type_record_excuses_a_mismatched_output_column(
+        self, record: Divergence, excused: bool
+    ) -> None:
+        host = _type_host(record)
+        if excused:
+            host.test_mixin_pinned_row(_CASE_ID)
+        else:
+            with pytest.raises(AssertionError, match=r"f.*INT64.*native_type_x"):
+                host.test_mixin_pinned_row(_CASE_ID)
+
+    def test_a_type_record_never_excuses_an_input_column(self) -> None:
+        row = PinningRow(
+            case="c",
+            feature="f",
+            inputs={"a": (DataType.INT64, (1, 2))},
+            expected={"a": (DataType.INT64, (1, 2)), "f": (DataType.INT64, (10, 20))},
+        )
+        table = PinningTable(operation="op", rules={}, rows=(row,))
+        adapter = _PerColumnAdapter(fixture={"a": (True, "int64")}, result={"a": (False, "x"), "f": (True, "int64")})
+        host = _type_host(_record(**_COVERS), adapter=adapter, table=table)
+        with pytest.raises(AssertionError, match=r"a.*INT64"):
+            host.test_mixin_pinned_row(_CASE_ID)
+
+    @pytest.mark.parametrize(("records", "excused"), [((_record(**_COVERS),), True), ((), False)])
+    def test_a_covering_record_also_excuses_on_the_lost_input_type_branch(
+        self, records: tuple[Divergence, ...], excused: bool
+    ) -> None:
+        adapter = _PerColumnAdapter(
+            fixture={"a": (False, None, "float64"), "s": (True, "str")},
+            result={"a__f": (False, "int64"), "s__g": (True, "str"), "a": (True, "x"), "s": (True, "str")},
+        )
+        host = _type_host(*records, adapter=adapter, table=_lost_input_table(), result=_LOST_RESULT)
+        if excused:
+            host.test_mixin_pinned_row(_CASE_ID)
+        else:
+            with pytest.raises(AssertionError, match=r"a__f.*INT64"):
+                host.test_mixin_pinned_row(_CASE_ID)
+
+
+class TestStaleTypeDivergence:
+    _TEST = "test_mixin_pinned_type_divergences_excuse_a_column"
+
+    def _run(self, host: Any) -> None:
+        getattr(host, self._TEST)()
+
+    def test_a_covering_record_that_excuses_nothing_fails(self) -> None:
+        host = _type_host(_record(**_COVERS), adapter=_TypedAdapter(True))
+        with pytest.raises((AssertionError, pytest.fail.Exception), match="TYPE"):
+            self._run(host)
+
+    def test_a_record_that_excuses_a_column_passes(self) -> None:
+        self._run(_type_host(_record(**_COVERS)))
+
+    def test_a_record_covering_no_served_row_passes(self) -> None:
+        self._run(_type_host(_record(subtypes=frozenset({"other"})), adapter=_TypedAdapter(True)))
+
+    def test_only_the_first_covering_record_is_credited_with_a_column(self) -> None:
+        host = _type_host(_record(reason="first_reason", **_COVERS), _record(reason="second_reason", **_COVERS))
+        with pytest.raises(pytest.fail.Exception, match="second_reason") as raised:
+            self._run(host)
+        assert "first_reason" not in str(raised.value)
+
+    def test_with_types_off_skips(self) -> None:
+        host = _type_host(_record(**_COVERS), adapter=_TypedAdapter(True), checks_types=False)
+        with pytest.raises(pytest.skip.Exception):
+            self._run(host)
+
+    def test_without_an_adapter_skips(self) -> None:
+        impl = _impl_with(_record(**_COVERS))
+        host = _make_host(impl, None, checks_types=True, implementation=impl)
+        with pytest.raises(pytest.skip.Exception):
+            self._run(host)
+
+    def test_a_non_implementation_backend_passes(self) -> None:
+        self._run(_make_host(_returns(_TYPE_RESULT), None, adapter=_TypedAdapter(True), checks_types=True))

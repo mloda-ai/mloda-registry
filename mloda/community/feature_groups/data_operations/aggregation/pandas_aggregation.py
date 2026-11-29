@@ -83,7 +83,9 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
     def _compute_single(cls, data: pd.DataFrame, spec: AggregationSpec, partition_by: list[str]) -> pd.DataFrame:
         feature_name, source_col, agg_type, mask_spec = spec
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name})
+            data, agg_source = apply_pandas_mask(
+                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
+            )
         else:
             agg_source = source_col
             if source_col in partition_by:

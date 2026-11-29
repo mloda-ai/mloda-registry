@@ -62,6 +62,8 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
         col = data[agg_source]
 
         if agg_type == "sum":
+            if pd.api.types.is_bool_dtype(col.dtype) or pd.api.types.is_unsigned_integer_dtype(col.dtype):
+                col = col.astype("UInt64" if isinstance(col.dtype, pd.api.extensions.ExtensionDtype) else "uint64")
             result = col.sum(min_count=1)
         elif agg_type == "min":
             result = col.min()

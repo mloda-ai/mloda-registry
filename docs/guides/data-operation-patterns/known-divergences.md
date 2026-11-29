@@ -993,6 +993,26 @@ regression_test:
 - **How**: The pandas test class overrides `rejects_uint64_above_int64()`, so `test_mixin_pinned_row` asserts the `ValueError` for such rows.
 - **Regression signal**: The pinned-row test fails if pandas stops raising.
 
+### Pandas rolling and expanding sums of an integer column are float64
+
+<!-- machine-checked
+operation: frame_aggregate
+framework: pandas
+condition: a rolling, expanding or time-window sum of an integer column returns float64 instead of the pinned INT64 or UINT64
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_type_divergences_excuse_a_column
+-->
+
+- **Operations**: `frame_aggregate` (`sum`, including `cumsum`).
+- **Reference behavior**: The sum of a signed integer column is INT64 and of an unsigned one UINT64.
+- **Native pandas behavior**: Rolling and expanding windows compute in float64, so the sum is float64 whatever the source type.
+- **Mitigation kind**: Declared `TYPE` record on `PandasFrameAggregate`; no lossless native fix exists.
+- **How**: The record excuses the `sum` output columns of the pinned type check only.
+- **Regression signal**: `test_mixin_pinned_row` fails if another output column changes type, and `test_mixin_pinned_type_divergences_excuse_a_column` fails once pandas keeps the type and the record excuses nothing.
+
 ---
 
 ## Declared divergence records
@@ -1025,6 +1045,7 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 |---|---|---|---|---|---|
 | Pandas | variant | `nan_as_null` | backend | `avg`, `std`, `sum`, `var` | skips NaN |
 | Pandas | variant | `nan_as_null` | backend | `count` | does not count NaN |
+| Pandas | type |  | backend | `sum` | rolling and expanding sums of an integer column come back as float64 |
 | SQLite | variant | `nan_as_null` | backend | `avg`, `sum` | skips NaN |
 | SQLite | variant | `nan_as_null` | backend | `count` | does not count NaN |
 

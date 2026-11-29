@@ -10,7 +10,7 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
-from mloda.community.feature_groups.data_operations.pandas_helpers import null_safe_groupby
+from mloda.community.feature_groups.data_operations.pandas_helpers import null_safe_groupby, nullable
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     DIFF_OVERFLOW_WRAPS,
     OffsetFeatureGroup,
@@ -33,14 +33,6 @@ def _widen(series: pd.Series) -> pd.Series:
     if dtype.itemsize >= 8:
         return series
     return series.astype("Int64" if extension else "int64")
-
-
-def _nullable(series: pd.Series) -> pd.Series:
-    """Map a numpy integer series to its nullable extension dtype so shifts keep the integer type."""
-    dtype = series.dtype
-    if isinstance(dtype, pd.api.extensions.ExtensionDtype) or not pd.api.types.is_integer_dtype(dtype):
-        return series
-    return series.astype(("U" if dtype.kind == "u" else "") + "Int" + str(dtype.itemsize * 8))
 
 
 class PandasOffset(Implementation[OffsetFeatureGroup]):
@@ -80,7 +72,7 @@ class PandasOffset(Implementation[OffsetFeatureGroup]):
                 pd.api.types.is_unsigned_integer_dtype(data[source_col].dtype) and data[source_col].dtype.itemsize >= 8
             )
             if offset_type.startswith(("lag_", "lead_", "diff_")) or unsigned_64:
-                data[shift_col] = _nullable(data[source_col])
+                data[shift_col] = nullable(data[source_col])
             else:
                 data[shift_col] = data[source_col]
             grouped = null_safe_groupby(data, partition_by, shift_col)
