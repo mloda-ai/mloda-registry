@@ -409,6 +409,22 @@ def _pyarrow14_deps() -> dict[str, str]:
     return deps
 
 
+def _pyarrow14_commands_pre() -> list[str]:
+    return [line.strip() for line in _pyarrow14_section().get("commands_pre", "").splitlines() if line.strip()]
+
+
+def _uv_option_values(tokens: list[str], option: str) -> list[str]:
+    return [tokens[i + 1] for i, token in enumerate(tokens[:-1]) if token == option]
+
+
+def _pyarrow14_uv_line(prefix: tuple[str, ...]) -> tuple[int, list[str]]:
+    """Index and shlex tokens of the one ``commands_pre`` line that starts with ``prefix``."""
+    pre = _pyarrow14_commands_pre()
+    found = [(i, shlex.split(line)) for i, line in enumerate(pre) if tuple(shlex.split(line)[: len(prefix)]) == prefix]
+    assert len(found) == 1, f"pyarrow14 commands_pre needs exactly one '{' '.join(prefix)}' line, has {pre}"
+    return found[0]
+
+
 def _locked_version(name: str) -> str:
     match = re.search(
         rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', _UV_LOCK.read_text(encoding="utf-8"), re.MULTILINE
@@ -425,15 +441,62 @@ def test_pyarrow14_env_pins_the_declared_pyarrow_floor() -> None:
     )
 
 
-@pytest.mark.parametrize("name", ["mloda", "numpy", "pytest", "pytest-xdist", "pytz"])
-def test_pyarrow14_env_pins_every_other_dep_exactly(name: str) -> None:
-    """Every non-pyarrow dep is pinned with ``==``; all but numpy match uv.lock."""
+def test_pyarrow14_env_installs_only_pyarrow_and_numpy_through_tox() -> None:
+    """tox installs just the two deliberate deviations, each pinned with ``==``, and not the package itself."""
     deps = _pyarrow14_deps()
-    spec = deps.get(name)
-    assert spec is not None and re.fullmatch(r"==\d[\w.]*", spec), f"pyarrow14 must pin '{name}==x.y.z', has {spec!r}"
-    if name != "numpy":
-        assert spec == f"=={_locked_version(name)}", f"pyarrow14 {name} must equal uv.lock's {_locked_version(name)}"
-    assert set(deps) <= {"pyarrow", "mloda", "numpy", "pytest", "pytest-xdist", "pytz"}, f"unexpected deps {deps}"
+    assert set(deps) == {"pyarrow", "numpy"}, f"pyarrow14 deps must name only pyarrow and numpy, has {sorted(deps)}"
+    unpinned = {name: spec for name, spec in deps.items() if not re.fullmatch(r"==\d[\w.]*", spec)}
+    assert not unpinned, f"pyarrow14 must pin '<name>==x.y.z', has {unpinned}"
+    assert _pyarrow14_section().get("skip_install", "").strip() == "true", "pyarrow14 must set 'skip_install = true'"
+
+
+def test_pyarrow14_env_installs_under_constraints_exported_from_uv_lock() -> None:
+    """``commands_pre`` exports the whole lock, then makes the only install, with ``-c`` on that file."""
+    export_index, export = _pyarrow14_uv_line(("uv", "export"))
+    install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
+    pre = _pyarrow14_commands_pre()
+    assert export_index < install_index, f"pyarrow14 must export the lock before installing: {pre}"
+    commands = [line.strip() for line in _pyarrow14_section().get("commands", "").splitlines() if line.strip()]
+    late = [line for line in commands if shlex.split(line)[:3] == ["uv", "pip", "install"]]
+    assert not late, f"pyarrow14 commands must not install outside the lock constraints: {late}"
+    for flag in ("--frozen", "--all-packages", "--all-extras", "--no-emit-workspace"):
+        assert flag in export, f"pyarrow14 'uv export' must pass {flag}: {pre[export_index]}"
+    assert "--no-hashes" not in export, f"pyarrow14 'uv export' must keep hashes: {pre[export_index]}"
+    assert set(_uv_option_values(export, "--no-emit-package")) == set(_pyarrow14_deps()), (
+        f"pyarrow14 'uv export' must drop exactly the packages named in deps {sorted(_pyarrow14_deps())}: "
+        f"{pre[export_index]}"
+    )
+    outputs = _uv_option_values(export, "-o")
+    assert len(outputs) == 1, f"pyarrow14 'uv export' needs one '-o <file>': {pre[export_index]}"
+    assert _uv_option_values(install, "-c") == outputs, (
+        f"pyarrow14 'uv pip install' must pass '-c {outputs[0]}': {pre[install_index]}"
+    )
+
+
+def test_pyarrow14_constrained_install_names_only_locked_packages_without_versions() -> None:
+    """The install line pins nothing itself, installs pytest, pytest-xdist and pytz, and names only locked packages."""
+    install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
+    line = _pyarrow14_commands_pre()[install_index]
+    assert _uv_option_values(install, "-e") == ["."], (
+        f"pyarrow14 'uv pip install' must install the workspace with '-e .': {line}"
+    )
+    tokens = install[3:]
+    names: list[str] = []
+    skip = False
+    for token in tokens:
+        if skip:
+            skip = False
+        elif token in ("--python", "-c", "-e"):
+            skip = True
+        else:
+            names.append(token)
+    bare = [name for name in names if re.fullmatch(r"[A-Za-z0-9_.-]+", name)]
+    assert names and bare == names, f"pyarrow14 'uv pip install' must name bare packages only, has {names}"
+    assert set(names) == {"pytest", "pytest-xdist", "pytz"}, (
+        f"pyarrow14 'uv pip install' must install exactly pytest, pytest-xdist and pytz, has {names}"
+    )
+    for name in names:
+        _locked_version(name)
 
 
 def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:

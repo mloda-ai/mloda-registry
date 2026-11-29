@@ -98,6 +98,7 @@ jobs:
     - name: Install tox
       run: |
         python -m pip install --upgrade pip
+        # Pinned: uv reads the committed uv.lock, and a lockfile serialization change across minors invalidates it.
         python -m pip install "uv>=0.13.4,<0.14"
         uv tool install tox --with tox-uv
     - name: Run the PyArrow suites at the declared minimum
