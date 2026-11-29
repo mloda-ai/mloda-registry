@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from tests.recording_run import recording_run as _recording_run
 from tests.script_loader import load_script
 from tests.toml_loader import load_toml
 from tests.tox_ini import tox_block, tox_deps
@@ -253,17 +254,6 @@ def test_build_wheels_issues_uv_build_per_package_and_reports_failures(
     assert set(wheels) == {"pkg-ok"}
     assert len(errors) == 2
     assert any("pkg-bad" in e for e in errors) and any("pkg-missing" in e for e in errors)
-
-
-def _recording_run(
-    calls: list[tuple[list[str], dict[str, Any]]], fail_on: str | None = None
-) -> Callable[..., subprocess.CompletedProcess[str]]:
-    def fake_run(command: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append((command, kwargs))
-        failed = fail_on is not None and fail_on in " ".join(command) + str(kwargs.get("input", ""))
-        return subprocess.CompletedProcess(command, 1 if failed else 0, "", "probe exploded" if failed else "")
-
-    return fake_run
 
 
 _CLASSES = [("sqlite-leaf", [(_RANK_MODULE, "SqliteRank")])]

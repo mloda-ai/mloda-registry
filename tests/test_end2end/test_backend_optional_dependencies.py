@@ -33,10 +33,18 @@ _CORE_MIRRORED_BACKENDS = {"duckdb", "sqlite"}
 _POLARS_FLOOR_OVERRIDES: dict[str, str] = {"mloda-community-frame-aggregate": ">=1.38"}
 
 # Per-package pandas floors above mloda core's.
-# frame-aggregate: its time-window results are wrong on pandas 2.0.
+# aggregation: the mode result changes type on zero rows in pandas 1.5.
+# frame-aggregate: pandas 2.0 to 2.1.1 size a time-based rolling window as nanoseconds on a datetime64[us] column.
+# resample: a groupby max over an object string column holding None raises TypeError before pandas 3.
+# scalar-aggregate: a bool scalar sum keeps INT64 instead of the widened UINT64 before pandas 2.1.
+# string: the .str accessor rejects pyarrow-backed strings in pandas 1.5.
 # time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.
 _PANDAS_FLOOR_OVERRIDES: dict[str, str] = {
-    "mloda-community-frame-aggregate": ">=2.2",
+    "mloda-community-aggregation": ">=2",
+    "mloda-community-frame-aggregate": ">=2.1.2",
+    "mloda-community-resample": ">=2",
+    "mloda-community-scalar-aggregate": ">=2.1",
+    "mloda-community-string": ">=2",
     "mloda-community-time-bucketization": ">=2",
 }
 

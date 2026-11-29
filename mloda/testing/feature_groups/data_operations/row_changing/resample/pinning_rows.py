@@ -392,5 +392,20 @@ RESAMPLE_PINNING = PinningTable(
                 "p__resample_1_hour_sum": (DataType.INT64, (2, 2)),
             },
         ),
+        _row(
+            "none",
+            "v__resample_1_hour_min",
+            {
+                "p": (_S, ("a", "a", "a", "b")),
+                "ts": (_TS, (_t(8, 10), _t(8, 20), _t(8, 30), _t(8, 40))),
+                "v": (_S, ("b", "a", None, None)),
+            },
+            # a string min skips None; an all-None bucket gives None
+            {
+                "p": (_S, ("a", "b")),
+                "ts": (_TS, (_t(8), _t(8))),
+                "v__resample_1_hour_min": (_S, ("a", None)),
+            },
+        ),
     ),
 )

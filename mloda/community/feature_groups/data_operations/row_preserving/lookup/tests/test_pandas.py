@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 import pytest
@@ -122,7 +123,15 @@ class TestPandasDivergences:
     @pytest.mark.parametrize("infer_string", [False, True])
     def test_string_mapping_keeps_real_nulls_and_the_string_dtype(self, infer_string: bool) -> None:
         fs = make_feature_set("v__lookup", lookup_mapping={"a": "x", "b": "y"}, on_unmatched="null")
-        with pd.option_context("future.infer_string", infer_string):
+        try:
+            pd.get_option("future.infer_string")
+        except KeyError:
+            if infer_string:
+                pytest.skip("pandas without the future.infer_string option")
+            options: Any = contextlib.nullcontext()
+        else:
+            options = pd.option_context("future.infer_string", infer_string)
+        with options:
             source = pd.DataFrame({"v": ["a", None, "zzz", "b"]})
             result = calculate_with(PandasLookup, source, fs)
         column = result["v__lookup"]
