@@ -5,10 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
+from typing import Any
 
 from mloda.user import DataType
 
-from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
+from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable, TypedColumns
 
 NAN = float("nan")
 
@@ -24,7 +25,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "order": "order_by sorts real values ascending, then NaN, then None.",
         "ties": "Rows tied on order_by keep their input order.",
         "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
-        "dtype": "sum of an unsigned or bool column widens to UINT64.",
+        "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
     }
 )
 
@@ -32,6 +33,9 @@ _I = DataType.INT64
 _D = DataType.DOUBLE
 _S = DataType.STRING
 _TS = DataType.TIMESTAMP_MICROS_TZ
+_I32 = DataType.INT32
+_B = DataType.BOOLEAN
+_U = DataType.UINT64
 
 _BY_G = {"partition_by": ["g"]}
 _BY_G_ORDER_O = {"partition_by": ["g"], "order_by": "o"}
@@ -59,6 +63,29 @@ def _calendar_row(stamps: tuple[datetime, ...], unit: str) -> PinningRow:
         inputs={"region": (_S, ("A",) * 3), "ts": (_TS, stamps), "value": (_I, (1, 10, 100))},
         expected={feature: (_I, (1, 11, 110))},
         context=_BY_REGION_ORDER_TS,
+    )
+
+
+_FRAME_I32 = {
+    "g": (_S, ("a", "a")),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+    "v": (_I32, (2**31 - 1, 1)),
+}
+_FRAME_BOOL = {
+    "g": (_S, ("a",) * 3),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
+    "v": (_B, (True, False, True)),
+}
+
+
+def _frame_dtype_row(feature: str, source: TypedColumns, expected: tuple[DataType, tuple[Any, ...]]) -> PinningRow:
+    """A sum-dtype row over the shared Int32 or Boolean frame inputs, ordered by o within g."""
+    return PinningRow(
+        case="dtype",
+        feature=feature,
+        inputs=source,
+        expected={feature: expected},
+        context=_BY_G_ORDER_O,
     )
 
 
@@ -170,6 +197,31 @@ AGGREGATION_PINNING = PinningTable(
             expected={"grp": (_S, ("A",)), "val__max_agg": (_D, (NAN,))},
             context={"partition_by": ["grp"]},
         ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_agg",
+            inputs={"g": (_S, ("a", "a")), "v": (_I32, (2**31 - 1, 1))},
+            expected={"g": (_S, ("a",)), "v__sum_agg": (_I, (2**31,))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_agg",
+            inputs={"g": (_S, ("a",) * 3), "v": (_B, (True, False, True))},
+            expected={"g": (_S, ("a",)), "v__sum_agg": (_U, (2,))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="mask",
+            feature="v__sum_agg",
+            inputs={
+                "g": (_S, ("a", "a", "a", "b")),
+                "c": (_S, ("X", "Y", "X", "Y")),
+                "v": (_B, (True, True, True, True)),
+            },
+            expected={"g": (_S, ("a", "b")), "v__sum_agg": (_U, (2, None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
     ),
 )
 
@@ -253,6 +305,31 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             inputs={"grp": (_S, ("A",) * 2), "val": (_D, (NAN, NAN))},
             expected={"val__max_window": (_D, (NAN, NAN))},
             context={"partition_by": ["grp"]},
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_window",
+            inputs={"g": (_S, ("a", "a")), "v": (_I32, (2**31 - 1, 1))},
+            expected={"v__sum_window": (_I, (2**31, 2**31))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_window",
+            inputs={"g": (_S, ("a",) * 3), "v": (_B, (True, False, True))},
+            expected={"v__sum_window": (_U, (2, 2, 2))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="mask",
+            feature="v__sum_window",
+            inputs={
+                "g": (_S, ("a", "a", "a", "b")),
+                "c": (_S, ("X", "Y", "X", "Y")),
+                "v": (_B, (True, True, True, True)),
+            },
+            expected={"v__sum_window": (_U, (2, 2, 2, None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
     ),
 )
@@ -376,6 +453,13 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             expected={"v__cumsum": (_I, (1, 2, 5))},
             context=_BY_G_ORDER_O,
         ),
+        _frame_dtype_row("v__cumsum", _FRAME_I32, (_I, (2**31 - 1, 2**31))),
+        _frame_dtype_row("v__sum_rolling_2", _FRAME_I32, (_I, (2**31 - 1, 2**31))),
+        _frame_dtype_row("v__sum_2_day_window", _FRAME_I32, (_I, (2**31 - 1, 2**31))),
+        _frame_dtype_row("v__cumsum", _FRAME_BOOL, (_U, (1, 1, 2))),
+        _frame_dtype_row("v__sum_rolling_2", _FRAME_BOOL, (_U, (1, 1, 1))),
+        _frame_dtype_row("v__sum_2_day_window", _FRAME_BOOL, (_U, (1, 1, 1))),
+        _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
     ),
 )
 
@@ -400,6 +484,22 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             feature="v__max_scalar",
             inputs={"v": (_D, (NAN, NAN))},
             expected={"v__max_scalar": (_D, (NAN, NAN))},
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_scalar",
+            inputs={"v": (_I32, (2**31 - 1, 1))},
+            expected={"v__sum_scalar": (_I, (2**31, 2**31))},
+        ),
+        PinningRow(
+            case="mask",
+            feature="v__sum_scalar",
+            inputs={
+                "c": (_S, ("X", "Y", "X", "Y")),
+                "v": (_B, (True, True, True, True)),
+            },
+            expected={"v__sum_scalar": (_U, (2, 2, 2, 2))},
+            context={"mask": ("c", "equal", "X")},
         ),
     ),
 )

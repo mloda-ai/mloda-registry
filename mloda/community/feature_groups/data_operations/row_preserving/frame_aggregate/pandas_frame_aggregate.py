@@ -72,7 +72,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             kind=DivergenceKind.TYPE,
             cause=Cause.BACKEND,
             subtypes=frozenset({"sum"}),
-            reason="rolling and expanding sums of an integer column come back as float64",
+            reason="rolling and expanding sums of an integer or bool column come back as float64",
         ),
     )
 

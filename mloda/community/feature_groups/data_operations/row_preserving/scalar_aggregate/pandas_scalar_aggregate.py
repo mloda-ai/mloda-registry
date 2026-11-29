@@ -10,6 +10,7 @@ from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
+from mloda.community.feature_groups.data_operations.pandas_helpers import sum_source
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
     ScalarAggregateFeatureGroup,
 )
@@ -56,14 +57,15 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
     ) -> pd.DataFrame:
         agg_source = source_col
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name})
+            data, agg_source = apply_pandas_mask(
+                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
+            )
         else:
             data = data.copy()
         col = data[agg_source]
 
         if agg_type == "sum":
-            if pd.api.types.is_bool_dtype(col.dtype) or pd.api.types.is_unsigned_integer_dtype(col.dtype):
-                col = col.astype("UInt64" if isinstance(col.dtype, pd.api.extensions.ExtensionDtype) else "uint64")
+            col = sum_source(col)
             result = col.sum(min_count=1)
         elif agg_type == "min":
             result = col.min()

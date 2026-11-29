@@ -15,7 +15,7 @@ from mloda.community.feature_groups.data_operations.errors import (
 )
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null
+from mloda.community.feature_groups.data_operations.polars_helpers import nan_skipping_extreme, nan_to_null, sum_source
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
     time_rule_knob_in_effect,
@@ -96,12 +96,13 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         sorted_data = data.sort(sort_expr, order_by, maintain_order=True)
 
         col = pl.col(actual_source)
+        sum_col = sum_source(col, source_dtype)
 
         if frame_type in ("cumulative", "expanding"):
             # forward_fill() after cumulative ops ensures null source values carry
             # forward the last valid aggregate instead of propagating null.
             if agg_type == "sum":
-                expr = col.cum_sum().forward_fill().pipe(_over, partition_by).alias(feature_name)
+                expr = sum_col.cum_sum().forward_fill().pipe(_over, partition_by).alias(feature_name)
             elif agg_type == "min":
                 expr = col.cum_min().forward_fill().pipe(_over, partition_by).alias(feature_name)
             elif agg_type == "max":
@@ -109,7 +110,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             elif agg_type == "count":
                 expr = col.cum_count().cast(pl.Int64).pipe(_over, partition_by).alias(feature_name)
             elif agg_type == "avg":
-                cum_sum = col.cum_sum().forward_fill().pipe(_over, partition_by)
+                cum_sum = sum_col.cum_sum().forward_fill().pipe(_over, partition_by)
                 cum_count = col.cum_count().pipe(_over, partition_by).cast(pl.Float64)
                 expr = (cum_sum / cum_count).alias(feature_name)
             else:
@@ -122,7 +123,9 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         elif frame_type == "rolling":
             window = int(frame_size) if frame_size is not None else 1
             if agg_type == "sum":
-                expr = col.rolling_sum(window_size=window, min_samples=1).pipe(_over, partition_by).alias(feature_name)
+                expr = (
+                    sum_col.rolling_sum(window_size=window, min_samples=1).pipe(_over, partition_by).alias(feature_name)
+                )
             elif agg_type == "avg":
                 expr = col.rolling_mean(window_size=window, min_samples=1).pipe(_over, partition_by).alias(feature_name)
             elif agg_type == "min":
@@ -247,7 +250,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             if agg_type == "sum":
                 expr = (
                     pl.when(non_null_count > 0)
-                    .then(col.rolling_sum_by(by_col, window_size=window_str, closed="right"))
+                    .then(sum_col.rolling_sum_by(by_col, window_size=window_str, closed="right"))
                     .otherwise(None)
                     .pipe(_over, partition_by)
                     .alias(feature_name)

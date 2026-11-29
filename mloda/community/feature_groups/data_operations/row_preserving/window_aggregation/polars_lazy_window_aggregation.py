@@ -10,7 +10,7 @@ from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
-from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, two_pass_variance
+from mloda.community.feature_groups.data_operations.polars_helpers import nan_to_null, sum_source, two_pass_variance
 from mloda.community.feature_groups.data_operations.polars_mode_helpers import (
     ModeHelperCols,
     add_mode_helper_cols,
@@ -24,7 +24,6 @@ from mloda.community.feature_groups.data_operations.row_preserving.window_aggreg
 # Mapping from aggregation type to a Polars expression builder.
 # Each callable takes a column name and returns a Polars Expr.
 _POLARS_AGG_EXPRS: dict[str, Any] = {
-    "sum": lambda col: pl.col(col).sum(),
     "avg": lambda col: pl.col(col).mean(),
     "mean": lambda col: pl.col(col).mean(),
     "count": lambda col: pl.col(col).count().cast(pl.Int64),
@@ -39,7 +38,7 @@ _POLARS_AGG_EXPRS: dict[str, Any] = {
     "nunique": lambda col: pl.col(col).drop_nulls().n_unique().cast(pl.Int64),
 }
 
-_SUPPORTED_AGG_TYPES = {*_POLARS_AGG_EXPRS.keys(), "mode", "median", "first", "last"}
+_SUPPORTED_AGG_TYPES = {*_POLARS_AGG_EXPRS.keys(), "sum", "mode", "median", "first", "last"}
 
 
 class PolarsLazyWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
@@ -81,16 +80,14 @@ class PolarsLazyWindowAggregation(Implementation[WindowAggregationFeatureGroup])
         elif agg_type == "median":
             dtype = data.collect_schema()[actual_source]
             expr = nan_to_null(pl.col(actual_source), dtype).median().over(partition_by).alias(feature_name)
+        elif agg_type == "sum":
+            # All-null groups sum to null, as in PyArrow (Polars gives 0).
+            dtype = data.collect_schema()[actual_source]
+            total = sum_source(pl.col(actual_source), dtype).sum().over(partition_by)
+            has_values = pl.col(actual_source).count().over(partition_by) > 0
+            expr = pl.when(has_values).then(total).otherwise(None).alias(feature_name)
         elif agg_type in _POLARS_AGG_EXPRS:
-            raw_expr = _POLARS_AGG_EXPRS[agg_type](actual_source).over(partition_by)
-            if agg_type == "sum":
-                # PyArrow parity: PyArrow sum() returns null for all-null
-                # groups. Polars sum() returns 0; correct to null by
-                # checking whether any non-null values exist.
-                has_values = pl.col(actual_source).count().over(partition_by) > 0
-                expr = pl.when(has_values).then(raw_expr).otherwise(None).alias(feature_name)
-            else:
-                expr = raw_expr.alias(feature_name)
+            expr = _POLARS_AGG_EXPRS[agg_type](actual_source).over(partition_by).alias(feature_name)
         else:
             raise unsupported_agg_type_error(agg_type, _SUPPORTED_AGG_TYPES, framework="Polars")
 
