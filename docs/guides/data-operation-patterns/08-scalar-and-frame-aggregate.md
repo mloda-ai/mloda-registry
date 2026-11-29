@@ -27,6 +27,8 @@ feature = Feature("value_int__max_scalar")
 
 Scalar and frame aggregate are each one group with one `Implementation` per framework (`PandasScalarAggregate`, `PolarsLazyFrameAggregate`, ...). Supported aggregations are `sum`, `min`, `max`, `avg`/`mean`, `count`, `std`/`std_pop`/`std_samp`, `var`/`var_pop`/`var_samp`, and `median`. `mode`, `nunique`, `first`, and `last` are not supported on scalar aggregate, only on aggregation (`{col}__{agg}_agg`) and [window aggregation](06-window-aggregation.md); they need ordering or group structure that a single global scalar does not provide.
 
+Pandas and SQLite skip NaN in `sum` and `avg`/`mean` and exclude it from `count`. Pandas also skips NaN in `std`/`std_pop`/`std_samp` and `var`/`var_pop`/`var_samp`. To use these implementations for those operations, set `Options(group={"allow_variants": "nan_as_null"})` on the feature. See [Declared divergence records](known-divergences.md#declared-divergence-records).
+
 Scalar aggregate accepts the `mask` option. Masked rows have their source value replaced with NULL before the aggregate computes; the output still has the same row count.
 
 ---
