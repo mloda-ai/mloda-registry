@@ -485,12 +485,14 @@ class TestDivergences:
         pytest.importorskip("pyarrow")
         info = DataOperationsCatalog.get(operation)
         non_raising = {
-            "PyArrowTable",
             "PandasDataFrame",
             "PolarsLazyDataFrame",
             "PythonDictFramework",
             "SqliteFramework",
         }
+        # PyArrowScalarArithmetic uses Arrow's checked kernels (raises); PyArrowPointArithmetic wraps.
+        if operation == "point_arithmetic":
+            non_raising.add("PyArrowTable")
         with_gap = {
             framework
             for framework, records in info.divergences.items()

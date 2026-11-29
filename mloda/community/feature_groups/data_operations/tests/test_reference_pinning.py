@@ -777,6 +777,26 @@ class TestLookupReference:
         assert result.schema.field("x__lookup").type == value_type
 
 
+class TestArithmeticReferenceTypes:
+    def test_uint64_result_above_int64_max_is_kept(self) -> None:
+        table = _typed_table(a=(pa.uint64(), [2**63]), b=(pa.uint64(), [2**62]))
+        result = reference_point_arithmetic(PointArithmeticFeatureGroup, table, make_feature_set("a&b__add_point"))
+        assert result.column("a&b__add_point").to_pylist() == [2**63 + 2**62]
+        assert result.schema.field("a&b__add_point").type == pa.uint64()
+
+    @pytest.mark.parametrize(
+        ("constant", "expected"),
+        [(-2, [1]), (300, [303])],
+        ids=["below-low", "above-high"],
+    )
+    def test_constant_outside_the_source_type_declares_int64(self, constant: int, expected: list[int]) -> None:
+        table = _typed_table(a=(pa.uint8(), [3]))
+        features = make_feature_set("a__add_constant", constant=constant)
+        result = reference_scalar_arithmetic(ScalarArithmeticFeatureGroup, table, features)
+        assert result.column("a__add_constant").to_pylist() == expected
+        assert result.schema.field("a__add_constant").type == pa.int64()
+
+
 class TestOffsetDiffTimestamp:
     """diff of a timestamp source is a duration in the source's unit (no DataType expresses a duration)."""
 

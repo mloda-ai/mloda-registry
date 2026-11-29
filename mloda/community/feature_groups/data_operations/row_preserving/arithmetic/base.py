@@ -28,7 +28,6 @@ def _overflow_gap(reason: str) -> Divergence:
 
 
 OVERFLOW_WRAPS_OPERAND_WIDTH = _overflow_gap("wraps an integer overflow at the operand width instead of raising")
-OVERFLOW_WRAPS_INT64_WIDENS = _overflow_gap("wraps an int64 overflow and widens a narrower result instead of raising")
 OVERFLOW_UNBOUNDED = _overflow_gap(
     "returns the unbounded integer result because rows carry no integer width instead of raising"
 )
