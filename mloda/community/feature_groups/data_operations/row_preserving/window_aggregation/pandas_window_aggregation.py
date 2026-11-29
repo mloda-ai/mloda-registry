@@ -18,6 +18,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_spread_dtype,
     compute_mode_winners,
     null_safe_groupby,
+    sum_source,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
     WindowAggregationFeatureGroup,
@@ -79,7 +80,9 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         # Keys and order stay on the unmasked columns; only the aggregated values are masked.
         agg_source = source_col
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name})
+            data, agg_source = apply_pandas_mask(
+                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
+            )
             result = cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by)
             return result.drop(columns=[agg_source])
         return cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by)
@@ -104,10 +107,17 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         if pandas_func is None:
             raise unsupported_agg_type_error(agg_type, _SUPPORTED_AGG_TYPES, framework="Pandas")
 
-        grouped = null_safe_groupby(data, partition_by, source_col)
+        data = data.copy()
+        agg_source = source_col
+        if agg_type == "sum":
+            agg_source = unique_helper_name("__mloda_sum_source__", set(data.columns) | {feature_name})
+            data[agg_source] = sum_source(data[source_col])
+
+        grouped = null_safe_groupby(data, partition_by, agg_source)
         result_series = apply_null_safe_agg(grouped, pandas_func, agg_type, method="transform")
 
-        data = data.copy()
+        if agg_source != source_col:
+            data = data.drop(columns=[agg_source])
         data[feature_name] = result_series
 
         coerce_count_dtype(data, feature_name, agg_type)

@@ -1008,7 +1008,7 @@ regression_test:
 -->
 
 - **Operations**: `frame_aggregate` (`sum`, including `cumsum`).
-- **Reference behavior**: The sum of a signed integer column is INT64 and of an unsigned one UINT64.
+- **Reference behavior**: The sum of a signed integer column is INT64 and of an unsigned or bool one UINT64.
 - **Native pandas behavior**: Rolling and expanding windows compute in float64, so the sum is float64 whatever the source type.
 - **Mitigation kind**: Declared `TYPE` record on `PandasFrameAggregate`; no lossless native fix exists.
 - **How**: The record excuses the `sum` output columns of the pinned type check only.

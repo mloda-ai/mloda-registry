@@ -24,7 +24,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "order": "order_by sorts real values ascending, then NaN, then None.",
         "ties": "Rows tied on order_by keep their input order.",
         "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
-        "dtype": "sum of an unsigned or bool column widens to UINT64.",
+        "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
     }
 )
 
@@ -32,6 +32,9 @@ _I = DataType.INT64
 _D = DataType.DOUBLE
 _S = DataType.STRING
 _TS = DataType.TIMESTAMP_MICROS_TZ
+_I32 = DataType.INT32
+_B = DataType.BOOLEAN
+_U = DataType.UINT64
 
 _BY_G = {"partition_by": ["g"]}
 _BY_G_ORDER_O = {"partition_by": ["g"], "order_by": "o"}
@@ -170,6 +173,31 @@ AGGREGATION_PINNING = PinningTable(
             expected={"grp": (_S, ("A",)), "val__max_agg": (_D, (NAN,))},
             context={"partition_by": ["grp"]},
         ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_agg",
+            inputs={"g": (_S, ("a", "a")), "v": (_I32, (2**31 - 1, 1))},
+            expected={"g": (_S, ("a",)), "v__sum_agg": (_I, (2**31,))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_agg",
+            inputs={"g": (_S, ("a",) * 3), "v": (_B, (True, False, True))},
+            expected={"g": (_S, ("a",)), "v__sum_agg": (_U, (2,))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="mask",
+            feature="v__sum_agg",
+            inputs={
+                "g": (_S, ("a", "a", "a", "b")),
+                "c": (_S, ("X", "Y", "X", "Y")),
+                "v": (_B, (True, True, True, True)),
+            },
+            expected={"g": (_S, ("a", "b")), "v__sum_agg": (_U, (2, None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
     ),
 )
 
@@ -253,6 +281,20 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             inputs={"grp": (_S, ("A",) * 2), "val": (_D, (NAN, NAN))},
             expected={"val__max_window": (_D, (NAN, NAN))},
             context={"partition_by": ["grp"]},
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_window",
+            inputs={"g": (_S, ("a", "a")), "v": (_I32, (2**31 - 1, 1))},
+            expected={"v__sum_window": (_I, (2**31, 2**31))},
+            context=_BY_G,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_window",
+            inputs={"g": (_S, ("a",) * 3), "v": (_B, (True, False, True))},
+            expected={"v__sum_window": (_U, (2, 2, 2))},
+            context=_BY_G,
         ),
     ),
 )
@@ -376,6 +418,83 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             expected={"v__cumsum": (_I, (1, 2, 5))},
             context=_BY_G_ORDER_O,
         ),
+        PinningRow(
+            case="dtype",
+            feature="v__cumsum",
+            inputs={
+                "g": (_S, ("a", "a")),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+                "v": (_I32, (2**31 - 1, 1)),
+            },
+            expected={"v__cumsum": (_I, (2**31 - 1, 2**31))},
+            context=_BY_G_ORDER_O,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_rolling_2",
+            inputs={
+                "g": (_S, ("a", "a")),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+                "v": (_I32, (2**31 - 1, 1)),
+            },
+            expected={"v__sum_rolling_2": (_I, (2**31 - 1, 2**31))},
+            context=_BY_G_ORDER_O,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_2_day_window",
+            inputs={
+                "g": (_S, ("a", "a")),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+                "v": (_I32, (2**31 - 1, 1)),
+            },
+            expected={"v__sum_2_day_window": (_I, (2**31 - 1, 2**31))},
+            context=_BY_G_ORDER_O,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__cumsum",
+            inputs={
+                "g": (_S, ("a",) * 3),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
+                "v": (_B, (True, False, True)),
+            },
+            expected={"v__cumsum": (_U, (1, 1, 2))},
+            context=_BY_G_ORDER_O,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_rolling_2",
+            inputs={
+                "g": (_S, ("a",) * 3),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
+                "v": (_B, (True, False, True)),
+            },
+            expected={"v__sum_rolling_2": (_U, (1, 1, 1))},
+            context=_BY_G_ORDER_O,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_2_day_window",
+            inputs={
+                "g": (_S, ("a",) * 3),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2), _utc(2023, 1, 3))),
+                "v": (_B, (True, False, True)),
+            },
+            expected={"v__sum_2_day_window": (_U, (1, 1, 1))},
+            context=_BY_G_ORDER_O,
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__cumavg",
+            inputs={
+                "g": (_S, ("a", "a")),
+                "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 2))),
+                "v": (_I32, (2**31 - 1, 1)),
+            },
+            expected={"v__cumavg": (_D, (2147483647.0, 1073741824.0))},
+            context=_BY_G_ORDER_O,
+        ),
     ),
 )
 
@@ -400,6 +519,12 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             feature="v__max_scalar",
             inputs={"v": (_D, (NAN, NAN))},
             expected={"v__max_scalar": (_D, (NAN, NAN))},
+        ),
+        PinningRow(
+            case="dtype",
+            feature="v__sum_scalar",
+            inputs={"v": (_I32, (2**31 - 1, 1))},
+            expected={"v__sum_scalar": (_I, (2**31, 2**31))},
         ),
     ),
 )
