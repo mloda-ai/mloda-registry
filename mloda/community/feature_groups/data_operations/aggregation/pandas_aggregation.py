@@ -12,6 +12,7 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
     AggregationFeatureGroup,
     AggregationSpec,
 )
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
@@ -58,6 +59,7 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
             subtypes=frozenset({"mode", "nunique"}),
             reason="does not count NaN as a value",
         ),
+        SUM_OVERFLOW_WRAPS,
     )
 
     @classmethod

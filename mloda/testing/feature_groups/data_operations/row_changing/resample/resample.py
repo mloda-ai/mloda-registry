@@ -76,13 +76,18 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationCase,
     InputValidationTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.tz_aware import TzAwareSourceTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
-from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import RESAMPLE_PINNING
+from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import (
+    RESAMPLE_OVERFLOW,
+    RESAMPLE_PINNING,
+)
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
@@ -304,6 +309,7 @@ RESAMPLE_SORTED_BUCKET_DIVERGENCES: dict[str, dict[str, list[Any]]] = {
 class ResampleTestBase(
     TzAwareSourceTestMixin,
     PinnedRowTestMixin,
+    IntegerOverflowTestMixin,
     InputValidationTestMixin,
     OutputContractTestMixin,
     NanPolicyTestMixin,
@@ -325,6 +331,10 @@ class ResampleTestBase(
     @classmethod
     def pinning_table(cls) -> PinningTable:
         return RESAMPLE_PINNING
+
+    @classmethod
+    def integer_overflow_rows(cls) -> tuple[OverflowRow, ...]:
+        return RESAMPLE_OVERFLOW
 
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:

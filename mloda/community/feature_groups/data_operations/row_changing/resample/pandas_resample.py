@@ -15,6 +15,7 @@ import pandas as pd
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.pandas_helpers import (
     FIXED_FREQ_ALIASES,
@@ -53,6 +54,7 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
             subtypes=frozenset({"count"}),
             reason="does not count NaN",
         ),
+        SUM_OVERFLOW_WRAPS,
     )
 
     @classmethod

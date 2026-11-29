@@ -15,6 +15,7 @@ import polars as pl
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.polars import PolarsLazyDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.polars_helpers import duration_token, sum_source
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
@@ -37,6 +38,7 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
 
     feature_group = ResampleFeatureGroup
     compute_framework = PolarsLazyDataFrame
+    divergences = (SUM_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(

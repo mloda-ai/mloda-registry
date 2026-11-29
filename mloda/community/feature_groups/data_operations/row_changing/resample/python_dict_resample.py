@@ -16,6 +16,7 @@ from typing import Any
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.python_dict import PythonDictFramework
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_UNBOUNDED
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     SECONDS_PER_UNIT,
@@ -47,6 +48,7 @@ def _reduce(agg: str, values: list[Any]) -> Any:
 class PythonDictResample(Implementation[ResampleFeatureGroup]):
     feature_group = ResampleFeatureGroup
     compute_framework = PythonDictFramework
+    divergences = (SUM_OVERFLOW_UNBOUNDED,)
 
     @classmethod
     def calculate(

@@ -23,7 +23,10 @@ from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, Implementation, TimeRu
 from mloda.user import DataType, Feature, Options
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
-from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import FRAME_AGGREGATE_PINNING
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
+    FRAME_AGGREGATE_OVERFLOW,
+    FRAME_AGGREGATE_PINNING,
+)
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
 from mloda.testing.feature_groups.data_operations.helpers import (
     arrow_table_of,
@@ -41,6 +44,7 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationCase,
     InputValidationTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
@@ -53,6 +57,7 @@ from mloda.testing.feature_groups.data_operations.mixins.single_value_std_var im
     SingleValueStdVarTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.import_isolation import require_pyarrow
 from mloda.testing.time_rule import WINDOW_CASES, WindowCase
 from mloda.testing.typed_data import TypedTestData
@@ -434,6 +439,7 @@ def time_rule_knob_case_ids(knobs: frozenset[str]) -> frozenset[str]:
 
 class FrameAggregateTestBase(
     PinnedRowTestMixin,
+    IntegerOverflowTestMixin,
     InputValidationTestMixin,
     OutputContractTestMixin,
     NanPolicyTestMixin,
@@ -452,6 +458,10 @@ class FrameAggregateTestBase(
     @classmethod
     def pinning_table(cls) -> PinningTable:
         return FRAME_AGGREGATE_PINNING
+
+    @classmethod
+    def integer_overflow_rows(cls) -> tuple[OverflowRow, ...]:
+        return FRAME_AGGREGATE_OVERFLOW
 
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:

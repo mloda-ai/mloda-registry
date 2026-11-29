@@ -7,12 +7,22 @@ from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import Any, TypeVar, cast
 
-from mloda.provider import DefaultOptionKeys, FeatureGroup
+from mloda.provider import Cause, DefaultOptionKeys, Divergence, DivergenceKind, FeatureGroup
 from mloda.user import Feature, FeatureName, Options
 
 from mloda.community.feature_groups.data_operations.mask_utils import MASK_KEY, parse_mask_spec
 
 T = TypeVar("T")
+
+
+def _sum_overflow_gap(reason: str) -> Divergence:
+    return Divergence(kind=DivergenceKind.GAP, cause=Cause.BACKEND, subtypes=frozenset({"sum"}), reason=reason)
+
+
+SUM_OVERFLOW_WRAPS = _sum_overflow_gap("wraps an integer sum outside int64 or uint64 instead of raising")
+SUM_OVERFLOW_UNBOUNDED = _sum_overflow_gap(
+    "returns the unbounded integer sum because rows carry no integer width instead of raising"
+)
 
 
 # ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@ import pyarrow.compute as pc
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pyarrow import PyArrowTable
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import MASKED_SOURCE_HELPER, apply_pyarrow_mask
@@ -56,6 +57,7 @@ _SUPPORTED_AGG_TYPES = {*_PA_AGG_FUNCS, *_VARIANCE_FUNCS, *_ORDERED_FUNCS}
 class PyArrowWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
     feature_group = WindowAggregationFeatureGroup
     compute_framework = PyArrowTable
+    divergences = (SUM_OVERFLOW_WRAPS,)
     supported = frozenset(_SUPPORTED_AGG_TYPES)
 
     @classmethod

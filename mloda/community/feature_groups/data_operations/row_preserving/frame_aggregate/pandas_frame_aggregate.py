@@ -75,6 +75,12 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             subtypes=frozenset({"sum"}),
             reason="rolling and expanding sums of an integer or bool column come back as float64",
         ),
+        Divergence(
+            kind=DivergenceKind.GAP,
+            cause=Cause.BACKEND,
+            subtypes=frozenset({"sum"}),
+            reason="frame sums compute in float64, so an integer sum loses precision above 2**53 and does not raise outside int64 or uint64",
+        ),
     )
 
     @classmethod

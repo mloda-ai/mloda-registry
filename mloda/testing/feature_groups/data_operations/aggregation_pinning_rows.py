@@ -11,6 +11,7 @@ from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import aggregate, declared_data_type
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable, TypedColumns
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 
 NAN = float("nan")
 
@@ -28,6 +29,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
         "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
         "sweep": "Every accepted aggregation over every source type keeps its declared output type (generated rows).",
+        "precision": "An integer sum stays exact above 2**53.",
     }
 )
 
@@ -234,6 +236,56 @@ def _scalar_sweep() -> Iterator[PinningRow]:
             expected={feature: (out_type, (aggregate(list(values), agg),) * len(values))},
         )
 
+
+_SUM_OVERFLOWS = (
+    ("int64-overflow", _I, (2**62,) * 3),
+    ("int64-underflow", _I, (-(2**62),) * 3),
+    ("uint64-overflow", DataType.UINT64, (2**63 - 1,) * 3),
+)
+
+
+def sum_overflow_rows(
+    feature: str,
+    extra_inputs: Mapping[str, tuple[DataType, tuple[object, ...]]] | None = None,
+    context: Mapping[str, object] | None = None,
+    result_rows: int | None = None,
+) -> tuple[OverflowRow, ...]:
+    """The three integer sums that leave int64 or uint64, each over three rows of one group."""
+    return tuple(
+        OverflowRow(
+            case=case,
+            feature=feature,
+            inputs={**(extra_inputs or {}), "v": (data_type, values)},
+            context=context or {},
+            result_rows=result_rows,
+        )
+        for case, data_type, values in _SUM_OVERFLOWS
+    )
+
+
+_K_A3 = {"k": (_S, ("a",) * 3)}
+_BY_K = {"partition_by": ["k"]}
+
+AGGREGATION_OVERFLOW = sum_overflow_rows("v__sum_agg", _K_A3, _BY_K, result_rows=1)
+SCALAR_AGGREGATE_OVERFLOW = sum_overflow_rows("v__sum_scalar")
+WINDOW_AGGREGATION_OVERFLOW = sum_overflow_rows("v__sum_window", _K_A3, _BY_K)
+
+_G_A3_ORDER_O3 = {
+    "g": (_S, ("a",) * 3),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 1, 1), _utc(2023, 1, 1, 2))),
+}
+FRAME_AGGREGATE_OVERFLOW = (
+    *sum_overflow_rows("v__cumsum", _G_A3_ORDER_O3, _BY_G_ORDER_O),
+    *(
+        OverflowRow(
+            case=f"int64-overflow-{kind}",
+            feature=feature,
+            inputs={**_G_A3_ORDER_O3, "v": (_I, (2**62,) * 3)},
+            context=_BY_G_ORDER_O,
+        )
+        for kind, feature in (("rolling", "v__sum_rolling_3"), ("time", "v__sum_2_day_window"))
+    ),
+)
 
 AGGREGATION_PINNING = PinningTable(
     operation="aggregation",
@@ -659,6 +711,13 @@ FRAME_AGGREGATE_PINNING = PinningTable(
         _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
         _frame_dtype_row("v__avg_2_day_window", _FRAME_F32, (_D, (1.5, 1.75))),
         *_frame_sweep(),
+        PinningRow(
+            case="precision",
+            feature="v__cumsum",
+            inputs={"g": (_S, ("a", "a")), "o": (_I, (1, 2)), "v": (_I, (2**53, 1))},
+            expected={"v__cumsum": (_I, (2**53, 2**53 + 1))},
+            context=_BY_G_ORDER_O,
+        ),
     ),
 )
 

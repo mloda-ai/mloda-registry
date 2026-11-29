@@ -20,7 +20,10 @@ from mloda.provider import FeatureSet
 from mloda.user import Feature, Options
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
-from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import SCALAR_AGGREGATE_PINNING
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
+    SCALAR_AGGREGATE_OVERFLOW,
+    SCALAR_AGGREGATE_PINNING,
+)
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
 from mloda.testing.feature_groups.data_operations.helpers import (
     calculate_with,
@@ -32,12 +35,14 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationCase,
     InputValidationTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregate.reference import (
     SUPPORTED_SCALAR_AGG_TYPES,
 )
@@ -111,6 +116,7 @@ NAN_DIVERGENT_SCALAR: dict[str, list[float]] = {
 
 class ScalarAggregateTestBase(
     PinnedRowTestMixin,
+    IntegerOverflowTestMixin,
     InputValidationTestMixin,
     OutputContractTestMixin,
     NanPolicyTestMixin,
@@ -123,6 +129,10 @@ class ScalarAggregateTestBase(
     @classmethod
     def pinning_table(cls) -> PinningTable:
         return SCALAR_AGGREGATE_PINNING
+
+    @classmethod
+    def integer_overflow_rows(cls) -> tuple[OverflowRow, ...]:
+        return SCALAR_AGGREGATE_OVERFLOW
 
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:

@@ -8,6 +8,7 @@ import pandas as pd
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
@@ -56,6 +57,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
             subtypes=frozenset({"mode", "nunique"}),
             reason="does not count NaN as a value",
         ),
+        SUM_OVERFLOW_WRAPS,
     )
 
     @classmethod

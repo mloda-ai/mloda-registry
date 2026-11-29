@@ -53,13 +53,17 @@ from mloda.community.feature_groups.data_operations.tests.test_framework_support
 from mloda.community.feature_groups.data_operations.tests.test_twin_catalog_consistency import TWIN_SPECS
 from mloda.testing.feature_groups.data_operations.aggregation.reference import reference_aggregation
 from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
+    AGGREGATION_OVERFLOW,
     AGGREGATION_PINNING,
     AGGREGATION_SWEEP_AGGS,
+    FRAME_AGGREGATE_OVERFLOW,
     FRAME_AGGREGATE_PINNING,
     FRAME_SWEEP_AGGS,
     RESAMPLE_SWEEP_AGGS,
+    SCALAR_AGGREGATE_OVERFLOW,
     SCALAR_AGGREGATE_PINNING,
     SCALAR_SWEEP_AGGS,
+    WINDOW_AGGREGATION_OVERFLOW,
     WINDOW_AGGREGATION_PINNING,
 )
 from mloda.testing.feature_groups.data_operations.helpers import (
@@ -73,7 +77,10 @@ from mloda.testing.feature_groups.data_operations.pinning import (
     PinningRow,
     PinningTable,
 )
-from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import RESAMPLE_PINNING
+from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import (
+    RESAMPLE_OVERFLOW,
+    RESAMPLE_PINNING,
+)
 from mloda.testing.feature_groups.data_operations.row_changing.resample.reference import reference_resample
 from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import (
     POINT_ARITHMETIC_OVERFLOW,
@@ -720,6 +727,36 @@ class TestReferenceRejections:
         table = _typed_table(**columns)
         with pytest.raises(ValueError, match=message):
             reference(group, table, make_feature_set(feature, **context))
+
+
+_SUM_OVERFLOW_PARAMS = [
+    pytest.param(reference, group, row, id=f"{prefix}-{row.case}")
+    for reference, group, prefix, rows in (
+        (reference_aggregation, AggregationFeatureGroup, "aggregation", AGGREGATION_OVERFLOW),
+        (reference_scalar_aggregate, ScalarAggregateFeatureGroup, "scalar_aggregate", SCALAR_AGGREGATE_OVERFLOW),
+        (
+            reference_window_aggregation,
+            WindowAggregationFeatureGroup,
+            "window_aggregation",
+            WINDOW_AGGREGATION_OVERFLOW,
+        ),
+        (reference_frame_aggregate, FrameAggregateFeatureGroup, "frame_aggregate", FRAME_AGGREGATE_OVERFLOW),
+        (reference_resample, ResampleFeatureGroup, "resample", RESAMPLE_OVERFLOW),
+    )
+    for row in rows
+]
+
+
+class TestReferenceSumOverflow:
+    """The sum references reject an integer sum outside its range."""
+
+    @pytest.mark.parametrize(("reference", "group", "row"), _SUM_OVERFLOW_PARAMS)
+    def test_integer_sum_outside_its_range_raises(
+        self, reference: Callable[..., Any], group: type, row: OverflowRow
+    ) -> None:
+        table = arrow_table_of(TypedTestData(row.inputs))
+        with pytest.raises(OverflowError):
+            reference(group, table, make_feature_set(row.feature, **row.context))
 
 
 class TestLookupReference:

@@ -9,6 +9,7 @@ import pyarrow.compute as pc
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pyarrow import PyArrowTable
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pyarrow_mask
 from mloda.community.feature_groups.data_operations.pyarrow_helpers import (
@@ -23,6 +24,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggreg
 class PyArrowScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
     feature_group = ScalarAggregateFeatureGroup
     compute_framework = PyArrowTable
+    divergences = (SUM_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(
