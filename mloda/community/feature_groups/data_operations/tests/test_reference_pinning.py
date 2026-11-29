@@ -748,8 +748,6 @@ _SUM_OVERFLOW_PARAMS = [
 
 
 class TestReferenceSumOverflow:
-    """The sum references reject an integer sum outside its range."""
-
     @pytest.mark.parametrize(("reference", "group", "row"), _SUM_OVERFLOW_PARAMS)
     def test_integer_sum_outside_its_range_raises(
         self, reference: Callable[..., Any], group: type, row: OverflowRow
