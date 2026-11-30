@@ -10,7 +10,7 @@ import pytest
 class TestOpenLineageLoadDatasetNaming:
     """load_dataset maps an identity to an OpenLineage (namespace, name), else (fallback_namespace, identity)."""
 
-    # "{tmp}" is replaced by an existing directory under tmp_path.
+    # "{tmp}" is an existing directory under tmp_path, "{tmpuri}" its file URI path.
     @pytest.mark.parametrize(
         ("identity", "expected"),
         [
@@ -50,13 +50,17 @@ class TestOpenLineageLoadDatasetNaming:
             ),
             pytest.param("file:///abs/path.csv", ("file", "/abs/path.csv"), id="file_uri"),
             pytest.param("file://host/x", ("fb", "file://host/x"), id="file_uri_with_host"),
+            pytest.param("file:///C:/data/x.csv", ("file", "/C:/data/x.csv"), id="file_uri_windows_drive"),
             pytest.param(
                 "{tmp}/data.csv",
                 ("file", "{tmpuri}/data.csv"),
                 id="existing_absolute_path",
             ),
             pytest.param("/definitely/missing/path.csv", ("file", "/definitely/missing/path.csv"), id="missing_path"),
+            pytest.param("/x@y/f.csv", ("fb", "/x@y/f.csv"), id="posix_at_sign"),
             pytest.param("file:///", ("fb", "file:///"), id="file_uri_root"),
+            pytest.param("file:///C:/", ("fb", "file:///C:/"), id="file_uri_windows_drive_root"),
+            pytest.param("file:///C:", ("fb", "file:///C:"), id="file_uri_bare_windows_drive"),
             pytest.param("/", ("fb", "/"), id="root_path"),
             pytest.param("rel/data.csv", ("fb", "rel/data.csv"), id="relative_path"),
             pytest.param("/x/db.sqlite::t", ("fb", "/x/db.sqlite::t"), id="sqlite_table"),
@@ -88,6 +92,6 @@ class TestOpenLineageLoadDatasetNaming:
         (tmp_path / "data.csv").write_text("a\n1\n", encoding="utf-8")
         identity = identity.replace("{tmp}", str(tmp_path))
         tmp_uri_path = "/" + tmp_path.as_posix().lstrip("/")
-        want = (expected[0], expected[1].replace("{tmpuri}", tmp_uri_path).replace("{tmp}", str(tmp_path)))
+        want = (expected[0], expected[1].replace("{tmpuri}", tmp_uri_path))
 
         assert load_dataset(identity, "fb") == want

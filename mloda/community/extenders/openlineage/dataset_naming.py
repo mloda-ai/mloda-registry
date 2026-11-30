@@ -7,6 +7,8 @@ import re
 from openlineage.client.naming.dataset import ABFSS, GCS, S3, DatasetNaming, LocalFileSystem
 
 _ABFSS_SUFFIX = ".dfs.core.windows.net"
+_WINDOWS_DRIVE = re.compile(r"[A-Za-z]:[\\/]")
+_WINDOWS_DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]*")
 
 
 def load_dataset(identity: str, fallback_namespace: str) -> tuple[str, str]:
@@ -36,7 +38,7 @@ def _naming(identity: str) -> DatasetNaming | None:
         if identity.startswith("/"):
             return LocalFileSystem(path=identity)
         # Drive roots, bare drives and drive-relative paths fall back.
-        if re.match(r"[A-Za-z]:[\\/]", identity) and identity[2:].strip("/\\"):
+        if _WINDOWS_DRIVE.match(identity) and not _WINDOWS_DRIVE_ROOT.fullmatch(identity):
             return LocalFileSystem(path="/" + identity.replace("\\", "/"))
         return None
     scheme = scheme.lower()
@@ -50,7 +52,9 @@ def _naming(identity: str) -> DatasetNaming | None:
     if "@" in authority or "@" in path:
         return None
     if scheme == "file":
-        return LocalFileSystem(path=f"/{path}") if not authority and slash else None
+        if authority or not slash or _WINDOWS_DRIVE_ROOT.fullmatch(path):
+            return None
+        return LocalFileSystem(path=f"/{path}")
     if ":" in authority:
         return None
     if scheme == "s3":
