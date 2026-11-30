@@ -145,6 +145,7 @@ def build_polars_mask_expr(data: Any, mask_spec: list[tuple[str, str, Any]]) -> 
 
 
 MASKED_SOURCE_HELPER = "__mloda_masked_src__"
+_TYPE_KEEPING_AGGS: frozenset[str] = frozenset({"min", "max", "first", "last", "mode"})
 
 
 def apply_polars_mask(
@@ -172,12 +173,12 @@ def apply_pandas_mask(
     mask_spec: list[tuple[str, str, Any]],
     taken: Iterable[str] = (),
     *,
-    keep_integer: bool = False,
+    agg_type: str | None = None,
 ) -> tuple[Any, str]:
     """Return a copy of a pandas DataFrame with a masked copy of *source_col* under a temp name.
 
     Returns ``(data_copy, temp_name)``. The source column and all keys are left unchanged.
-    *keep_integer* masks a sum-widened nullable copy, so numpy integer and bool sources stay integer.
+    *agg_type* sum, min, max, first, last or mode masks a nullable copy, so numpy integer and bool sources keep their type.
     """
     from mloda.user.pandas import PandasDataFrame
 
@@ -185,10 +186,13 @@ def apply_pandas_mask(
     mask = build_mask_from_spec(PandasDataFrame.mask_engine(), data, mask_spec)
     data = data.copy()
     source = data[source_col]
-    if keep_integer:
+    if agg_type is not None:
         from mloda.community.feature_groups.data_operations.pandas_helpers import nullable, sum_source
 
-        source = nullable(sum_source(source))
+        if agg_type == "sum":
+            source = nullable(sum_source(source))
+        elif agg_type in _TYPE_KEEPING_AGGS:
+            source = source.astype("boolean") if source.dtype == bool else nullable(source)
     data[temp_name] = source.where(mask)
     return data, temp_name
 

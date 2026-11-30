@@ -59,9 +59,7 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
     ) -> pd.DataFrame:
         agg_source = source_col
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(
-                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
-            )
+            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name}, agg_type=agg_type)
         else:
             data = data.copy()
         col = data[agg_source]

@@ -287,6 +287,71 @@ FRAME_AGGREGATE_OVERFLOW = (
     ),
 )
 
+_ABOVE_2_53 = 2**53 + 1
+_ABOVE_2_53_B = 2**53 + 3
+_MASK_X = {"mask": ("c", "equal", "X")}
+_MASKED_G = ("a", "a", "a", "a", "b")
+_MASKED_C = ("Y", "X", "X", "X", "Y")
+_MASKED_O = (1.0, 2.0, 3.0, 4.0, 5.0)
+
+
+def _masked_kept_type_rows(
+    suffix: str,
+    aggs: Mapping[str, Any],
+    data_type: DataType,
+    values: tuple[Any, ...],
+    row_preserving: bool,
+) -> tuple[PinningRow, ...]:
+    """Masked aggregations keep the source type: group a skips its masked first row, group b is fully masked."""
+    rows = []
+    for agg, value in aggs.items():
+        feature = f"v__{agg}_{suffix}"
+        inputs: TypedColumns = {"g": (_S, _MASKED_G), "c": (_S, _MASKED_C), "v": (data_type, values)}
+        context: dict[str, Any] = {"partition_by": ["g"], **_MASK_X}
+        if row_preserving:
+            inputs = {**inputs, "o": (_D, _MASKED_O)}
+            context["order_by"] = "o"
+            expected: TypedColumns = {feature: (data_type, (value,) * 4 + (None,))}
+        else:
+            expected = {"g": (_S, ("a", "b")), feature: (data_type, (value, None))}
+        rows.append(PinningRow(case="mask", feature=feature, inputs=inputs, expected=expected, context=context))
+    return tuple(rows)
+
+
+_ABOVE_2_53_VALUES = (5, _ABOVE_2_53_B, _ABOVE_2_53, _ABOVE_2_53, 7)
+_INT_KEPT = {"min": _ABOVE_2_53, "max": _ABOVE_2_53_B, "first": _ABOVE_2_53_B, "last": _ABOVE_2_53, "mode": _ABOVE_2_53}
+_BOOL_VALUES = (True, False, True, True, True)
+
+AGGREGATION_MASKED_TYPE_ROWS = (
+    *_masked_kept_type_rows("agg", _INT_KEPT, _I, _ABOVE_2_53_VALUES, False),
+    *_masked_kept_type_rows("agg", {"max": _ABOVE_2_53_B}, _U, _ABOVE_2_53_VALUES, False),
+    *_masked_kept_type_rows("agg", {"min": False, "max": True, "first": False}, _B, _BOOL_VALUES, False),
+)
+WINDOW_MASKED_TYPE_ROWS = (
+    *_masked_kept_type_rows("window", _INT_KEPT, _I, _ABOVE_2_53_VALUES, True),
+    *_masked_kept_type_rows("window", {"min": False, "max": True}, _B, _BOOL_VALUES, True),
+)
+SCALAR_MASKED_TYPE_ROWS = (
+    PinningRow(
+        case="mask",
+        feature=f"v__{agg}_scalar",
+        inputs={
+            "c": (_S, ("Y", "X", "X", "Y")),
+            "v": (_I, (5, _ABOVE_2_53_B, _ABOVE_2_53, 7)),
+        },
+        expected={f"v__{agg}_scalar": (_I, (value,) * 4)},
+        context=_MASK_X,
+    )
+    for agg, value in (("min", _ABOVE_2_53), ("max", _ABOVE_2_53_B))
+)
+SCALAR_FULLY_MASKED_ROW = PinningRow(
+    case="mask",
+    feature="v__min_scalar",
+    inputs={"c": (_S, ("Y", "Y")), "v": (_I, (5, 7))},
+    expected={"v__min_scalar": (_I, (None, None))},
+    context=_MASK_X,
+)
+
 AGGREGATION_PINNING = PinningTable(
     operation="aggregation",
     rules=AGGREGATION_RULES,
@@ -455,6 +520,7 @@ AGGREGATION_PINNING = PinningTable(
             expected={"g": (_S, ("a", "b")), "v__std_agg": (_D, (0.25, None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
+        *AGGREGATION_MASKED_TYPE_ROWS,
         *_aggregation_sweep(),
     ),
 )
@@ -579,6 +645,7 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             expected={"v__max_window": (_S, ("c", "c", "c", "c", "c", None))},
             context=_BY_G,
         ),
+        *WINDOW_MASKED_TYPE_ROWS,
         *_window_sweep(),
     ),
 )
@@ -783,6 +850,8 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             inputs={"v": (_S, (None, None))},
             expected={"v__max_scalar": (_S, (None, None))},
         ),
+        *SCALAR_MASKED_TYPE_ROWS,
+        SCALAR_FULLY_MASKED_ROW,
         *_scalar_sweep(),
     ),
 )

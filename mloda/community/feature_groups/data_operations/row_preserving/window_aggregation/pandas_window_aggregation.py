@@ -84,9 +84,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         # Keys and order stay on the unmasked columns; only the aggregated values are masked.
         agg_source = source_col
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(
-                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
-            )
+            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name}, agg_type=agg_type)
             result = cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by, source_col)
             return result.drop(columns=[agg_source])
         return cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by, source_col)
