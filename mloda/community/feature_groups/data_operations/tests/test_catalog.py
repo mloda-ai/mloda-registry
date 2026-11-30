@@ -432,9 +432,10 @@ class TestDivergences:
         assert variants
         assert {r.variant for r in variants} == {"nan_as_null"}
 
-    def test_polars_aggregation_declares_none(self) -> None:
+    def test_polars_aggregation_declares_only_the_sum_overflow_gap(self) -> None:
         pytest.importorskip("polars")
-        assert DataOperationsCatalog.get("aggregation").divergences["PolarsLazyDataFrame"] == ()
+        records = DataOperationsCatalog.get("aggregation").divergences["PolarsLazyDataFrame"]
+        assert [(r.kind, r.subtypes) for r in records] == [(DivergenceKind.GAP, frozenset({"sum"}))]
 
     def test_pandas_and_sqlite_declare_only_operation_level_nan_as_null_records(self) -> None:
         """The framework flag covers tie, merge and null-reading; only skip, count and drop records remain."""
@@ -470,8 +471,18 @@ class TestDivergences:
             ("nan_as_null", frozenset({"rank", "dense_rank", "percent_rank"}))
         ]
 
-    def test_python_dict_frame_aggregate_declares_none(self) -> None:
-        assert DataOperationsCatalog.get("frame_aggregate").divergences["PythonDictFramework"] == ()
+    def test_python_dict_frame_aggregate_declares_only_the_sum_overflow_gap(self) -> None:
+        records = DataOperationsCatalog.get("frame_aggregate").divergences["PythonDictFramework"]
+        assert [(r.kind, r.subtypes) for r in records] == [(DivergenceKind.GAP, frozenset({"sum"}))]
+
+    def test_pandas_frame_aggregate_declares_precision_as_value_and_overflow_as_gap(self) -> None:
+        pytest.importorskip("pandas")
+        records = DataOperationsCatalog.get("frame_aggregate").divergences["PandasDataFrame"]
+        value_and_gap = [(r.kind, r.subtypes) for r in records if r.kind in (DivergenceKind.VALUE, DivergenceKind.GAP)]
+        assert value_and_gap == [
+            (DivergenceKind.VALUE, frozenset({"sum"})),
+            (DivergenceKind.GAP, frozenset({"sum"})),
+        ]
 
     def test_sqlite_point_arithmetic_declares_a_divide_value_record(self) -> None:
         records = DataOperationsCatalog.get("point_arithmetic").divergences["SqliteFramework"]
@@ -499,6 +510,29 @@ class TestDivergences:
         for framework in non_raising:
             gaps = [r for r in info.divergences[framework] if r.kind is DivergenceKind.GAP]
             assert [r.subtypes for r in gaps] == [frozenset({"add", "subtract", "multiply"})], framework
+
+    @pytest.mark.parametrize(
+        ("operation", "non_raising"),
+        [
+            ("aggregation", {"PandasDataFrame", "PolarsLazyDataFrame", "PyArrowTable", "PythonDictFramework"}),
+            ("scalar_aggregate", {"PandasDataFrame", "PolarsLazyDataFrame", "PyArrowTable", "PythonDictFramework"}),
+            ("window_aggregation", {"PandasDataFrame", "PolarsLazyDataFrame", "PyArrowTable", "PythonDictFramework"}),
+            ("frame_aggregate", {"PandasDataFrame", "PolarsLazyDataFrame", "PythonDictFramework"}),
+            ("resample", {"PandasDataFrame", "PolarsLazyDataFrame", "PyArrowTable", "PythonDictFramework"}),
+        ],
+    )
+    def test_sum_overflow_gap_on_non_raising_backends_only(self, operation: str, non_raising: set[str]) -> None:
+        pytest.importorskip("pandas")
+        pytest.importorskip("polars")
+        pytest.importorskip("pyarrow")
+        info = DataOperationsCatalog.get(operation)
+        sum_gaps = {
+            framework: [r for r in records if r.kind is DivergenceKind.GAP and "sum" in r.subtypes]
+            for framework, records in info.divergences.items()
+        }
+        assert {framework for framework, gaps in sum_gaps.items() if gaps} == non_raising
+        for framework in non_raising:
+            assert [r.subtypes for r in sum_gaps[framework]] == [frozenset({"sum"})], framework
 
 
 # ---------------------------------------------------------------------------

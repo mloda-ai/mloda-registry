@@ -11,6 +11,7 @@ from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import aggregate, declared_data_type
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable, TypedColumns
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 
 NAN = float("nan")
 
@@ -28,6 +29,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
         "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
         "sweep": "Every accepted aggregation over every source type keeps its declared output type (generated rows).",
+        "precision": "An integer sum stays exact above 2**53.",
     }
 )
 
@@ -235,6 +237,121 @@ def _scalar_sweep() -> Iterator[PinningRow]:
         )
 
 
+_SUM_OVERFLOWS = (
+    ("int64-overflow", _I, (2**62,) * 3),
+    ("int64-underflow", _I, (-(2**62),) * 3),
+    ("uint64-overflow", DataType.UINT64, (2**63 - 1,) * 3),
+)
+
+
+def sum_overflow_rows(
+    feature: str,
+    extra_inputs: Mapping[str, tuple[DataType, tuple[object, ...]]] | None = None,
+    context: Mapping[str, object] | None = None,
+    result_rows: int | None = None,
+) -> tuple[OverflowRow, ...]:
+    """The three integer sums that leave int64 or uint64, each over three rows of one group."""
+    return tuple(
+        OverflowRow(
+            case=case,
+            feature=feature,
+            inputs={**(extra_inputs or {}), "v": (data_type, values)},
+            context=context or {},
+            result_rows=result_rows,
+        )
+        for case, data_type, values in _SUM_OVERFLOWS
+    )
+
+
+_K_A3 = {"k": (_S, ("a",) * 3)}
+_BY_K = {"partition_by": ["k"]}
+
+AGGREGATION_OVERFLOW = sum_overflow_rows("v__sum_agg", _K_A3, _BY_K, result_rows=1)
+SCALAR_AGGREGATE_OVERFLOW = sum_overflow_rows("v__sum_scalar")
+WINDOW_AGGREGATION_OVERFLOW = sum_overflow_rows("v__sum_window", _K_A3, _BY_K)
+
+_G_A3_ORDER_O3 = {
+    "g": (_S, ("a",) * 3),
+    "o": (_TS, (_utc(2023, 1, 1), _utc(2023, 1, 1, 1), _utc(2023, 1, 1, 2))),
+}
+FRAME_AGGREGATE_OVERFLOW = (
+    *sum_overflow_rows("v__cumsum", _G_A3_ORDER_O3, _BY_G_ORDER_O),
+    *(
+        OverflowRow(
+            case=f"int64-overflow-{kind}",
+            feature=feature,
+            inputs={**_G_A3_ORDER_O3, "v": (_I, (2**62,) * 3)},
+            context=_BY_G_ORDER_O,
+        )
+        for kind, feature in (("rolling", "v__sum_rolling_3"), ("time", "v__sum_2_day_window"))
+    ),
+)
+
+_ABOVE_2_53 = 2**53 + 1
+_ABOVE_2_53_B = 2**53 + 3
+_MASK_X = {"mask": ("c", "equal", "X")}
+_MASKED_G = ("a", "a", "a", "a", "b")
+_MASKED_C = ("Y", "X", "X", "X", "Y")
+_MASKED_O = (1.0, 2.0, 3.0, 4.0, 5.0)
+
+
+def _masked_kept_type_rows(
+    suffix: str,
+    aggs: Mapping[str, Any],
+    data_type: DataType,
+    values: tuple[Any, ...],
+    row_preserving: bool,
+) -> tuple[PinningRow, ...]:
+    """Masked aggregations keep the source type: group a skips its masked first row, group b is fully masked."""
+    rows = []
+    for agg, value in aggs.items():
+        feature = f"v__{agg}_{suffix}"
+        inputs: TypedColumns = {"g": (_S, _MASKED_G), "c": (_S, _MASKED_C), "v": (data_type, values)}
+        context: dict[str, Any] = {"partition_by": ["g"], **_MASK_X}
+        if row_preserving:
+            inputs = {**inputs, "o": (_D, _MASKED_O)}
+            context["order_by"] = "o"
+            expected: TypedColumns = {feature: (data_type, (value,) * 4 + (None,))}
+        else:
+            expected = {"g": (_S, ("a", "b")), feature: (data_type, (value, None))}
+        rows.append(PinningRow(case="mask", feature=feature, inputs=inputs, expected=expected, context=context))
+    return tuple(rows)
+
+
+_ABOVE_2_53_VALUES = (5, _ABOVE_2_53_B, _ABOVE_2_53, _ABOVE_2_53, 7)
+_INT_KEPT = {"min": _ABOVE_2_53, "max": _ABOVE_2_53_B, "first": _ABOVE_2_53_B, "last": _ABOVE_2_53, "mode": _ABOVE_2_53}
+_BOOL_VALUES = (True, False, True, True, True)
+
+AGGREGATION_MASKED_TYPE_ROWS = (
+    *_masked_kept_type_rows("agg", _INT_KEPT, _I, _ABOVE_2_53_VALUES, False),
+    *_masked_kept_type_rows("agg", {"max": _ABOVE_2_53_B}, _U, _ABOVE_2_53_VALUES, False),
+    *_masked_kept_type_rows("agg", {"min": False, "max": True, "first": False}, _B, _BOOL_VALUES, False),
+)
+WINDOW_MASKED_TYPE_ROWS = (
+    *_masked_kept_type_rows("window", _INT_KEPT, _I, _ABOVE_2_53_VALUES, True),
+    *_masked_kept_type_rows("window", {"min": False, "max": True}, _B, _BOOL_VALUES, True),
+)
+SCALAR_MASKED_TYPE_ROWS = (
+    PinningRow(
+        case="mask",
+        feature=f"v__{agg}_scalar",
+        inputs={
+            "c": (_S, ("Y", "X", "X", "Y")),
+            "v": (_I, (5, _ABOVE_2_53_B, _ABOVE_2_53, 7)),
+        },
+        expected={f"v__{agg}_scalar": (_I, (value,) * 4)},
+        context=_MASK_X,
+    )
+    for agg, value in (("min", _ABOVE_2_53), ("max", _ABOVE_2_53_B))
+)
+SCALAR_FULLY_MASKED_ROW = PinningRow(
+    case="mask",
+    feature="v__min_scalar",
+    inputs={"c": (_S, ("Y", "Y")), "v": (_I, (5, 7))},
+    expected={"v__min_scalar": (_I, (None, None))},
+    context=_MASK_X,
+)
+
 AGGREGATION_PINNING = PinningTable(
     operation="aggregation",
     rules=AGGREGATION_RULES,
@@ -403,6 +520,7 @@ AGGREGATION_PINNING = PinningTable(
             expected={"g": (_S, ("a", "b")), "v__std_agg": (_D, (0.25, None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
+        *AGGREGATION_MASKED_TYPE_ROWS,
         *_aggregation_sweep(),
     ),
 )
@@ -527,6 +645,7 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             expected={"v__max_window": (_S, ("c", "c", "c", "c", "c", None))},
             context=_BY_G,
         ),
+        *WINDOW_MASKED_TYPE_ROWS,
         *_window_sweep(),
     ),
 )
@@ -658,6 +777,13 @@ FRAME_AGGREGATE_PINNING = PinningTable(
         _frame_dtype_row("v__sum_2_day_window", _FRAME_BOOL, (_U, (1, 1, 1))),
         _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
         _frame_dtype_row("v__avg_2_day_window", _FRAME_F32, (_D, (1.5, 1.75))),
+        PinningRow(
+            case="precision",
+            feature="v__cumsum",
+            inputs={"g": (_S, ("a", "a")), "o": (_I, (1, 2)), "v": (_I, (2**53, 1))},
+            expected={"v__cumsum": (_I, (2**53, 2**53 + 1))},
+            context=_BY_G_ORDER_O,
+        ),
         *_frame_sweep(),
     ),
 )
@@ -724,6 +850,8 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             inputs={"v": (_S, (None, None))},
             expected={"v__max_scalar": (_S, (None, None))},
         ),
+        *SCALAR_MASKED_TYPE_ROWS,
+        SCALAR_FULLY_MASKED_ROW,
         *_scalar_sweep(),
     ),
 )

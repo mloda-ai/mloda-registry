@@ -24,7 +24,10 @@ from mloda.provider import FeatureSet
 from mloda.user import DataType, Options
 
 from mloda.testing.data_creator.base import DataOperationsTestDataCreator
-from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import AGGREGATION_PINNING
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
+    AGGREGATION_OVERFLOW,
+    AGGREGATION_PINNING,
+)
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase, declares_nan_as_null
 from mloda.testing.feature_groups.data_operations.helpers import (
     arrow_table_of,
@@ -43,6 +46,7 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationCase,
     InputValidationTestMixin,
 )
+from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
@@ -54,6 +58,7 @@ from mloda.testing.feature_groups.data_operations.mixins.single_value_std_var im
     SingleValueStdVarTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
+from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
@@ -197,6 +202,7 @@ def _build_result_map(
 
 class AggregationTestBase(
     PinnedRowTestMixin,
+    IntegerOverflowTestMixin,
     InputValidationTestMixin,
     OutputContractTestMixin,
     NanPolicyTestMixin,
@@ -218,6 +224,10 @@ class AggregationTestBase(
     @classmethod
     def pinning_table(cls) -> PinningTable:
         return AGGREGATION_PINNING
+
+    @classmethod
+    def integer_overflow_rows(cls) -> tuple[OverflowRow, ...]:
+        return AGGREGATION_OVERFLOW
 
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:

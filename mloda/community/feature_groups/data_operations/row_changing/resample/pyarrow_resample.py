@@ -14,6 +14,7 @@ import pyarrow.compute as pc
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pyarrow import PyArrowTable
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.pyarrow_helpers import (
     append_all_nan_flags,
     assert_temporal_timezone_supported,
@@ -41,6 +42,7 @@ class PyArrowResample(Implementation[ResampleFeatureGroup]):
 
     feature_group = ResampleFeatureGroup
     compute_framework = PyArrowTable
+    divergences = (SUM_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(

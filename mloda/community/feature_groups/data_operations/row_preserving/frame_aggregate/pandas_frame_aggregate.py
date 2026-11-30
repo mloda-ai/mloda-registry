@@ -18,6 +18,7 @@ from mloda.provider import (
 from mloda.user import Options
 from mloda.user.pandas import PandasDataFrame
 
+from mloda.community.feature_groups.data_operations.base import overflow_gap
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,
     unsupported_frame_type_error,
@@ -74,6 +75,16 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             cause=Cause.BACKEND,
             subtypes=frozenset({"sum"}),
             reason="rolling and expanding sums of an integer or bool column come back as float64",
+        ),
+        Divergence(
+            kind=DivergenceKind.VALUE,
+            cause=Cause.BACKEND,
+            subtypes=frozenset({"sum"}),
+            reason="frame sums compute in float64, so an integer sum loses precision above 2**53",
+        ),
+        overflow_gap(
+            frozenset({"sum"}),
+            "frame sums compute in float64, so an integer sum outside int64 or uint64 returns a float instead of raising",
         ),
     )
 

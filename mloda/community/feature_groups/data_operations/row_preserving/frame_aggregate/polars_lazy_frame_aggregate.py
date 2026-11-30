@@ -9,6 +9,7 @@ from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Impl
 from mloda.user import Options
 from mloda.user.polars import PolarsLazyDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,
     unsupported_frame_type_error,
@@ -41,6 +42,7 @@ def _over(expr: pl.Expr, partition_by: list[str]) -> pl.Expr:
 class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     feature_group = FrameAggregateFeatureGroup
     compute_framework = PolarsLazyDataFrame
+    divergences = (SUM_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(

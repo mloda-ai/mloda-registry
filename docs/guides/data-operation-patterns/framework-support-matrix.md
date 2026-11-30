@@ -69,14 +69,14 @@ Cells reflect each operation group's Implementations, queryable via `DataOperati
 
 | Operation | PyArrow | Pandas | Polars lazy | DuckDB | SQLite | Python dict | Declared divergences |
 |---|---|---|---|---|---|---|---|
-| aggregation | partial (15/17) | full | full | full | partial (6/17) | full | Pandas, SQLite |
+| aggregation | partial (15/17) | full | full | full | partial (6/17) | full | PyArrow, Pandas, Polars lazy, SQLite, Python dict |
 | binning | full | full | full | full | full | full | none |
 | datetime | full | full | full | full | full | full | DuckDB |
-| frame_aggregate | -- | partial (8/10) | full | full | partial (8/10) | full | Pandas, SQLite |
+| frame_aggregate | -- | partial (8/10) | full | full | partial (8/10) | full | Pandas, Polars lazy, SQLite, Python dict |
 | offset | -- | full | full | full | full | full | Pandas, SQLite |
 | percentile | -- | full | full | full | -- | full | none |
 | rank | -- | full | full | full | full | full | Python dict |
-| scalar_aggregate | full | full | full | full | partial (6/13) | full | Pandas, SQLite |
+| scalar_aggregate | full | full | full | full | partial (6/13) | full | PyArrow, Pandas, Polars lazy, SQLite, Python dict |
 | scalar_arithmetic | full | full | full | full | full | full | Pandas, Polars lazy, SQLite, Python dict |
 | point_arithmetic | full | full | full | full | full | full | Pandas, Polars lazy, SQLite, Python dict |
 | time_bucketization | full | full | full | full | full | full | DuckDB |
@@ -84,9 +84,9 @@ Cells reflect each operation group's Implementations, queryable via `DataOperati
 | lookup | full | full | full | full | full | full | Pandas, DuckDB, Python dict |
 | ema | -- | full | full | -- | -- | full | none |
 | sessionization | full | full | full | full | full | full | none |
-| window_aggregation | partial (15/17) | full | full | full | partial (6/17) | full | Pandas, SQLite |
+| window_aggregation | partial (15/17) | full | full | full | partial (6/17) | full | PyArrow, Pandas, Polars lazy, SQLite, Python dict |
 | string | full | full | full | full | partial (2/5) | full | Polars lazy |
-| resample | full | full | full | full | -- | full | Pandas, DuckDB |
+| resample | full | full | full | full | -- | full | PyArrow, Pandas, Polars lazy, DuckDB, Python dict |
 
 ## Per-operation detail
 

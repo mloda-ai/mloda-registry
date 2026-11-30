@@ -17,6 +17,7 @@ from mloda.user.python_dict import (
     row_count,
 )
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_UNBOUNDED
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,
     unsupported_frame_type_error,
@@ -47,6 +48,7 @@ def _instant(value: Any) -> Any:
 class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     feature_group = FrameAggregateFeatureGroup
     compute_framework = PythonDictFramework
+    divergences = (SUM_OVERFLOW_UNBOUNDED,)
 
     @classmethod
     def calculate(

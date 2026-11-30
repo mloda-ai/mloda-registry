@@ -43,6 +43,7 @@ class IntegerOverflowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         cases: dict[str, Any] = {}
         for row in cls.integer_overflow_rows():
             if serves_feature(impl, row.feature, row.context):
+                assert row.case not in cases, f"duplicate overflow case {row.case!r}"
                 cases[row.case] = row
         return cases
 
@@ -75,7 +76,7 @@ class IntegerOverflowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
             return self.extract_column(result, row.feature)
 
         if pattern is None:
-            assert len(run()) == length
+            assert len(run()) == (length if row.result_rows is None else row.result_rows)
             return
         with pytest.raises(Exception, match=pattern):
             run()

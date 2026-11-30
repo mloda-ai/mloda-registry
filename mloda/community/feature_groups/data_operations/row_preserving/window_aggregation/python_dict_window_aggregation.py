@@ -17,6 +17,7 @@ from mloda.user.python_dict import (
     row_count,
 )
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_UNBOUNDED
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_mask_from_spec
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
@@ -37,6 +38,7 @@ _ORDER_DEPENDENT_AGG_TYPES = ("first", "last")
 class PythonDictWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
     feature_group = WindowAggregationFeatureGroup
     compute_framework = PythonDictFramework
+    divergences = (SUM_OVERFLOW_UNBOUNDED,)
 
     @classmethod
     def calculate(

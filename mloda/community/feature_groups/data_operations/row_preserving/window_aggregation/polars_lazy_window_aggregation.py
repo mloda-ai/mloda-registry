@@ -8,6 +8,7 @@ import polars as pl
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.polars import PolarsLazyDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
 from mloda.community.feature_groups.data_operations.polars_helpers import (
@@ -49,6 +50,7 @@ _SUPPORTED_AGG_TYPES = {*_POLARS_AGG_EXPRS.keys(), "sum", "mode", "median", "fir
 class PolarsLazyWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
     feature_group = WindowAggregationFeatureGroup
     compute_framework = PolarsLazyDataFrame
+    divergences = (SUM_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(

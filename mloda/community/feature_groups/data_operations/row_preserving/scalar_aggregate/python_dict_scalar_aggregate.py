@@ -15,6 +15,7 @@ from mloda.user.python_dict import (
     row_count,
 )
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_UNBOUNDED
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_mask_from_spec
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
@@ -31,6 +32,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggreg
 class PythonDictScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
     feature_group = ScalarAggregateFeatureGroup
     compute_framework = PythonDictFramework
+    divergences = (SUM_OVERFLOW_UNBOUNDED,)
 
     @classmethod
     def calculate(

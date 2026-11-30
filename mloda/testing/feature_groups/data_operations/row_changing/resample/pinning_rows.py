@@ -11,6 +11,7 @@ from mloda.user import DataType
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import aggregate
 from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import (
     RESAMPLE_SWEEP_AGGS,
+    sum_overflow_rows,
     sweep_cases,
 )
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
@@ -75,6 +76,12 @@ _NONE_BUCKET_INPUTS: dict[str, tuple[DataType, tuple[object, ...]]] = {
     "ts": (_TS, (_t(8, 10), _t(8, 20), _t(8, 30), _t(8, 40), _t(8, 50), _t(8, 15))),
     "v": (_S, ("b", "a", None, "c", "b", None)),
 }
+RESAMPLE_OVERFLOW = sum_overflow_rows(
+    "v__resample_1_day_sum",
+    {"p": (_S, ("a",) * 3), "ts": (_TS, (_t(1), _t(2), _t(3)))},
+    _CTX,
+    result_rows=1,
+)
 
 RESAMPLE_PINNING = PinningTable(
     operation="resample",

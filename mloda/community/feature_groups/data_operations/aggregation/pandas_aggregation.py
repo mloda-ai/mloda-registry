@@ -12,6 +12,7 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
     AggregationFeatureGroup,
     AggregationSpec,
 )
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
@@ -58,6 +59,7 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
             subtypes=frozenset({"mode", "nunique"}),
             reason="does not count NaN as a value",
         ),
+        SUM_OVERFLOW_WRAPS,
     )
 
     @classmethod
@@ -88,9 +90,7 @@ class PandasAggregation(Implementation[AggregationFeatureGroup]):
     def _compute_single(cls, data: pd.DataFrame, spec: AggregationSpec, partition_by: list[str]) -> pd.DataFrame:
         feature_name, source_col, agg_type, mask_spec = spec
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(
-                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
-            )
+            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name}, agg_type=agg_type)
         else:
             agg_source = source_col
         # Aggregate a widened copy; an unmasked key source would also collide in reset_index.

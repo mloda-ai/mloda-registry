@@ -274,6 +274,7 @@ class OverflowRow:
     feature: str
     inputs: TypedColumns
     context: Mapping[str, Any] = field(default_factory=dict)
+    result_rows: int | None = None  # rows a returning backend gives; None keeps the input's count
 
 
 POINT_ARITHMETIC_OVERFLOW = (

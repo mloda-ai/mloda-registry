@@ -8,6 +8,7 @@ import pandas as pd
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
@@ -56,6 +57,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
             subtypes=frozenset({"mode", "nunique"}),
             reason="does not count NaN as a value",
         ),
+        SUM_OVERFLOW_WRAPS,
     )
 
     @classmethod
@@ -82,9 +84,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         # Keys and order stay on the unmasked columns; only the aggregated values are masked.
         agg_source = source_col
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(
-                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
-            )
+            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name}, agg_type=agg_type)
             result = cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by, source_col)
             return result.drop(columns=[agg_source])
         return cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by, source_col)

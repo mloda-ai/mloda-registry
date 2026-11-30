@@ -8,6 +8,7 @@ import pandas as pd
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
 from mloda.community.feature_groups.data_operations.pandas_helpers import widen_source
@@ -34,6 +35,7 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             subtypes=frozenset({"count"}),
             reason="does not count NaN",
         ),
+        SUM_OVERFLOW_WRAPS,
     )
 
     @classmethod
@@ -57,9 +59,7 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
     ) -> pd.DataFrame:
         agg_source = source_col
         if mask_spec is not None:
-            data, agg_source = apply_pandas_mask(
-                data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
-            )
+            data, agg_source = apply_pandas_mask(data, source_col, mask_spec, taken={feature_name}, agg_type=agg_type)
         else:
             data = data.copy()
         col = data[agg_source]

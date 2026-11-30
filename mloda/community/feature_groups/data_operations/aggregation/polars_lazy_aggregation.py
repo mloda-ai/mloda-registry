@@ -12,6 +12,7 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
     AggregationFeatureGroup,
     AggregationSpec,
 )
+from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
 from mloda.community.feature_groups.data_operations.polars_helpers import (
@@ -51,6 +52,7 @@ _SUPPORTED_AGG_TYPES = {*_POLARS_AGG_EXPRS.keys(), "mode", "median"}
 class PolarsLazyAggregation(Implementation[AggregationFeatureGroup]):
     feature_group = AggregationFeatureGroup
     compute_framework = PolarsLazyDataFrame
+    divergences = (SUM_OVERFLOW_WRAPS,)
 
     @classmethod
     def calculate(
