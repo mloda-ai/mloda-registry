@@ -35,9 +35,15 @@ _POLARS_FLOOR_OVERRIDES: dict[str, str] = {"mloda-community-frame-aggregate": ">
 # Per-package pandas floors above mloda core's.
 # frame-aggregate: its time-window results are wrong on pandas 2.0.
 # time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.
+# aggregation: on pandas 1.5 the zero-row mode result has the wrong type.
+# string: on pandas 1.5 `.str` rejects pyarrow-backed strings.
+# scalar-aggregate: before pandas 2.1 a bool scalar sum does not widen to UINT64.
 _PANDAS_FLOOR_OVERRIDES: dict[str, str] = {
     "mloda-community-frame-aggregate": ">=2.2",
     "mloda-community-time-bucketization": ">=2",
+    "mloda-community-aggregation": ">=2",
+    "mloda-community-string": ">=2",
+    "mloda-community-scalar-aggregate": ">=2.1",
 }
 
 # Extra packages a backend's extra may carry besides the backend itself, per package.
