@@ -4736,10 +4736,16 @@ class TestNdjsonAuditSink:
 
         assert path.read_bytes() == b'{"a": 1}\n'
 
-    @pytest.mark.parametrize("shared_lock", [True, False], ids=["shared-lock", "plain"])
+    @pytest.mark.parametrize(
+        ("shared_lock", "no_lock"),
+        [(True, False), (False, False), (True, True)],
+        ids=["shared-lock", "plain", "shared-lock-without-a-lock"],
+    )
     def test_the_file_is_opened_in_binary_mode_where_the_platform_defines_it(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shared_lock: bool
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shared_lock: bool, no_lock: bool
     ) -> None:
+        if no_lock:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         fake_binary = 0x40000000
         monkeypatch.setattr(os, "O_BINARY", fake_binary, raising=False)
         real_open = os.open

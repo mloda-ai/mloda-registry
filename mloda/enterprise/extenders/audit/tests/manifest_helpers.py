@@ -637,10 +637,12 @@ def _snapshot(directory: Path) -> dict[str, bytes]:
 
 
 def _symlink_or_skip(link: Path, target: Path) -> None:
-    """Create `link` pointing at `target`, or skip where the host lacks the symlink privilege."""
+    """Create `link` pointing at `target`, or skip where the host lacks the symlink privilege (never on POSIX)."""
     try:
         link.symlink_to(target)
     except OSError:
+        if os.name == "posix":
+            raise
         pytest.skip("creating a symlink needs a privilege this host lacks")
 
 

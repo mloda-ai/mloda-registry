@@ -244,10 +244,9 @@ class TestResolveBinary:
     def test_capabilities_line_split_tolerates_non_lf_line_content(self, mode: str) -> None:
         """The capabilities parser splits output via ``contract.split_output_lines``, the same
         "one line" notion as the conformance kit's own
-        ``test_capabilities_prints_single_json_object_no_license_required`` check: split on
-        ``b"\\n"`` only (contract: Capabilities). ``unicode_line_separator`` puts a raw U+2028
-        inside a tolerated unknown extra value, which must not be treated as a second line.
-        ``crlf`` is a regression guard for a ``\\r\\n``-terminated line, also accepted."""
+        ``test_capabilities_prints_single_json_object_no_license_required`` check (contract: Capabilities).
+        ``unicode_line_separator`` puts a raw U+2028 inside a tolerated unknown extra value, which must not be
+        treated as a second line. ``\\r\\n`` is one terminator, so the ``crlf`` line is accepted too."""
         resolved = binary.resolve_binary(
             "faulty_binary", [*FAULTY_CMD, "--mode", mode], env={"PATH": os.defpath}, timeout=10.0
         )

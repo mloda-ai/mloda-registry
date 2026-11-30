@@ -894,41 +894,61 @@ class TestInvocationDirectory:
         assert closed == [_PARENT_HANDLE]
         assert child_existed_at_close == [False]
 
-    def test_windows_exit_retries_rmtree_while_the_directory_remains(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        ("windows", "removes_on_call", "retried", "gone"),
+        [
+            pytest.param(True, 2, True, True, id="nt-busy-first-is-retried-until-gone"),
+            pytest.param(True, 1, False, True, id="nt-successful-first-is-called-once-without-sleep"),
+            pytest.param(True, None, True, False, id="nt-never-gone-ends-at-the-deadline"),
+            pytest.param(
+                False,
+                None,
+                False,
+                False,
+                id="posix-calls-once-even-when-the-directory-remains",
+                marks=pytest.mark.skipif(os.name != "posix", reason="POSIX exit path"),
+            ),
+        ],
+    )
+    def test_exit_rmtree_retry_policy(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        windows: bool,
+        removes_on_call: int | None,
+        retried: bool,
+        gone: bool,
     ) -> None:
         parent = tmp_path / TEMP_PARENT_NAME
-        parent.mkdir(parents=True)
         real_rmtree = shutil.rmtree
+        real_sleep = time.sleep
         calls: list[Path] = []
+        sleeps: list[float] = []
 
-        def busy_first_rmtree(path: Path, *args: Any, **kwargs: Any) -> None:
+        def stub_rmtree(path: Path, *args: Any, **kwargs: Any) -> None:
             calls.append(path)
-            if len(calls) > 1:
+            if removes_on_call is not None and len(calls) >= removes_on_call:
                 real_rmtree(path, *args, **kwargs)
 
-        _as_windows(monkeypatch, lambda queried: True)
+        def recording_sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            real_sleep(seconds)
+
+        if windows:
+            parent.mkdir(parents=True)
+            _as_windows(monkeypatch, lambda queried: True)
+            monkeypatch.setattr(transport, "_WINDOWS_RMTREE_RETRY_SECONDS", 0.05)
         with InvocationDirectory(parent=parent) as inv:
-            monkeypatch.setattr(shutil, "rmtree", busy_first_rmtree)
+            monkeypatch.setattr(shutil, "rmtree", stub_rmtree)
+            monkeypatch.setattr(time, "sleep", recording_sleep)
             path = inv.path
-        assert len(calls) > 1
-        assert not path.exists()
-
-    def test_posix_exit_calls_rmtree_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        if os.name != "posix":
-            pytest.skip("POSIX exit path")
-        parent = tmp_path / TEMP_PARENT_NAME
-        real_rmtree = shutil.rmtree
-        calls: list[Path] = []
-
-        def counting_rmtree(path: Path, *args: Any, **kwargs: Any) -> None:
-            calls.append(path)
-            real_rmtree(path, *args, **kwargs)
-
-        with InvocationDirectory(parent=parent) as inv:
-            monkeypatch.setattr(shutil, "rmtree", counting_rmtree)
-            path = inv.path
-        assert calls == [path]
+        assert path not in transport._OWNED_PATHS
+        assert path.exists() is not gone
+        assert (len(calls) > 1) is retried
+        assert bool(sleeps) is retried
+        if not retried:
+            assert calls == [path]
+        real_rmtree(path, ignore_errors=True)
 
     def test_windows_parent_is_created_and_child_is_private(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

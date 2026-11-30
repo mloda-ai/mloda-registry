@@ -43,6 +43,7 @@ from mloda.enterprise.extenders.audit import (
     RunNotPendingError,
     TeeAuditSink,
     _core,
+    _records,
     manifest_hash,
     quarantine_damaged_lines,
     quarantine_from_rotation_entry,
@@ -763,6 +764,25 @@ class TestSealNdjsonRuns:
 
         assert manifest_path in fsynced
         assert manifest_path.parent in fsynced
+
+    @pytest.mark.parametrize(
+        ("flags", "exclusive", "creates"),
+        [
+            (os.O_RDWR | os.O_CREAT, True, True),
+            (os.O_RDWR | os.O_CREAT, False, False),
+            (os.O_RDONLY, False, False),
+        ],
+        ids=["exclusive-create", "shared-create", "read-only-missing"],
+    )
+    def test_open_locked_without_a_lock_only_creates_for_an_exclusive_create(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: int, exclusive: bool, creates: bool
+    ) -> None:
+        """Windows has no flock: no descriptor comes back and only an exclusive create makes the file."""
+        target = tmp_path / "manifests.ndjson"
+        monkeypatch.setattr(sys, "platform", "win32")
+
+        assert _records._open_locked(target, flags, exclusive=exclusive) is None
+        assert target.exists() is creates
 
     @pytest.mark.parametrize("platform", ["win32", "linux"])
     def test_fsync_opens_a_file_for_the_platform_and_skips_a_directory_on_windows(

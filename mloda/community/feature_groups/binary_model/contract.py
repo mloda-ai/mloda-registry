@@ -45,7 +45,9 @@ def truncate_message(message: str) -> str:
 
 
 def _tail_lines_newest_first(stderr: bytes) -> Iterator[str]:
-    """Non-blank decoded tail lines of stderr, newest first, split on ``b"\\n"`` only (never ``splitlines()``)."""
+    """Non-blank decoded tail lines of stderr, newest first, split on ``b"\\n"`` with one trailing ``\\r`` dropped.
+
+    Never ``str.splitlines()``: it also splits on U+2028, U+2029 and U+0085 and would corrupt such a message."""
     for line in reversed(stderr[-_STDERR_TAIL_WINDOW_BYTES:].split(b"\n")):
         text = line.removesuffix(b"\r").decode("utf-8", errors="replace")
         if text.strip():
