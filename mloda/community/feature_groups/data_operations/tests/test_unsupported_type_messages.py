@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from typing import Any
 
 import pytest
 
@@ -541,17 +542,19 @@ _MIXED_SOURCE_BACKENDS = {
     ),
 }
 _MASK_BACKENDS = ["aggregation", "window", "scalar"]
+_MIXED_SOURCE_CASES = [
+    pytest.param(backend, agg_type, masked, id=f"{backend}-{agg_type}-{'masked' if masked else 'unmasked'}")
+    for backend in _MIXED_SOURCE_BACKENDS
+    for agg_type in ("min", "max")
+    for masked in ((False, True) if backend in _MASK_BACKENDS else (False,))
+]
 
 
 class TestPandasMixedObjectMinMaxSource:
-    @pytest.mark.parametrize("masked", [False, True], ids=["unmasked", "masked"])
-    @pytest.mark.parametrize("agg_type", ["min", "max"])
-    @pytest.mark.parametrize("backend", list(_MIXED_SOURCE_BACKENDS))
+    @pytest.mark.parametrize("backend, agg_type, masked", _MIXED_SOURCE_CASES)
     def test_mixed_object_source_is_rejected_naming_the_user_column(
         self, backend: str, agg_type: str, masked: bool
     ) -> None:
-        if masked and backend not in _MASK_BACKENDS:
-            pytest.skip("resample has no mask")
         pd = pytest.importorskip("pandas")
         from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 
@@ -561,7 +564,7 @@ class TestPandasMixedObjectMinMaxSource:
             "v": pd.Series(["b", 1, None], dtype=object),
             "c": ["X", "X", "X"],
         }
-        context: dict[str, object] = {}
+        context: dict[str, Any] = {}
         if backend == "resample":
             data["ts"] = pd.to_datetime(["2024-01-01 00:10", "2024-01-01 00:20", "2024-01-01 00:30"], utc=True)
             context["time_column"] = "ts"
