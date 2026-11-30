@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import runpy
 import sys
 import tomllib
 from pathlib import Path
@@ -1005,4 +1006,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    runpy.run_path(str(Path(__file__).resolve().parent / "script_loader.py"))["use_utf8"]()
     sys.exit(main())

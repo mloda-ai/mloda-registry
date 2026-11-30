@@ -182,4 +182,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    runpy.run_path(str(REPO_ROOT / "scripts" / "script_loader.py"))["use_utf8"]()
     sys.exit(main())

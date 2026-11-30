@@ -1284,6 +1284,17 @@ def test_doc_runner_scrubs_pytest_env(tmp_path: Path, monkeypatch: pytest.Monkey
             _FORK_SERVERS[False]._kill()  # do not leak the polluted env into later tests
 
 
+def test_doc_runner_runs_blocks_in_utf8(tmp_path: Path, fork: bool) -> None:
+    doc = tmp_path / "utf8.md"
+    doc.write_text(
+        "```python\nimport sys\n\n"
+        "assert sys.flags.utf8_mode == 1, f'utf8_mode={sys.flags.utf8_mode}'\n"
+        "assert sys.stdout.encoding.lower() == 'utf-8', f'stdout={sys.stdout.encoding}'\n```\n",
+        encoding="utf-8",
+    )
+    run_md_files_isolated([doc], cwd=tmp_path, load_plugins=False, fork=fork)
+
+
 def test_doc_runner_leaves_no_entries_in_the_cwd(tmp_path: Path, fork: bool) -> None:
     cwd = tmp_path / "cwd"
     cwd.mkdir()
