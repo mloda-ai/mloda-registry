@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import signal
 import stat
 import subprocess  # nosec
@@ -892,6 +893,42 @@ class TestInvocationDirectory:
             assert closed == []
         assert closed == [_PARENT_HANDLE]
         assert child_existed_at_close == [False]
+
+    def test_windows_exit_retries_rmtree_while_the_directory_remains(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        parent = tmp_path / TEMP_PARENT_NAME
+        parent.mkdir(parents=True)
+        real_rmtree = shutil.rmtree
+        calls: list[Path] = []
+
+        def busy_first_rmtree(path: Path, *args: Any, **kwargs: Any) -> None:
+            calls.append(path)
+            if len(calls) > 1:
+                real_rmtree(path, *args, **kwargs)
+
+        _as_windows(monkeypatch, lambda queried: True)
+        with InvocationDirectory(parent=parent) as inv:
+            monkeypatch.setattr(shutil, "rmtree", busy_first_rmtree)
+            path = inv.path
+        assert len(calls) > 1
+        assert not path.exists()
+
+    def test_posix_exit_calls_rmtree_once(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        if os.name != "posix":
+            pytest.skip("POSIX exit path")
+        parent = tmp_path / TEMP_PARENT_NAME
+        real_rmtree = shutil.rmtree
+        calls: list[Path] = []
+
+        def counting_rmtree(path: Path, *args: Any, **kwargs: Any) -> None:
+            calls.append(path)
+            real_rmtree(path, *args, **kwargs)
+
+        with InvocationDirectory(parent=parent) as inv:
+            monkeypatch.setattr(shutil, "rmtree", counting_rmtree)
+            path = inv.path
+        assert calls == [path]
 
     def test_windows_parent_is_created_and_child_is_private(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

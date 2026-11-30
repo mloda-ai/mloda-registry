@@ -55,6 +55,7 @@ _STAGING_PATTERN = re.compile(r"^\.tmp-[0-9a-f]+$")
 LOCK_INIT_FILE_NAME = ".lock-init"
 # A lock-less staging dir is held for microseconds by a live owner; older ones are abandoned.
 _STAGING_GRACE_SECONDS = 600.0
+_WINDOWS_RMTREE_RETRY_SECONDS = 2.0
 
 
 def _windows_pid_alive(pid: int) -> bool:
@@ -544,6 +545,12 @@ class InvocationDirectory:
     ) -> None:
         try:
             shutil.rmtree(self.path, ignore_errors=True)
+            if os.name == "nt":
+                # A killed launcher's child can hold the directory as its cwd for a moment.
+                deadline = time.monotonic() + _WINDOWS_RMTREE_RETRY_SECONDS
+                while self.path.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                    shutil.rmtree(self.path, ignore_errors=True)
             with _OWNED_LOCK:
                 _OWNED_PATHS.discard(self.path)
             if self._lock_fd is not None:
