@@ -19,7 +19,8 @@ import sys
 
 runpy.run_path(sys.argv[1])["use_utf8"]()
 print("\\u2713", flush=True)
-subprocess.run([sys.executable, "-c", "print(chr(0x2713))"], check=True)
+print("\\u2713\\udcff", file=sys.stderr, flush=True)
+subprocess.run([sys.executable, "-c", "import sys; print(chr(0x2713)); print(sys.flags.utf8_mode)"], check=True)
 """
 
 
@@ -55,14 +56,28 @@ def test_use_utf8_covers_this_process_and_its_children() -> None:
     )
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     check_mark = "✓".encode()
-    assert result.stdout.splitlines() == [check_mark, check_mark]
+    assert result.stdout.splitlines() == [check_mark, check_mark, b"1"]
+    assert check_mark + b"\\udcff" in result.stderr
 
 
 @pytest.mark.parametrize("script", NON_ASCII_SCRIPTS)
 def test_script_with_non_ascii_strings_calls_use_utf8_in_main(script: str) -> None:
     tree = ast.parse((SCRIPTS_DIR / script).read_text(encoding="utf-8"))
-    guards = [node for node in tree.body if _is_main_guard(node)]
+    guards = [node for node in tree.body if isinstance(node, ast.If) and _is_main_guard(node)]
     assert guards, f"{script} has no __main__ block"
-    assert any(_calls_use_utf8(node) for guard in guards for node in ast.walk(guard)), (
-        f"{script} prints non-ASCII text but its __main__ block does not call use_utf8()"
+    first = guards[0].body[0]
+    assert isinstance(first, ast.Expr) and _calls_use_utf8(first.value), (
+        f"{script} prints non-ASCII text but its __main__ block does not call use_utf8() first"
     )
+
+
+def test_script_main_block_runs() -> None:
+    result = subprocess.run(  # nosec
+        [sys.executable, str(SCRIPTS_DIR / "verify_published_imports.py"), "--help"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
