@@ -201,7 +201,8 @@ def test_main_installs_pins_and_mypy_then_runs_mypy_from_the_venv(monkeypatch: p
     assert seen["requirements"] == expected, f"install got {seen['requirements']}, expected {expected}"
     assert len(seen["commands"]) == 1, f"expected one mypy command, got {seen['commands']}"
     command, kwargs = seen["commands"][0]
-    assert command[0] == str(Path(seen["tmpdir"]) / "venv" / "bin" / "python"), f"mypy must use the venv: {command}"
+    interpreter = str(script.venv_python(Path(seen["tmpdir"]) / "venv"))
+    assert command[0] == interpreter, f"mypy must use the venv: {command}"
     assert "mypy" in command and "--strict" in command, f"expected a strict mypy run, got {command}"
     assert Path(kwargs["cwd"]) == Path(seen["tmpdir"]), f"mypy must run in the install tmpdir, got {kwargs['cwd']}"
 

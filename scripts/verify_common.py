@@ -21,6 +21,8 @@ find_wheels: Callable[[Path, str], list[Path]] = _load_sibling("published_packag
 
 def venv_python(venv: Path) -> Path:
     """Interpreter of a uv-created virtual environment."""
+    if sys.platform == "win32":
+        return venv / "Scripts" / "python.exe"
     return venv / "bin" / "python"
 
 

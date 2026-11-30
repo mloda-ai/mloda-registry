@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess  # nosec
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -39,6 +39,18 @@ def _record(
     return calls
 
 
+@pytest.mark.parametrize(
+    ("platform", "interpreter_parts"), [("linux", ("bin", "python")), ("win32", ("Scripts", "python.exe"))]
+)
+def test_venv_python_uses_platform_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str, interpreter_parts: tuple[str, str]
+) -> None:
+    common = _common()
+    monkeypatch.setattr(common, "sys", SimpleNamespace(platform=platform))
+
+    assert common.venv_python(tmp_path) == tmp_path.joinpath(*interpreter_parts)
+
+
 def test_install_runs_venv_then_install_in_tmpdir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Two commands, both in tmpdir; the venv lives at <tmpdir>/venv; the install ends with every requirement."""
     common = _common()
@@ -50,7 +62,8 @@ def test_install_runs_venv_then_install_in_tmpdir(monkeypatch: pytest.MonkeyPatc
     assert len(calls) == 2, f"expected a venv and an install command, got {[c for c, _ in calls]}"
     assert str(tmp_path / "venv") in calls[0][0], f"the venv command must target <tmpdir>/venv: {calls[0][0]}"
     assert calls[1][0][-2:] == ["pkg-a==1", "pkg-b"], f"the install must end with all requirements: {calls[1][0]}"
-    assert str(tmp_path / "venv" / "bin" / "python") in calls[1][0], f"the install must target the venv: {calls[1][0]}"
+    interpreter = str(common.venv_python(tmp_path / "venv"))
+    assert calls[1][0][3:5] == ["--python", interpreter], f"the install must target the venv: {calls[1][0]}"
     for _, kwargs in calls:
         assert Path(kwargs["cwd"]) == tmp_path, f"every command must run with cwd == tmpdir, got {kwargs.get('cwd')}"
 
