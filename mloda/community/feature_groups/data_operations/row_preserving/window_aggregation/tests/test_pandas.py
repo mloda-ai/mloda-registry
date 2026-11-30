@@ -16,6 +16,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.window_aggreg
 from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
+    PandasObjectStringTestMixin,
     PandasTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.row_preserving.window_aggregation.window_aggregation import (
@@ -215,3 +216,21 @@ class TestPandasWindowModeVectorized:
         )
         result = PandasWindowAggregation._compute_mode(data, "mode_val", "value", ("region", "category"))
         assert result["mode_val"].tolist() == [1, 1, 5, 7, 7]
+
+
+class TestPandasWindowAggregationObjectString(PandasObjectStringTestMixin, TestPandasWindowAggregation):
+    """Runs the window_aggregation suite on object string storage."""
+
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", "a"), ("max", "c")])
+    def test_min_max_over_an_object_string_column_gives_an_object_result(self, agg_type: str, expected: str) -> None:
+        feature_name = f"v__{agg_type}_window"
+        data = pd.DataFrame(
+            {
+                "g": ["a", "a", "a", "a", "a", "b"],
+                "v": pd.Series(["b", "a", None, "c", "b", None], dtype=object),
+            }
+        )
+        column = calculate_with(self.implementation_class(), data, make_feature_set(feature_name, ["g"]))[feature_name]
+        assert column.dtype == object
+        assert column.tolist() == [expected] * 5 + [None]
+        assert column.iloc[5] is None

@@ -18,6 +18,7 @@ from mloda.testing.feature_groups.data_operations.helpers import calculate_with,
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
+    PandasObjectStringTestMixin,
     PandasTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregate.scalar_aggregate import (
@@ -62,3 +63,7 @@ class TestPandasScalarAggregateNullableInt(PandasNullableIntTestMixin, TestPanda
         assert str(column.dtype) == expected_dtype
         if values[0] is None:
             assert column.isna().all()
+
+
+class TestPandasScalarAggregateObjectString(PandasObjectStringTestMixin, TestPandasScalarAggregate):
+    """Runs the scalar_aggregate suite on object string storage."""

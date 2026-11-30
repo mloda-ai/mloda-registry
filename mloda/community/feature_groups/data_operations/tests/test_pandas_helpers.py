@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 pd = pytest.importorskip("pandas")
@@ -13,6 +15,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     coerce_spread_dtype,
     null_safe_groupby,
     restore_dtype,
+    restore_object_strings,
     sum_source,
     widen_source,
 )
@@ -237,6 +240,34 @@ class TestWidenSource:
     def test_sum_gives_the_sum_source(self, dtype: str) -> None:
         source = pd.Series([1, 0], dtype=dtype)
         assert widen_source(source, "sum").dtype == sum_source(source).dtype
+
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    def test_min_max_casts_an_object_string_column_to_string(self, agg_type: str) -> None:
+        result = widen_source(pd.Series(["b", None, "a"], dtype=object), agg_type)
+        assert str(result.dtype) == "string"
+        assert result.isna().tolist() == [False, True, False]
+
+    @pytest.mark.parametrize(
+        ("source", "agg_type"),
+        [
+            pytest.param(pd.Series(["b", None, "a"], dtype=object), "count", id="string_count"),
+            pytest.param(pd.Series(["b", None, "a"], dtype=object), "first", id="string_first"),
+            pytest.param(pd.Series([1.5, 2.5], dtype="float64"), "min", id="float_min"),
+            pytest.param(pd.Series([1, None, 2], dtype=object), "max", id="numeric_object_max"),
+            pytest.param(pd.Series(["a", 1, None], dtype=object), "min", id="mixed_object_min"),
+            pytest.param(pd.Series([None, None], dtype=object), "max", id="all_none_object_max"),
+        ],
+    )
+    def test_other_inputs_come_back_as_the_same_object(self, source: Any, agg_type: str) -> None:
+        assert widen_source(source, agg_type) is source
+
+
+class TestRestoreObjectStrings:
+    def test_string_result_becomes_object_with_none(self) -> None:
+        result = restore_object_strings(pd.Series(["a", None, "c"], dtype="string"))
+        assert result.dtype == object
+        assert result.tolist() == ["a", None, "c"]
+        assert result.iloc[1] is None
 
 
 class TestRestoreDtype:

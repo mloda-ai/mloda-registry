@@ -129,12 +129,21 @@ WIDENED_AGG_TYPES = frozenset({"sum", "avg", "mean", "median", *_DDOF_BY_AGG_TYP
 
 
 def widen_source(series: Any, agg_type: str) -> Any:
-    """*series* widened for *agg_type*: sums to the reference sum dtype, float-returning aggs float32 to float64."""
+    """*series* prepared for *agg_type*: sums to sum dtype, float aggs to float64, min/max object strings to string."""
+    if agg_type in ("min", "max"):
+        if pd.api.types.is_object_dtype(series.dtype) and pd.api.types.infer_dtype(series, skipna=True) == "string":
+            return series.astype("string")
+        return series
     if agg_type == "sum":
         return sum_source(series)
     if agg_type in WIDENED_AGG_TYPES and pd.api.types.is_float_dtype(series.dtype):
         return series.astype("Float64" if isinstance(series.dtype, pd.api.extensions.ExtensionDtype) else "float64")
     return series
+
+
+def restore_object_strings(series: Any) -> Any:
+    """*series* as object with None for nulls, undoing the min/max string cast."""
+    return series.astype(object).where(series.notna(), None)
 
 
 def restore_dtype(column: Any, dtype: Any) -> Any:

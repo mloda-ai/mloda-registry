@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 
 pytest.importorskip("pandas")
 
+import pandas as pd
+
 from mloda.community.feature_groups.data_operations.row_changing.resample.pandas_resample import (
     PandasResample,
 )
 from mloda.testing.feature_groups.data_operations.base import declares_nan_as_null
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
     PandasTestMixin,
@@ -50,3 +54,27 @@ class TestPandasResample(PandasTestMixin, ResampleTestBase):
 
 class TestPandasResampleNullableInt(PandasNullableIntTestMixin, TestPandasResample):
     """Runs the resample suite on nullable pandas int columns."""
+
+
+class TestPandasResampleObjectStringMinMax:
+    """min and max over an object string source keep an object result with None nulls; standalone, as the full
+    suite on object storage fails an unrelated zero-row key type check."""
+
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", ["a", None]), ("max", ["c", None])])
+    def test_min_max_over_an_object_string_column_gives_an_object_result(
+        self, agg_type: str, expected: list[str | None]
+    ) -> None:
+        feature_name = f"v__resample_1_hour_{agg_type}"
+        stamps = [datetime(2024, 1, 1, 8, minute, tzinfo=timezone.utc) for minute in (10, 20, 30, 40, 50, 15)]
+        data = pd.DataFrame(
+            {
+                "p": ["a", "a", "a", "a", "a", "b"],
+                "ts": pd.Series(stamps),
+                "v": pd.Series(["b", "a", None, "c", "b", None], dtype=object),
+            }
+        )
+        fs = make_feature_set(feature_name, ["p"], time_column="ts")
+        result = calculate_with(PandasResample, data, fs).sort_values("p").reset_index(drop=True)
+        assert result[feature_name].dtype == object
+        assert result[feature_name].tolist() == expected
+        assert result[feature_name].iloc[1] is None
