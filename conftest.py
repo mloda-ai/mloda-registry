@@ -12,6 +12,10 @@ from collections.abc import Iterator, Mapping
 import pytest
 from mloda.core.runtime.flight.runner_flight_server import ParallelRunnerFlightServer
 
+# Test child processes, and xdist workers, run in UTF-8.
+os.environ["PYTHONUTF8"] = "1"
+os.environ["PYTHONIOENCODING"] = "utf-8"
+
 
 def point_pyarrow_at_tzdb(platform: str, environ: Mapping[str, str]) -> None:
     """On Windows, point pyarrow at the text timezone database named by MLODA_PYARROW_TZDB (pyarrow 14 needs it)."""

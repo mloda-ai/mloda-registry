@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import runpy
 import subprocess  # nosec
 import sys
 import tempfile
@@ -91,4 +92,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    runpy.run_path(str(Path(__file__).resolve().parent / "script_loader.py"))["use_utf8"]()
     sys.exit(main())
