@@ -1123,7 +1123,7 @@ regression_test:
 - **Operations**: `frame_aggregate` (`sum`, including `cumsum`).
 - **Reference behavior**: The sum of a signed integer column is INT64 and of an unsigned or bool one UINT64.
 - **Native pandas behavior**: Rolling and expanding windows compute in float64, so the sum is float64 whatever the source type and loses precision above 2**53.
-- **Mitigation kind**: Declared `TYPE` record on `PandasFrameAggregate`; no lossless native fix exists. The precision loss is declared by a `value` record on `sum` (no ranking change, since the `type` record already marks pandas frame sums as divergent) and pinned by the `precision` row in `test_mixin_pinned_row`.
+- **Mitigation kind**: Declared `TYPE` record on `PandasFrameAggregate`; no lossless native fix exists. The precision loss is a `value` record on `sum`, pinned by the `precision` row in `test_mixin_pinned_row`.
 - **How**: The record excuses the `sum` output columns of the pinned type check only.
 - **Regression signal**: `test_mixin_pinned_row` fails if another output column changes type, and `test_mixin_pinned_type_divergences_excuse_a_column` fails once pandas keeps the type and the record excuses nothing.
 
