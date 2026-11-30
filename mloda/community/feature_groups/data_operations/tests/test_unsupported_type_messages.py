@@ -5,6 +5,8 @@ These tests guard against regressions of the user-guidance contract
 introduced for audit item #14: an unsupported ``agg_type`` (or
 ``frame_type``) must raise ``ValueError`` whose message *both* shows the
 rejected value *and* enumerates the types the caller could have used.
+The module also checks that the pandas min and max backends reject an object
+source mixing value types, naming the user's column.
 
 The tests import only what the specific framework needs and skip when
 that framework's optional dependency is missing, so running the suite
@@ -20,7 +22,7 @@ from typing import Any
 import pytest
 
 from mloda.community.feature_groups.data_operations.aggregation.base import AggregationSpec
-from mloda.testing.feature_groups.data_operations.helpers import load_implementation
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, load_implementation, make_feature_set
 
 # ---------------------------------------------------------------------------
 # Test helpers
@@ -556,7 +558,6 @@ class TestPandasMixedObjectMinMaxSource:
         self, backend: str, agg_type: str, masked: bool
     ) -> None:
         pd = pytest.importorskip("pandas")
-        from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 
         package, module, name, template, partition_by = _MIXED_SOURCE_BACKENDS[backend]
         data = {
@@ -581,7 +582,6 @@ class TestPandasMixedObjectMinMaxSource:
     @pytest.mark.parametrize("backend", _MASK_BACKENDS)
     def test_mask_leaving_one_value_type_still_computes(self, backend: str) -> None:
         pd = pytest.importorskip("pandas")
-        from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 
         package, module, name, template, partition_by = _MIXED_SOURCE_BACKENDS[backend]
         data = pd.DataFrame({"g": ["a", "a", "a"], "v": pd.Series(["b", 1, "a"], dtype=object), "c": ["X", "Y", "X"]})

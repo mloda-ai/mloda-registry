@@ -98,7 +98,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         partition_by: list[str],
         agg_type: str,
         order_by: str | None,
-        user_col: str,
+        column: str,
     ) -> pd.DataFrame:
         if agg_type == "mode":
             return cls._compute_mode(data, feature_name, source_col, partition_by)
@@ -113,7 +113,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         data = data.copy()
         agg_source = source_col
         original = data[source_col]
-        widened = widen_source(original, agg_type, user_col)
+        widened = widen_source(original, agg_type, column)
         string_cast = agg_type in ("min", "max") and widened is not original
         if widened is not original:
             agg_source = unique_helper_name("__mloda_sum_source__", set(data.columns) | {feature_name})
