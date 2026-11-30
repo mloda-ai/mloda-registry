@@ -87,7 +87,7 @@ def test_install_on_windows_writes_the_text_files_and_windows_zones(tmp_path: Pa
     assert (dest / "windowsZones.xml").read_bytes() == _XML
 
 
-def test_hash_mismatch_on_windows_zones_raises_and_leaves_dest_empty(
+def test_hash_mismatch_on_windows_zones_raises_and_leaves_no_dest(
     tmp_path: Path, fake_hashes: _Fetcher, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tz, "WINDOWS_ZONES_SHA256", "0" * 64)
@@ -98,7 +98,7 @@ def test_hash_mismatch_on_windows_zones_raises_and_leaves_dest_empty(
             platform="win32",
             fetch=lambda url, sha256: tz.fetch_verified(url, sha256, opener=_opener(fake_hashes)),
         )
-    assert not dest.exists() or list(dest.iterdir()) == []
+    assert not dest.exists()
 
 
 def test_fetch_verified_returns_the_bytes_when_the_hash_matches(fake_hashes: _Fetcher) -> None:
@@ -154,7 +154,11 @@ def test_main_returns_one_with_a_one_line_stderr_message_when_the_fetch_fails(
 def test_pinned_iana_version_matches_the_tzdata_version_locked_in_uv_lock() -> None:
     """A locked tzdata year.N carries the IANA release year plus the Nth letter."""
     year, _, release = locked_version("tzdata").partition(".")
-    assert tz.IANA_VERSION == f"{year}{chr(ord('a') + int(release) - 1)}"
+    expected = f"{year}{chr(ord('a') + int(release) - 1)}"
+    assert tz.IANA_VERSION == expected, (
+        f"tzdata was relocked: update IANA_VERSION, IANA_URL and IANA_SHA256 in scripts/pyarrow_tzdb.py "
+        f"to IANA release {expected} (sha256 of the downloaded tarball)"
+    )
     assert tz.IANA_URL.endswith(f"tzdata{tz.IANA_VERSION}.tar.gz")
 
 

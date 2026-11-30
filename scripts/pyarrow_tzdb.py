@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import io
 import shutil
@@ -11,7 +12,9 @@ import sys
 import tarfile
 import urllib.request
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import IO
 
 IANA_VERSION = "2026b"
 IANA_URL = "https://data.iana.org/time-zones/releases/tzdata2026b.tar.gz"
@@ -20,11 +23,15 @@ WINDOWS_ZONES_URL = "https://raw.githubusercontent.com/unicode-org/cldr/release-
 WINDOWS_ZONES_SHA256 = "5f902f94106a396cb7774f0b0e1ca4dfecb686494045350c0b4935d378e3913b"
 
 
-def fetch_verified(url: str, sha256: str, opener: Callable[[str], object] = urllib.request.urlopen) -> bytes:
+def fetch_verified(
+    url: str,
+    sha256: str,
+    opener: Callable[[str], AbstractContextManager[IO[bytes]]] = functools.partial(urllib.request.urlopen, timeout=60),
+) -> bytes:
     """Download ``url`` over https and return the body, or raise ValueError on a sha256 mismatch."""
     if not url.startswith("https://"):
         raise ValueError(f"refusing non-https URL: {url}")
-    with opener(url) as response:  # type: ignore[attr-defined]  # nosec B310  # scheme checked above
+    with opener(url) as response:
         body: bytes = response.read()
     if hashlib.sha256(body).hexdigest() != sha256:
         raise ValueError(f"sha256 mismatch for {url}")
@@ -45,6 +52,7 @@ def install(dest: Path, platform: str = sys.platform, fetch: Callable[[str, str]
     tarball = fetch(IANA_URL, IANA_SHA256)
     windows_zones = fetch(WINDOWS_ZONES_URL, WINDOWS_ZONES_SHA256)
     if dest.exists():
+        (dest / "windowsZones.xml").unlink(missing_ok=True)  # marker first: an interrupted rmtree never looks complete
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as archive:
