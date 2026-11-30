@@ -60,7 +60,7 @@ The reference takes ms and us timestamps with no zone or UTC; other zones and ns
 | Backend | Mechanism |
 |---|---|
 | PyArrow | `floor_temporal` → `group_by([*partition, bucket]).aggregate(...)`. |
-| Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` and `mean` widen their source to the reference sum type, as `widen_source` does for aggregation, window and scalar; `sum` uses `min_count=1`; `min`/`max` over an object string column run on the pandas string dtype and return object). |
+| Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` and `mean` widen their source to the reference sum type, as `widen_source` does for aggregation, window and scalar; `sum` uses `min_count=1`; `min`/`max` over an object string column run on the pandas string dtype and return object; an object column mixing value types is rejected with a `ValueError`). |
 | Polars (lazy) | floor via `dt.truncate` → `group_by(maintain_order=True)` with an all-null `sum` guard (a Float32 `mean` source widens to Float64). |
 | DuckDB | epoch-anchored floor (not the native `time_bucket` 2000-01-03 anchor) → `GROUP BY`. |
 | Python dict | epoch-anchored floor (shared with time bucketization) → row indices grouped by `(*partition_by, bucket_start)` in first-occurrence order, each group reduced skipping nulls. |

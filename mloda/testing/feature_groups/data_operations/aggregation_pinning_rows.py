@@ -41,6 +41,11 @@ _U = DataType.UINT64
 
 _BY_G = {"partition_by": ["g"]}
 _STR_NONE_INPUTS = {"g": (_S, ("a",) * 5 + ("b",)), "v": (_S, ("b", "a", None, "c", "b", None))}
+_MASKED_FLOAT_INPUTS = {
+    "g": (_S, ("a", "a", "a", "b")),
+    "c": (_S, ("X", "X", "Y", "Y")),
+    "v": (DataType.FLOAT, (1.5, 2.0, 3.0, 4.0)),
+}
 _BY_G_ORDER_O = {"partition_by": ["g"], "order_by": "o"}
 _BY_REGION_ORDER_TS = {"partition_by": ["region"], "order_by": "ts"}
 
@@ -384,6 +389,20 @@ AGGREGATION_PINNING = PinningTable(
             expected={"g": (_S, ("a", "b")), "v__max_agg": (_S, ("b", None))},
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
+        PinningRow(
+            case="mask",
+            feature="v__avg_agg",
+            inputs=_MASKED_FLOAT_INPUTS,
+            expected={"g": (_S, ("a", "b")), "v__avg_agg": (_D, (1.75, None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
+        PinningRow(
+            case="mask",
+            feature="v__std_agg",
+            inputs=_MASKED_FLOAT_INPUTS,
+            expected={"g": (_S, ("a", "b")), "v__std_agg": (_D, (0.25, None))},
+            context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
+        ),
         *_aggregation_sweep(),
     ),
 )
@@ -692,6 +711,18 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
             feature="v__max_scalar",
             inputs={"v": (_S, ("b", "a", None, "c", "b"))},
             expected={"v__max_scalar": (_S, ("c",) * 5)},
+        ),
+        PinningRow(
+            case="none",
+            feature="v__min_scalar",
+            inputs={"v": (_S, (None, None))},
+            expected={"v__min_scalar": (_S, (None, None))},
+        ),
+        PinningRow(
+            case="none",
+            feature="v__max_scalar",
+            inputs={"v": (_S, (None, None))},
+            expected={"v__max_scalar": (_S, (None, None))},
         ),
         *_scalar_sweep(),
     ),

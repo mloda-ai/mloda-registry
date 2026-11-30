@@ -509,3 +509,80 @@ def test_error_messages_use_single_quoted_repr() -> None:
 
     err = unsupported_agg_type_error(" ", {"sum"})
     assert "' '" in str(err)
+
+
+# ---------------------------------------------------------------------------
+# Pandas min and max over a mixed object column
+# ---------------------------------------------------------------------------
+
+_DATA_OPS = "mloda.community.feature_groups.data_operations"
+_MIXED_SOURCE_BACKENDS = {
+    "aggregation": (f"{_DATA_OPS}.aggregation", "pandas_aggregation", "PandasAggregation", "v__{agg}_agg", ["g"]),
+    "window": (
+        f"{_DATA_OPS}.row_preserving.window_aggregation",
+        "pandas_window_aggregation",
+        "PandasWindowAggregation",
+        "v__{agg}_window",
+        ["g"],
+    ),
+    "scalar": (
+        f"{_DATA_OPS}.row_preserving.scalar_aggregate",
+        "pandas_scalar_aggregate",
+        "PandasScalarAggregate",
+        "v__{agg}_scalar",
+        None,
+    ),
+    "resample": (
+        f"{_DATA_OPS}.row_changing.resample",
+        "pandas_resample",
+        "PandasResample",
+        "v__resample_1_hour_{agg}",
+        ["g"],
+    ),
+}
+_MASK_BACKENDS = ["aggregation", "window", "scalar"]
+
+
+class TestPandasMixedObjectMinMaxSource:
+    @pytest.mark.parametrize("masked", [False, True], ids=["unmasked", "masked"])
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    @pytest.mark.parametrize("backend", list(_MIXED_SOURCE_BACKENDS))
+    def test_mixed_object_source_is_rejected_naming_the_user_column(
+        self, backend: str, agg_type: str, masked: bool
+    ) -> None:
+        if masked and backend not in _MASK_BACKENDS:
+            pytest.skip("resample has no mask")
+        pd = pytest.importorskip("pandas")
+        from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+
+        package, module, name, template, partition_by = _MIXED_SOURCE_BACKENDS[backend]
+        data = {
+            "g": ["a", "a", "a"],
+            "v": pd.Series(["b", 1, None], dtype=object),
+            "c": ["X", "X", "X"],
+        }
+        context: dict[str, object] = {}
+        if backend == "resample":
+            data["ts"] = pd.to_datetime(["2024-01-01 00:10", "2024-01-01 00:20", "2024-01-01 00:30"], utc=True)
+            context["time_column"] = "ts"
+        if masked:
+            context["mask"] = ("c", "equal", "X")
+        fs = make_feature_set(template.format(agg=agg_type), partition_by, **context)
+        with pytest.raises(ValueError) as exc:
+            calculate_with(load_implementation(package, module, name), pd.DataFrame(data), fs)
+        msg = str(exc.value)
+        assert "'v'" in msg
+        assert "mixed-integer" in msg
+        assert "__mloda_masked_src__" not in msg
+
+    @pytest.mark.parametrize("backend", _MASK_BACKENDS)
+    def test_mask_leaving_one_value_type_still_computes(self, backend: str) -> None:
+        pd = pytest.importorskip("pandas")
+        from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+
+        package, module, name, template, partition_by = _MIXED_SOURCE_BACKENDS[backend]
+        data = pd.DataFrame({"g": ["a", "a", "a"], "v": pd.Series(["b", 1, "a"], dtype=object), "c": ["X", "Y", "X"]})
+        feature_name = template.format(agg="max")
+        fs = make_feature_set(feature_name, partition_by, mask=("c", "equal", "X"))
+        result = calculate_with(load_implementation(package, module, name), data, fs)
+        assert set(result[feature_name].tolist()) == {"b"}
