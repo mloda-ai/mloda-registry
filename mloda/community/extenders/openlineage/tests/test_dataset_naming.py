@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -53,7 +52,7 @@ class TestOpenLineageLoadDatasetNaming:
             pytest.param("file://host/x", ("fb", "file://host/x"), id="file_uri_with_host"),
             pytest.param(
                 "{tmp}/data.csv",
-                ("file" if os.name == "posix" else "fb", "{tmp}/data.csv"),
+                ("file", "{tmpuri}/data.csv"),
                 id="existing_absolute_path",
             ),
             pytest.param("/definitely/missing/path.csv", ("file", "/definitely/missing/path.csv"), id="missing_path"),
@@ -67,7 +66,16 @@ class TestOpenLineageLoadDatasetNaming:
             pytest.param("s3a://bucket/key", ("fb", "s3a://bucket/key"), id="s3a"),
             pytest.param("str", ("fb", "str"), id="type_name"),
             pytest.param("{a, b}", ("fb", "{a, b}"), id="set_form"),
-            pytest.param("C:\\data\\x.csv", ("fb", "C:\\data\\x.csv"), id="windows_path"),
+            pytest.param("C:\\data\\x.csv", ("file", "/C:/data/x.csv"), id="windows_path"),
+            pytest.param("c:/data/x.csv", ("file", "/c:/data/x.csv"), id="windows_path_forward_slash"),
+            pytest.param("C:\\data/x.csv", ("file", "/C:/data/x.csv"), id="windows_path_mixed_separators"),
+            pytest.param("C:\\", ("fb", "C:\\"), id="windows_drive_root_backslash"),
+            pytest.param("C:/", ("fb", "C:/"), id="windows_drive_root_slash"),
+            pytest.param("C:", ("fb", "C:"), id="windows_bare_drive"),
+            pytest.param("C:data.csv", ("fb", "C:data.csv"), id="windows_drive_relative"),
+            pytest.param("\\\\server\\share\\x.csv", ("fb", "\\\\server\\share\\x.csv"), id="windows_unc"),
+            pytest.param("C:\\x\\db.sqlite::t", ("fb", "C:\\x\\db.sqlite::t"), id="windows_sqlite_table"),
+            pytest.param("C:\\x@y\\f.csv", ("fb", "C:\\x@y\\f.csv"), id="windows_at_sign"),
         ],
     )
     def test_load_dataset_maps_or_falls_back_without_raising(
@@ -77,6 +85,7 @@ class TestOpenLineageLoadDatasetNaming:
 
         (tmp_path / "data.csv").write_text("a\n1\n", encoding="utf-8")
         identity = identity.replace("{tmp}", str(tmp_path))
-        want = (expected[0], expected[1].replace("{tmp}", str(tmp_path)))
+        tmp_uri_path = "/" + tmp_path.as_posix().lstrip("/")
+        want = (expected[0], expected[1].replace("{tmpuri}", tmp_uri_path).replace("{tmp}", str(tmp_path)))
 
         assert load_dataset(identity, "fb") == want

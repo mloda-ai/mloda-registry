@@ -959,12 +959,8 @@ class OpenLineageExtenderTestMixin(ExtenderContractTestMixin, suite_base=True):
         assert complete_event.inputs is not None
         assert len(complete_event.inputs) == 1
         dataset = complete_event.inputs[0]
-        assert dataset.name == str(csv_paths[0])
-        # A Windows path falls back to the extender namespace by design.
-        if os.name == "posix":
-            assert dataset.namespace == "file"
-        else:
-            assert dataset.namespace != "file"
+        assert dataset.namespace == "file"
+        assert dataset.name == "/" + csv_paths[0].as_posix().lstrip("/")
 
     def test_openlineage_run_all_derived_feature_reports_input_feature(self) -> None:
         client, transport = make_recording_client()

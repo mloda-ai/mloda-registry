@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import re
+
 from openlineage.client.naming.dataset import ABFSS, GCS, S3, DatasetNaming, LocalFileSystem
 
 _ABFSS_SUFFIX = ".dfs.core.windows.net"
 
 
 def load_dataset(identity: str, fallback_namespace: str) -> tuple[str, str]:
-    """(namespace, name) for s3, gs, abfss, file URIs and POSIX absolute paths; anything else, or any
+    """(namespace, name) for s3, gs, abfss, file URIs and absolute local paths (POSIX, or a Windows drive path as `/C:/...`); anything else, or any
     failure, is (fallback_namespace, identity). Never raises."""
     try:
         naming = _naming(identity)
@@ -28,8 +30,13 @@ def _naming(identity: str) -> DatasetNaming | None:
         return None
     scheme, sep, rest = identity.partition("://")
     if not sep:
-        if identity.startswith("/") and "@" not in identity and "::" not in identity:
+        if "@" in identity or "::" in identity:
+            return None
+        if identity.startswith("/"):
             return LocalFileSystem(path=identity)
+        # Windows drive path as the file URI path; a drive root, bare drive and drive-relative path fall back.
+        if re.match(r"[A-Za-z]:[\\/]", identity) and identity[2:].strip("/\\"):
+            return LocalFileSystem(path="/" + identity.replace("\\", "/"))
         return None
     scheme = scheme.lower()
     authority, slash, path = rest.partition("/")
