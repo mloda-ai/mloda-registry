@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import re
+
 from openlineage.client.naming.dataset import ABFSS, GCS, S3, DatasetNaming, LocalFileSystem
 
 _ABFSS_SUFFIX = ".dfs.core.windows.net"
+_WINDOWS_DRIVE = re.compile(r"[A-Za-z]:[\\/]")
+_WINDOWS_DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]*")
 
 
 def load_dataset(identity: str, fallback_namespace: str) -> tuple[str, str]:
-    """(namespace, name) for s3, gs, abfss, file URIs and POSIX absolute paths; anything else, or any
-    failure, is (fallback_namespace, identity). Never raises."""
+    """(namespace, name) for s3, gs, abfss, file URIs and absolute local paths (POSIX or Windows drive).
+
+    Anything else, or any failure, is (fallback_namespace, identity). Never raises."""
     try:
         naming = _naming(identity)
     except Exception:
@@ -28,8 +33,13 @@ def _naming(identity: str) -> DatasetNaming | None:
         return None
     scheme, sep, rest = identity.partition("://")
     if not sep:
-        if identity.startswith("/") and "@" not in identity and "::" not in identity:
+        if "@" in identity or "::" in identity:
+            return None
+        if identity.startswith("/"):
             return LocalFileSystem(path=identity)
+        # Drive roots, bare drives and drive-relative paths fall back.
+        if _WINDOWS_DRIVE.match(identity) and not _WINDOWS_DRIVE_ROOT.fullmatch(identity):
+            return LocalFileSystem(path="/" + identity.replace("\\", "/"))
         return None
     scheme = scheme.lower()
     authority, slash, path = rest.partition("/")
@@ -42,7 +52,9 @@ def _naming(identity: str) -> DatasetNaming | None:
     if "@" in authority or "@" in path:
         return None
     if scheme == "file":
-        return LocalFileSystem(path=f"/{path}") if not authority and slash else None
+        if authority or not slash or _WINDOWS_DRIVE_ROOT.fullmatch(path):
+            return None
+        return LocalFileSystem(path=f"/{path}")
     if ":" in authority:
         return None
     if scheme == "s3":
