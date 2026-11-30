@@ -768,7 +768,7 @@ class TestSealNdjsonRuns:
     def test_fsync_opens_a_file_for_the_platform_and_skips_a_directory_on_windows(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
     ) -> None:
-        """Windows flushes a file through a writable handle and cannot open a directory at all."""
+        """Windows fsyncs a file via a writable handle and cannot open a directory."""
         target = tmp_path / "manifests.ndjson"
         target.write_bytes(b"x")
         real_open = os.open
@@ -777,7 +777,7 @@ class TestSealNdjsonRuns:
 
         def spy_open(path: str | Path, flags: int, *args: Any) -> int:
             opened.append((Path(path), flags))
-            # A directory cannot be opened on a Windows host; hand back a file descriptor in its place.
+            # Windows cannot open a directory; substitute a file.
             return real_open(target if Path(path) == tmp_path else path, flags, *args)
 
         monkeypatch.setattr(sys, "platform", platform)

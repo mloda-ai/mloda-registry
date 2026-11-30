@@ -45,9 +45,7 @@ def truncate_message(message: str) -> str:
 
 
 def _tail_lines_newest_first(stderr: bytes) -> Iterator[str]:
-    """Non-blank decoded lines of stderr's tail window, newest first, split on ``b"\\n"`` only (one trailing
-    ``\\r`` dropped per line), never ``str.splitlines()``, which also splits on U+2028/U+2029/U+0085 and
-    would corrupt a message containing one of them."""
+    """Non-blank decoded tail lines of stderr, newest first, split on ``b"\\n"`` only (never ``splitlines()``)."""
     for line in reversed(stderr[-_STDERR_TAIL_WINDOW_BYTES:].split(b"\n")):
         text = line.removesuffix(b"\r").decode("utf-8", errors="replace")
         if text.strip():
@@ -71,8 +69,7 @@ def last_non_empty_stderr_line(stderr: bytes) -> str | None:
 
 
 def split_output_lines(text: str) -> list[str]:
-    """Split ``text`` on ``"\\n"`` only (a ``\\r`` right before it is part of the terminator), dropping one
-    trailing empty element."""
+    """Split ``text`` on ``"\\n"`` only (a preceding ``\\r`` is part of the terminator), dropping a trailing blank."""
     # "\n" only: str.splitlines() also splits on U+2028/U+2029/U+0085, legal raw inside JSON strings.
     *terminated, last = text.split("\n")
     lines = [line.removesuffix("\r") for line in terminated]

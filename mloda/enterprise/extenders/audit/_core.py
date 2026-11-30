@@ -536,7 +536,7 @@ def _reject_aliased_paths(**named_paths: str | Path) -> None:
 
 @contextmanager
 def _flock(path: str | Path, *, exclusive: bool) -> Iterator[None]:
-    """flock `path`; a shared lock is best-effort, an exclusive one raises on OSError. No lock without fcntl, but an exclusive call still creates the file."""
+    """flock `path`: best-effort when shared, raises on OSError when exclusive. Without fcntl, only creates the file."""
     fd: int | None = None
     try:
         try:

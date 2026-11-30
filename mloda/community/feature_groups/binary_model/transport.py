@@ -546,7 +546,7 @@ class InvocationDirectory:
         try:
             shutil.rmtree(self.path, ignore_errors=True)
             if os.name == "nt":
-                # A killed launcher's child can hold the directory as its cwd for a moment.
+                # A killed launcher's child may briefly hold the directory as its cwd.
                 deadline = time.monotonic() + _WINDOWS_RMTREE_RETRY_SECONDS
                 while self.path.exists() and time.monotonic() < deadline:
                     time.sleep(0.02)

@@ -55,7 +55,7 @@ class TestOpenLineageLoadDatasetNaming:
                 "{tmp}/data.csv",
                 ("file", "{tmp}/data.csv"),
                 id="existing_absolute_path",
-                marks=pytest.mark.skipif(os.name != "posix", reason="a Windows path falls back by design"),
+                marks=pytest.mark.skipif(os.name != "posix", reason="Windows paths fall back by design"),
             ),
             pytest.param("/definitely/missing/path.csv", ("file", "/definitely/missing/path.csv"), id="missing_path"),
             pytest.param("file:///", ("fb", "file:///"), id="file_uri_root"),
