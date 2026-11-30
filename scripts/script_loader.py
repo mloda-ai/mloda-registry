@@ -1,5 +1,5 @@
-"""Shared loader for scripts/: import a sibling scripts/ module by file path, so an arbitrary cwd
-cannot break the import."""
+"""Shared helpers for scripts/: switch to UTF-8 output, and import a sibling scripts/ module by file path,
+so an arbitrary cwd cannot break the import."""
 
 from __future__ import annotations
 

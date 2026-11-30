@@ -72,8 +72,10 @@ def test_script_with_non_ascii_strings_calls_use_utf8_in_main(script: str) -> No
 
 
 def test_script_main_block_runs() -> None:
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"}
     result = subprocess.run(  # nosec
         [sys.executable, str(SCRIPTS_DIR / "verify_published_imports.py"), "--help"],
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
