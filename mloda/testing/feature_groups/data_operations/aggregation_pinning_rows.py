@@ -710,7 +710,6 @@ FRAME_AGGREGATE_PINNING = PinningTable(
         _frame_dtype_row("v__sum_2_day_window", _FRAME_BOOL, (_U, (1, 1, 1))),
         _frame_dtype_row("v__cumavg", _FRAME_I32, (_D, (2147483647.0, 1073741824.0))),
         _frame_dtype_row("v__avg_2_day_window", _FRAME_F32, (_D, (1.5, 1.75))),
-        *_frame_sweep(),
         PinningRow(
             case="precision",
             feature="v__cumsum",
@@ -718,6 +717,7 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             expected={"v__cumsum": (_I, (2**53, 2**53 + 1))},
             context=_BY_G_ORDER_O,
         ),
+        *_frame_sweep(),
     ),
 )
 

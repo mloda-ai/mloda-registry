@@ -1116,6 +1116,7 @@ mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
 regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row[25-precision-v__cumsum]
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_type_divergences_excuse_a_column
 -->
 
@@ -1162,7 +1163,7 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 |---|---|---|---|---|---|
 | Pandas | variant | `nan_as_null` | backend | `avg`, `std`, `sum`, `var` | skips NaN |
 | Pandas | variant | `nan_as_null` | backend | `count` | does not count NaN |
-| Pandas | type |  | backend | `sum` | rolling and expanding sums of an integer column come back as float64 |
+| Pandas | type |  | backend | `sum` | rolling and expanding sums of an integer or bool column come back as float64 |
 | Pandas | value |  | backend | `sum` | frame sums compute in float64, so an integer sum loses precision above 2**53 |
 | Pandas | gap |  | backend | `sum` | frame sums compute in float64, so an integer sum outside int64 or uint64 returns a float instead of raising |
 | Polars lazy | gap |  | backend | `sum` | wraps an integer sum outside int64 or uint64 instead of raising |

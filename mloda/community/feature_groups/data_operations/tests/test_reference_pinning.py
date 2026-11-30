@@ -753,7 +753,7 @@ class TestReferenceSumOverflow:
         self, reference: Callable[..., Any], group: type, row: OverflowRow
     ) -> None:
         table = arrow_table_of(TypedTestData(row.inputs))
-        with pytest.raises(OverflowError, match="int too big"):
+        with pytest.raises(OverflowError, match=r"int too (big|large)"):
             reference(group, table, make_feature_set(row.feature, **row.context))
 
 

@@ -46,7 +46,7 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
         # pandas computes an integer frame sum in float64, so 2**53 + 1 rounds to 2**53.
-        return {**super().pinned_divergences(), "17-precision-v__cumsum": {"v__cumsum": [2**53, 2**53]}}
+        return {**super().pinned_divergences(), "25-precision-v__cumsum": {"v__cumsum": [2**53, 2**53]}}
 
     @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
