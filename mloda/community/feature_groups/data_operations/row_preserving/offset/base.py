@@ -6,10 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from mloda.provider import (
-    Cause,
     DefaultOptionKeys,
-    Divergence,
-    DivergenceKind,
     FeatureChainParser,
     FeatureChainParserMixin,
     FeatureSet,
@@ -33,6 +30,7 @@ from mloda.community.feature_groups.data_operations.base import (
     is_parametric_suffix,
     op_token_value,
     option_value,
+    overflow_gap,
 )
 
 _OFFSET_TYPES = {
@@ -52,12 +50,10 @@ _PARAMETRIC_OFFSET_DESCRIPTIONS = {
 _PARAMETRIC_OFFSET_FAMILIES: tuple[str, ...] = tuple(_PARAMETRIC_OFFSET_DESCRIPTIONS)
 
 
-def _diff_overflow_gap(reason: str) -> Divergence:
-    return Divergence(kind=DivergenceKind.GAP, cause=Cause.BACKEND, subtypes=frozenset({"diff"}), reason=reason)
-
-
-DIFF_OVERFLOW_WRAPS = _diff_overflow_gap("wraps an int64 diff overflow instead of raising")
-DIFF_OVERFLOW_SQLITE_REAL = _diff_overflow_gap("turns an int64 diff overflow into REAL instead of raising")
+DIFF_OVERFLOW_WRAPS = overflow_gap(frozenset({"diff"}), "wraps an int64 diff overflow instead of raising")
+DIFF_OVERFLOW_SQLITE_REAL = overflow_gap(
+    frozenset({"diff"}), "turns an int64 diff overflow into REAL instead of raising"
+)
 
 
 def _is_supported_offset_type(value: object) -> bool:

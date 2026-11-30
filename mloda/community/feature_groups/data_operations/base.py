@@ -15,14 +15,14 @@ from mloda.community.feature_groups.data_operations.mask_utils import MASK_KEY, 
 T = TypeVar("T")
 
 
-def sum_overflow_gap(reason: str) -> Divergence:
-    """Build the GAP record for an integer sum that does not raise outside int64 or uint64."""
-    return Divergence(kind=DivergenceKind.GAP, cause=Cause.BACKEND, subtypes=frozenset({"sum"}), reason=reason)
+def overflow_gap(subtypes: frozenset[str], reason: str) -> Divergence:
+    """Build the GAP record for an integer operation that does not raise on overflow."""
+    return Divergence(kind=DivergenceKind.GAP, cause=Cause.BACKEND, subtypes=subtypes, reason=reason)
 
 
-SUM_OVERFLOW_WRAPS = sum_overflow_gap("wraps an integer sum outside int64 or uint64 instead of raising")
-SUM_OVERFLOW_UNBOUNDED = sum_overflow_gap(
-    "returns the unbounded integer sum because rows carry no integer width instead of raising"
+SUM_OVERFLOW_WRAPS = overflow_gap(frozenset({"sum"}), "wraps an integer sum outside int64 or uint64 instead of raising")
+SUM_OVERFLOW_UNBOUNDED = overflow_gap(
+    frozenset({"sum"}), "returns the unbounded integer sum because rows carry no integer width instead of raising"
 )
 
 

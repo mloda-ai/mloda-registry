@@ -178,7 +178,7 @@ def apply_pandas_mask(
     """Return a copy of a pandas DataFrame with a masked copy of *source_col* under a temp name.
 
     Returns ``(data_copy, temp_name)``. The source column and all keys are left unchanged.
-    For *agg_type* sum, min, max, first, last or mode the copy is nullable, so integer and bool sources keep their type.
+    For *agg_type* min, max, first, last or mode the masked copy keeps an integer or bool type; for sum it is widened.
     """
     from mloda.user.pandas import PandasDataFrame
 

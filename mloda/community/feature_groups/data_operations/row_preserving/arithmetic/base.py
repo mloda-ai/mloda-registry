@@ -7,10 +7,10 @@ passes its framework's ``<fw>_non_numeric_descriptor`` to the group's ``apply_ar
 
 from __future__ import annotations
 
-from mloda.provider import Cause, Divergence, DivergenceKind, FeatureChainParser, FeatureChainParserMixin
+from mloda.provider import FeatureChainParser, FeatureChainParserMixin
 from mloda.user import Feature
 
-from mloda.community.feature_groups.data_operations.base import op_token_value
+from mloda.community.feature_groups.data_operations.base import op_token_value, overflow_gap
 
 ARITHMETIC_OP_NAMES: frozenset[str] = frozenset({"add", "subtract", "multiply", "divide"})
 
@@ -18,20 +18,18 @@ ARITHMETIC_OP_NAMES: frozenset[str] = frozenset({"add", "subtract", "multiply", 
 SQL_ARITHMETIC_OPS: dict[str, str] = {"add": "+", "subtract": "-", "multiply": "*", "divide": "/"}
 
 
-def _overflow_gap(reason: str) -> Divergence:
-    return Divergence(
-        kind=DivergenceKind.GAP,
-        cause=Cause.BACKEND,
-        subtypes=frozenset({"add", "subtract", "multiply"}),
-        reason=reason,
-    )
+_ARITHMETIC_OVERFLOW_SUBTYPES = frozenset({"add", "subtract", "multiply"})
 
-
-OVERFLOW_WRAPS_OPERAND_WIDTH = _overflow_gap("wraps an integer overflow at the operand width instead of raising")
-OVERFLOW_UNBOUNDED = _overflow_gap(
-    "returns the unbounded integer result because rows carry no integer width instead of raising"
+OVERFLOW_WRAPS_OPERAND_WIDTH = overflow_gap(
+    _ARITHMETIC_OVERFLOW_SUBTYPES, "wraps an integer overflow at the operand width instead of raising"
 )
-OVERFLOW_SQLITE_REAL = _overflow_gap("keeps 64-bit integers and turns an int64 overflow into REAL instead of raising")
+OVERFLOW_UNBOUNDED = overflow_gap(
+    _ARITHMETIC_OVERFLOW_SUBTYPES,
+    "returns the unbounded integer result because rows carry no integer width instead of raising",
+)
+OVERFLOW_SQLITE_REAL = overflow_gap(
+    _ARITHMETIC_OVERFLOW_SUBTYPES, "keeps 64-bit integers and turns an int64 overflow into REAL instead of raising"
+)
 
 
 class ArithmeticOpMixin(FeatureChainParserMixin):
