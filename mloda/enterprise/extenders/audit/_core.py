@@ -799,13 +799,18 @@ class LogCoverage:
 
 
 def _fsync(path: str | Path) -> None:
-    """fsync `path`. On Windows a directory is skipped (it cannot be opened) and a file opened for writing."""
+    """fsync `path`. On Windows a directory is skipped (it cannot be opened), as is a file not openable for writing."""
     flags = os.O_RDONLY
     if sys.platform == "win32":
         if os.path.isdir(path):
             return
         flags = os.O_RDWR
-    fd = os.open(path, flags)
+    try:
+        fd = os.open(path, flags)
+    except PermissionError:
+        if sys.platform == "win32":
+            return
+        raise
     try:
         os.fsync(fd)
     finally:

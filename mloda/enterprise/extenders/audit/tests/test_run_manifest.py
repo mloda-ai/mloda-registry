@@ -420,7 +420,9 @@ class TestSealNdjsonRuns:
     def test_a_refused_first_seal_does_not_create_the_manifest_log(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
     ) -> None:
-        if not fcntl_available:
+        if fcntl_available:
+            pytest.importorskip("fcntl")
+        else:
             monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
@@ -811,6 +813,31 @@ class TestSealNdjsonRuns:
         assert file_flags == [os.O_RDWR if platform == "win32" else os.O_RDONLY]
         assert (tmp_path in [path for path, _ in opened]) == (platform != "win32")
         assert len(synced) == (1 if platform == "win32" else 2)
+
+    @pytest.mark.parametrize(
+        ("error", "returns"),
+        [(PermissionError(errno.EACCES, "denied"), True), (FileNotFoundError(errno.ENOENT, "missing"), False)],
+        ids=["permission-denied-is-skipped", "missing-propagates"],
+    )
+    def test_fsync_on_windows_skips_a_file_it_cannot_open_for_writing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError, returns: bool
+    ) -> None:
+        """A read-only file cannot be flushed on Windows: skip it, but a missing one still raises."""
+        synced: list[int] = []
+
+        def deny_open(path: str | Path, flags: int, *args: Any) -> int:
+            raise error
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(os, "open", deny_open)
+        monkeypatch.setattr(os, "fsync", synced.append)
+
+        if returns:
+            _core._fsync(tmp_path / "manifests.ndjson")
+        else:
+            with pytest.raises(FileNotFoundError):
+                _core._fsync(tmp_path / "manifests.ndjson")
+        assert synced == []
 
     @pytest.mark.parametrize("writer", _WRITERS)
     def test_append_fsync_failure_rolls_back_the_new_lines(

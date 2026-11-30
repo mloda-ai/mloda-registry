@@ -963,6 +963,8 @@ class OpenLineageExtenderTestMixin(ExtenderContractTestMixin, suite_base=True):
         # A Windows path falls back to the extender namespace by design.
         if os.name == "posix":
             assert dataset.namespace == "file"
+        else:
+            assert dataset.namespace != "file"
 
     def test_openlineage_run_all_derived_feature_reports_input_feature(self) -> None:
         client, transport = make_recording_client()

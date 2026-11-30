@@ -8,7 +8,7 @@ _ABFSS_SUFFIX = ".dfs.core.windows.net"
 
 
 def load_dataset(identity: str, fallback_namespace: str) -> tuple[str, str]:
-    """(namespace, name) for s3, gs, abfss, file URIs and absolute paths; anything else, or any
+    """(namespace, name) for s3, gs, abfss, file URIs and POSIX absolute paths; anything else, or any
     failure, is (fallback_namespace, identity). Never raises."""
     try:
         naming = _naming(identity)

@@ -43,7 +43,8 @@ def _create_unlocked(path: str | Path, flags: int, exclusive: bool) -> None:
 
 
 def _open_locked(path: str | Path, flags: int, *, exclusive: bool) -> int | None:
-    """Open and flock `path`, reopening if replaced meanwhile. None without fcntl (an exclusive create still creates)."""
+    """Open and flock `path`, reopening if replaced meanwhile. A shared lock is best effort, an exclusive one raises.
+    None without fcntl (an exclusive create still creates)."""
     if sys.platform == "win32":
         _create_unlocked(path, flags, exclusive)
         return None
