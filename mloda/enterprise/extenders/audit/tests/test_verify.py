@@ -94,6 +94,7 @@ from mloda.enterprise.extenders.audit.tests.manifest_helpers import (
     _verify_only,
     _verify_quarantine,
     _write_records,
+    _write_text_lines,
 )
 from mloda.enterprise.extenders.audit.tests.test_audit_extender import (
     _ReadSpy,
@@ -1061,6 +1062,7 @@ class TestHeadAnchor:
             datetime.fromisoformat(line["anchored_at"].removesuffix("Z"))
         assert anchor.latest() == "b" * 64
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_write_appends_to_an_existing_anchor_file_and_keeps_it_owner_only(self, tmp_path: Path) -> None:
         path = tmp_path / "anchor.ndjson"
         _rewrite_lines(path, [{"head": "a" * 64, "anchored_at": "2026-01-01T00:00:00.000000Z"}])
@@ -1201,6 +1203,7 @@ class TestHeadAnchor:
         with pytest.raises(ManifestVerificationError, match=re.escape(str(path))):
             _ndjson_anchor(path).latest()
 
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_write_fsyncs_the_anchor_file_and_its_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1804,7 +1807,7 @@ class TestMalformedNdjsonLines:
         lines = path.read_text(encoding="utf-8").splitlines()
         # Raw text: json.dumps cannot write a duplicate key.
         lines[0] = f'{{"{key}": "EVIL", {lines[0][1:]}'
-        path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+        _write_text_lines(path, lines)
         assert json.loads(lines[0])[key] != "EVIL"
 
         with pytest.raises(ManifestVerificationError):

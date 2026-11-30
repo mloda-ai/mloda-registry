@@ -90,6 +90,7 @@ from mloda.enterprise.extenders.audit.tests.manifest_helpers import (
     _truncated_log,
     _under_key,
     _write_records,
+    _write_text_lines,
 )
 from mloda.enterprise.extenders.audit.tests.test_audit_extender import (
     _POLICY_VERSION,
@@ -494,6 +495,7 @@ class TestSealNdjsonRuns:
         assert _read_lines(manifest_path) == manifests
         verify_ndjson_log(str(audit_path), str(manifest_path), signer=_signer())
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_new_manifest_file_has_owner_only_permissions(self, tmp_path: Path) -> None:
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
@@ -699,6 +701,7 @@ class TestSealNdjsonRuns:
         assert manifest_path.read_bytes() == b""
 
     @pytest.mark.parametrize("writer", _WRITERS)
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_failed_append_fsyncs_the_manifest_log_and_its_directory_after_the_rollback_truncate(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: str
     ) -> None:
@@ -1610,7 +1613,7 @@ class TestVerifyNdjsonLog:
         assert reformatted != lines[0]
         assert json.loads(reformatted) == original
         lines[0] = reformatted
-        audit_path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+        _write_text_lines(audit_path, lines)
 
         with pytest.raises(ManifestVerificationError, match="record"):
             verify_ndjson_log(audit_path, manifest_path, signer=_signer())

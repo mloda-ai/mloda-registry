@@ -180,6 +180,7 @@ class TestResolveBinary:
         with pytest.raises(BinaryNotInstalledError):
             binary.resolve_binary(PLUGIN_ID, None, env={"PATH": os.defpath}, timeout=10.0)
 
+    @pytest.mark.skipif(os.name != "posix", reason="runs a #!/bin/sh wrapper")
     def test_override_none_resolves_via_fake_module_wrapper_script(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -358,6 +359,7 @@ class TestBareOverrideLookupOnlyViaWhich:
             binary.resolve_binary(PLUGIN_ID, PLUGIN_ID, env={"PATH": os.defpath}, timeout=10.0)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="runs a #!/bin/sh wrapper")
 class TestBareOverrideResolvedAgainstGivenEnvPath:
     """A bare override name must be looked up through the ``env["PATH"]`` argument itself, not the
     parent process's own ``PATH`` (contract: Platform naming, Data handling): probing and running a

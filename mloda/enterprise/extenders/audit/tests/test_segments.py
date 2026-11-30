@@ -56,6 +56,7 @@ from mloda.enterprise.extenders.audit.tests.manifest_helpers import (
     _sha256,
     _signer,
     _snapshot,
+    _symlink_or_skip,
     _write_records,
 )
 
@@ -152,7 +153,7 @@ def _symlinked_audit(directory: Path) -> tuple[Path, Path, dict[str, Any]]:
     audit_path, manifest_path = _pending_log(directory)
     real = directory / "real-audit.ndjson"
     audit_path.rename(real)
-    audit_path.symlink_to(real)
+    _symlink_or_skip(audit_path, real)
     return audit_path, manifest_path, {}
 
 
@@ -160,7 +161,7 @@ def _symlinked_manifest(directory: Path) -> tuple[Path, Path, dict[str, Any]]:
     audit_path, manifest_path = _pending_log(directory)
     real = directory / "real-manifests.ndjson"
     manifest_path.rename(real)
-    manifest_path.symlink_to(real)
+    _symlink_or_skip(manifest_path, real)
     return audit_path, manifest_path, {}
 
 

@@ -4655,6 +4655,7 @@ class TestNdjsonAuditSink:
         lines = path.read_text(encoding="utf-8").splitlines()
         assert [json.loads(line) for line in lines] == [{"a": 1}, {"a": 2}]
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_new_file_has_owner_only_permissions(self, tmp_path: Path) -> None:
         path = tmp_path / "audit.ndjson"
         sink = NdjsonAuditSink(path)

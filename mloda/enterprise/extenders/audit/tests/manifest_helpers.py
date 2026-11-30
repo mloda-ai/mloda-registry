@@ -175,8 +175,13 @@ def _read_lines(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def _write_text_lines(path: Path, lines: Iterable[str]) -> None:
+    """Write `lines` as NDJSON with LF endings on every OS."""
+    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
+
+
 def _rewrite_lines(path: Path, objects: Iterable[Mapping[str, Any]]) -> None:
-    path.write_text("".join(json.dumps(obj, sort_keys=True) + "\n" for obj in objects), encoding="utf-8")
+    _write_text_lines(path, (json.dumps(obj, sort_keys=True) for obj in objects))
 
 
 def _append_line(path: Path, line: str | bytes) -> None:
@@ -631,12 +636,20 @@ def _snapshot(directory: Path) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in sorted(directory.iterdir())}
 
 
+def _symlink_or_skip(link: Path, target: Path) -> None:
+    """Create `link` pointing at `target`, or skip where the host lacks the symlink privilege."""
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("creating a symlink needs a privilege this host lacks")
+
+
 def _aliased(tmp_path: Path, target: Path, spelling: str) -> Path:
     """`target` itself, or a symlink to it: two spellings that resolve to the same file."""
     if spelling == "same-path":
         return target
     link = tmp_path / "aliased.ndjson"
-    link.symlink_to(target)
+    _symlink_or_skip(link, target)
     return link
 
 

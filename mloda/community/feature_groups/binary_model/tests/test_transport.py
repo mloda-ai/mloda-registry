@@ -228,7 +228,7 @@ class TestMinimalEnvironment:
 
     def test_license_file_falls_back_to_source_env_when_no_override(self) -> None:
         result = minimal_environment(source_env={"PATH": "/usr/bin", "MLODA_LICENSE_FILE": "/from/env/license.txt"})
-        assert result["MLODA_LICENSE_FILE"] == "/from/env/license.txt"
+        assert result["MLODA_LICENSE_FILE"] == str(Path("/from/env/license.txt").resolve())
 
     def test_empty_string_license_values_in_source_env_are_dropped(self) -> None:
         result = minimal_environment(source_env={"PATH": "/usr/bin", "MLODA_LICENSE_FILE": "", "MLODA_LICENSE_KEY": ""})
@@ -239,7 +239,7 @@ class TestMinimalEnvironment:
         result = minimal_environment(
             license_file="/f/license.txt", license_key="inline-key", source_env={"PATH": "/usr/bin"}
         )
-        assert result["MLODA_LICENSE_FILE"] == "/f/license.txt"
+        assert result["MLODA_LICENSE_FILE"] == str(Path("/f/license.txt").resolve())
         assert result["MLODA_LICENSE_KEY"] == "inline-key"
 
     def test_explicit_license_key_stops_inheriting_ambient_license_file(self) -> None:
@@ -299,7 +299,7 @@ class TestMinimalEnvironment:
     def test_explicit_license_file_applies_when_inherit_license_is_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MLODA_LICENSE_KEY", "ambient-key")
         result = minimal_environment(license_file="/f/license.txt", inherit_license=False)
-        assert result["MLODA_LICENSE_FILE"] == "/f/license.txt"
+        assert result["MLODA_LICENSE_FILE"] == str(Path("/f/license.txt").resolve())
         assert "MLODA_LICENSE_KEY" not in result
 
     def test_empty_explicit_license_values_suppress_ambient_license_variables(
@@ -318,6 +318,7 @@ class TestPidIsAlive:
     def test_current_pid_is_alive(self) -> None:
         assert pid_is_alive(os.getpid()) is True
 
+    @pytest.mark.skipif(os.name != "posix", reason="the helper is conservatively alive on Windows")
     def test_exited_pid_is_not_alive(self) -> None:
         assert pid_is_alive(_dead_child_pid()) is False
 
@@ -358,6 +359,7 @@ class TestInvocationDirectory:
             assert match is not None, f"unexpected directory name: {inv.path.name!r}"
             assert int(match.group(1)) == os.getpid()
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_directory_mode_is_owner_only(self, tmp_path: Path) -> None:
         with InvocationDirectory(parent=tmp_path / TEMP_PARENT_NAME) as inv:
             assert stat.S_IMODE(inv.path.stat().st_mode) == 0o700
@@ -382,6 +384,7 @@ class TestInvocationDirectory:
                 pass
         assert not parent.exists()
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_parent_created_by_the_class_has_owner_only_mode(self, tmp_path: Path) -> None:
         parent = tmp_path / TEMP_PARENT_NAME
         assert not parent.exists()
@@ -782,6 +785,7 @@ class TestInvocationDirectory:
             assert sibling.exists() is kept
         assert queried_pids == ([] if pid_kind == "own" else [pid])
 
+    @pytest.mark.skipif(os.name != "posix", reason="simulates Windows on a POSIX host")
     def test_windows_directory_is_owned_before_it_is_created(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -800,6 +804,7 @@ class TestInvocationDirectory:
             pass
         assert owned_at_mkdir == [True]
 
+    @pytest.mark.skipif(os.name != "posix", reason="simulates Windows on a POSIX host")
     def test_windows_mkdir_failure_is_unavailable_and_leaves_no_owned_path(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -847,6 +852,7 @@ class TestInvocationDirectory:
         assert closed == [_PARENT_HANDLE]
         assert list(parent.iterdir()) == []
 
+    @pytest.mark.skipif(os.name != "posix", reason="simulates Windows on a POSIX host")
     def test_windows_non_oserror_from_mkdir_propagates_unchanged(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
