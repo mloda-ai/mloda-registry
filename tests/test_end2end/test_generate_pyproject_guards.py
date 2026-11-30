@@ -656,6 +656,7 @@ def test_write_mode_writes_license_copies_idempotently(
 
     assert gen.main() == 0
     out = capsys.readouterr().out
+    assert f"  ✓ {pkg_path}/pyproject.toml" in out.splitlines(), out
     for name, source in copies.items():
         assert (pkg_dir / name).read_bytes() == _LICENSE_SOURCE_FILES[source]
         assert f"  ✓ {pkg_path}/{name}" in out.splitlines(), out

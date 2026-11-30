@@ -86,7 +86,7 @@ def write_gdpdu(folder: Path) -> None:
         for account, sign in ((konto, ""), (gegen, "" if gegen.startswith("4") else "-")):
             n += 1
             out.append(f"{n};{account};{sign}{_german(amount)};{booked};{booked};{text}")
-    (folder / "GL.txt").write_text("\n".join(out) + "\n", encoding="cp1252")
+    (folder / "GL.txt").write_text("\n".join(out) + "\n", encoding="cp1252", newline="\n")
 
 
 if __name__ == "__main__":

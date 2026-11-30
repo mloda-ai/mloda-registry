@@ -13,7 +13,7 @@ import re
 import runpy
 import sys
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 CONFIG_DIR = Path("config")
@@ -725,14 +725,15 @@ def generate_pyproject(
             lines.append(f"{quote_toml_basic_string(label, key=True)} = {quote_toml_basic_string(value)}")
         lines.append("")
 
+    # Configured paths are POSIX strings, so count parts the same way on every OS
+    depth = len(PurePosixPath(pkg_config["path"]).parts)
+
     # Setuptools config - infer meta-package from workspace_deps
     if "workspace_deps" in pkg_config:
         lines.append("[tool.setuptools]")
         lines.append("packages = []")
     else:
         # Calculate relative path from package dir to repo root
-        pkg_path = Path(pkg_config["path"])
-        depth = len(pkg_path.parts)
         rel_path = "/".join([".."] * depth)
 
         # Wheel boundaries come from the configured layout, not the released set: see
@@ -759,8 +760,6 @@ def generate_pyproject(
 
     # UV sources for workspace deps
     # Also add mloda-testing for top-level packages that get it from defaults
-    pkg_path = Path(pkg_config["path"])
-    depth = len(pkg_path.parts)
     gets_default_dev_deps = not skips_default_optional_dependencies(pkg_name)
 
     if "workspace_deps" in pkg_config:
@@ -917,7 +916,7 @@ def validate_license_sources(packages: dict[str, dict[str, Any]]) -> None:
     for pkg_name, pkg_config in packages.items():
         for source in license_copies(pkg_config).values():
             if not source.is_file():
-                raise ValueError(f"{pkg_name}: license source {source} is missing")
+                raise ValueError(f"{pkg_name}: license source {source.as_posix()} is missing")
 
 
 def main() -> int:
@@ -942,27 +941,27 @@ def main() -> int:
             if pyproject_path.exists():
                 current_content = pyproject_path.read_text(encoding="utf-8")
                 if current_content != expected_content:
-                    errors.append(f"{pyproject_path}: out of date")
+                    errors.append(f"{pyproject_path.as_posix()}: out of date")
             else:
-                errors.append(f"{pyproject_path}: missing")
+                errors.append(f"{pyproject_path.as_posix()}: missing")
         else:
             # Ensure parent directory exists
             pyproject_path.parent.mkdir(parents=True, exist_ok=True)
             pyproject_path.write_text(expected_content, encoding="utf-8")
             updated.append(str(pyproject_path))
-            print(f"  ✓ {pyproject_path}")
+            print(f"  ✓ {pyproject_path.as_posix()}")
 
         for name, source in license_copies(pkg_config).items():
             destination = Path(pkg_config["path"]) / name
             if args.check:
                 if not destination.exists():
-                    errors.append(f"{destination}: missing")
+                    errors.append(f"{destination.as_posix()}: missing")
                 elif destination.read_bytes() != source.read_bytes():
-                    errors.append(f"{destination}: out of date")
+                    errors.append(f"{destination.as_posix()}: out of date")
             elif not destination.exists() or destination.read_bytes() != source.read_bytes():
                 destination.write_bytes(source.read_bytes())
                 license_copies_written += 1
-                print(f"  ✓ {destination}")
+                print(f"  ✓ {destination.as_posix()}")
 
     # Handle workspace members
     workspace_ok, workspace_msg = update_workspace_members(packages, check=args.check)
