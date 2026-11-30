@@ -69,6 +69,13 @@ def _resample_sweep() -> Iterator[PinningRow]:
 
 _A4 = ("a",) * 4
 
+# a string column holding None whose second partition holds only None
+_NONE_BUCKET_INPUTS: dict[str, tuple[DataType, tuple[object, ...]]] = {
+    "p": (_S, ("a", "a", "a", "a", "a", "b")),
+    "ts": (_TS, (_t(8, 10), _t(8, 20), _t(8, 30), _t(8, 40), _t(8, 50), _t(8, 15))),
+    "v": (_S, ("b", "a", None, "c", "b", None)),
+}
+
 RESAMPLE_PINNING = PinningTable(
     operation="resample",
     rules=RESAMPLE_RULES,
@@ -376,6 +383,19 @@ RESAMPLE_PINNING = PinningTable(
                 "ts": (_TS, (_t(8), _t(8))),
                 "p__resample_1_hour_sum": (DataType.INT64, (2, 2)),
             },
+        ),
+        *(
+            _row(
+                "none",
+                f"v__resample_1_hour_{agg}",
+                _NONE_BUCKET_INPUTS,
+                {
+                    "p": (_S, ("a", "b")),
+                    "ts": (_TS, (_t(8), _t(8))),
+                    f"v__resample_1_hour_{agg}": (_S, values),
+                },
+            )
+            for agg, values in (("min", ("a", None)), ("max", ("c", None)))
         ),
         *_resample_sweep(),
     ),

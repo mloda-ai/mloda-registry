@@ -22,6 +22,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     apply_null_safe_agg,
     coerce_count_dtype,
     null_safe_groupby,
+    restore_object_strings,
     widen_source,
 )
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
@@ -90,16 +91,23 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
         for spec in aggs:
             source_col = spec.source_col
             frame = data
-            if spec.agg in ("sum", "mean"):
+            string_cast = False
+            if spec.agg in ("sum", "mean", "min", "max"):
                 # Widen into a helper column: data is shared and the source may be a key.
-                source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
-                frame = data[keys].assign(**{source_col: widen_source(data[spec.source_col], spec.agg)})
+                original = data[spec.source_col]
+                widened = widen_source(original, spec.agg)
+                string_cast = spec.agg in ("min", "max") and widened is not original
+                if spec.agg in ("sum", "mean") or string_cast:
+                    source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
+                    frame = data[keys].assign(**{source_col: widened})
             grouped = null_safe_groupby(frame, keys, source_col)
             part = (
                 apply_null_safe_agg(grouped, PANDAS_AGG_FUNCS[spec.agg], spec.agg)
                 .rename(spec.feature_name)
                 .reset_index()
             )
+            if string_cast:
+                part[spec.feature_name] = restore_object_strings(part[spec.feature_name])
             coerce_count_dtype(part, spec.feature_name, spec.agg)
 
             if result is None:

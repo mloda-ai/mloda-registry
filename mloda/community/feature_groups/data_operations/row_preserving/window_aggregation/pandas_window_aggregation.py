@@ -13,13 +13,13 @@ from mloda.community.feature_groups.data_operations.helper_columns import unique
 from mloda.community.feature_groups.data_operations.mask_utils import apply_pandas_mask
 from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
-    WIDENED_AGG_TYPES,
     apply_null_safe_agg,
     coerce_count_dtype,
     coerce_spread_dtype,
     compute_mode_winners,
     null_safe_groupby,
     restore_dtype,
+    restore_object_strings,
     widen_source,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
@@ -111,12 +111,17 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
 
         data = data.copy()
         agg_source = source_col
-        if agg_type in WIDENED_AGG_TYPES:
+        original = data[source_col]
+        widened = widen_source(original, agg_type)
+        string_cast = agg_type in ("min", "max") and widened is not original
+        if widened is not original:
             agg_source = unique_helper_name("__mloda_sum_source__", set(data.columns) | {feature_name})
-            data[agg_source] = widen_source(data[source_col], agg_type)
+            data[agg_source] = widened
 
         grouped = null_safe_groupby(data, partition_by, agg_source)
         result_series = apply_null_safe_agg(grouped, pandas_func, agg_type, method="transform")
+        if string_cast:
+            result_series = restore_object_strings(result_series)
 
         if agg_source != source_col:
             data = data.drop(columns=[agg_source])

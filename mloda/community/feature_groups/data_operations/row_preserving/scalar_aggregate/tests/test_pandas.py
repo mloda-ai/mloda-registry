@@ -18,6 +18,7 @@ from mloda.testing.feature_groups.data_operations.helpers import calculate_with,
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
+    PandasObjectStringTestMixin,
     PandasTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregate.scalar_aggregate import (
@@ -62,3 +63,13 @@ class TestPandasScalarAggregateNullableInt(PandasNullableIntTestMixin, TestPanda
         assert str(column.dtype) == expected_dtype
         if values[0] is None:
             assert column.isna().all()
+
+
+class TestPandasScalarAggregateObjectString(PandasObjectStringTestMixin, TestPandasScalarAggregate):
+    """Runs the scalar_aggregate suite on object string storage."""
+
+    @pytest.mark.parametrize(("agg_type", "expected"), [("min", "a"), ("max", "c")])
+    def test_min_max_over_an_object_string_column_broadcasts_the_string(self, agg_type: str, expected: str) -> None:
+        data = pd.DataFrame({"v": pd.Series(["b", "a", None, "c", "b"], dtype=object)})
+        result = calculate_with(self.implementation_class(), data, make_feature_set(f"v__{agg_type}_scalar"))
+        assert result[f"v__{agg_type}_scalar"].tolist() == [expected] * 5

@@ -347,3 +347,38 @@ class TestComputeModeWinnersAllNull:
 
         assert result["region"].tolist() == ["A", "B"]
         assert result["value__mode_agg"].isna().all()
+
+
+class TestPandasAggregationObjectStringMinMax:
+    """min and max over an object string source keep an object result with None nulls."""
+
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    def test_min_max_over_an_object_string_column_gives_an_object_result(self, agg_type: str) -> None:
+        feature_name = f"v__{agg_type}_agg"
+        data = pd.DataFrame(
+            {
+                "g": ["a", "a", "a", "a", "a", "b"],
+                "v": pd.Series(["b", "a", None, "c", "b", None], dtype=object),
+            }
+        )
+        result = calculate_with(PandasAggregation, data, make_feature_set(feature_name, ["g"]))
+        result = result.sort_values("g").reset_index(drop=True)
+        assert result[feature_name].dtype == object
+        assert result[feature_name].tolist() == [("a" if agg_type == "min" else "c"), None]
+        assert result[feature_name].iloc[1] is None
+
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    def test_masked_min_max_over_an_object_string_column_gives_an_object_result(self, agg_type: str) -> None:
+        feature_name = f"v__{agg_type}_agg"
+        data = pd.DataFrame(
+            {
+                "g": ["a", "a", "a", "b", "b"],
+                "v": pd.Series(["b", "a", None, "c", None], dtype=object),
+                "c": ["X", "X", "X", "Y", "Y"],
+            }
+        )
+        fs = make_feature_set(feature_name, ["g"], mask=("c", "equal", "X"))
+        result = calculate_with(PandasAggregation, data, fs).sort_values("g").reset_index(drop=True)
+        assert result[feature_name].dtype == object
+        assert result[feature_name].tolist() == [("a" if agg_type == "min" else "b"), None]
+        assert result[feature_name].iloc[1] is None
