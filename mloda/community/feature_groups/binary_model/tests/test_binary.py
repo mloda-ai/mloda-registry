@@ -413,10 +413,9 @@ class TestVersionMustBeSemVer:
             "version_empty",
             "version_no_second_token",
             "version_non_ascii_digits",
-            "version_crlf",
             "version_unicode_line_separator",
         ],
-        ids=["not_semver", "empty", "no_second_token", "non_ascii_digits", "crlf", "unicode_line_separator"],
+        ids=["not_semver", "empty", "no_second_token", "non_ascii_digits", "unicode_line_separator"],
     )
     def test_non_semver_version_is_unavailable(self, mode: str) -> None:
         with pytest.raises(BinaryNotRunnableError) as excinfo:
@@ -432,6 +431,12 @@ class TestVersionMustBeSemVer:
         )
         assert resolved.capabilities.version == "0.0.1-rc.1+build.5"
 
+    def test_crlf_terminated_version_line_is_accepted(self) -> None:
+        resolved = binary.resolve_binary(
+            "faulty_binary", [*FAULTY_CMD, "--mode", "version_crlf"], env={"PATH": os.defpath}, timeout=10.0
+        )
+        assert resolved.capabilities.version == "0.0.1"
+
 
 @pytest.mark.parametrize(
     "text, expected",
@@ -444,6 +449,11 @@ class TestVersionMustBeSemVer:
         pytest.param("a\nb\n", ["a", "b"], id="two_lines"),
         pytest.param("a\n\n", ["a", ""], id="trailing_blank_line_kept"),
         pytest.param("", [], id="empty_text"),
+        pytest.param("a\r\n", ["a"], id="crlf_terminator_dropped"),
+        pytest.param("a\r\nb\r\n", ["a", "b"], id="two_crlf_lines"),
+        pytest.param("a\r\n\r\n", ["a", ""], id="crlf_trailing_blank_line_kept"),
+        pytest.param("a\rb\n", ["a\rb"], id="interior_carriage_return_kept"),
+        pytest.param("a\r", ["a\r"], id="lone_trailing_carriage_return_kept"),
     ],
 )
 def test_split_output_lines_drops_one_trailing_empty_element(text: str, expected: list[str]) -> None:

@@ -36,14 +36,22 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _create_unlocked(path: str | Path, flags: int, exclusive: bool) -> None:
+    """Create the file the lock would have created."""
+    if exclusive and flags & os.O_CREAT:
+        os.close(os.open(path, flags, 0o600))
+
+
 def _open_locked(path: str | Path, flags: int, *, exclusive: bool) -> int | None:
     """Open and flock `path`, reopening if it was replaced meanwhile. A shared lock is best effort, an exclusive one
-    raises. None without fcntl."""
+    raises. None without fcntl, but an exclusive create still creates the file."""
     if sys.platform == "win32":
+        _create_unlocked(path, flags, exclusive)
         return None
     try:
         import fcntl
     except ImportError:
+        _create_unlocked(path, flags, exclusive)
         return None
     while True:
         fd = os.open(path, flags, 0o600)
@@ -73,11 +81,13 @@ def _append_records(path: str | Path, records: Sequence[Mapping[str, Any]], *, s
     data = b"".join(_canonical_json(record) + b"\n" for record in records)
     if not data:
         return
+    # O_BINARY: the Windows CRT would otherwise turn each newline into CRLF.
+    binary = getattr(os, "O_BINARY", 0)
     fd = None
     if shared_lock:
-        fd = _open_locked(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, exclusive=False)
+        fd = _open_locked(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | binary, exclusive=False)
     if fd is None:
-        fd = os.open(path, (os.O_RDWR if shared_lock else os.O_WRONLY) | os.O_APPEND | os.O_CREAT, 0o600)
+        fd = os.open(path, (os.O_RDWR if shared_lock else os.O_WRONLY) | os.O_APPEND | os.O_CREAT | binary, 0o600)
     try:
         written = os.write(fd, data)
         if written <= 0 or written < len(data):

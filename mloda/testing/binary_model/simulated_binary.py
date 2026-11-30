@@ -653,8 +653,8 @@ def _emit_error(code: int, message: str, reason: str | None = None) -> None:
 
 
 def _reconfigure_streams_utf8_lf() -> None:
-    """All text the binary writes is UTF-8 with `\\n` line endings regardless of platform locale
-    (contract: Invocation). Guarded with a broad ``except`` since ``sys.stdout``/``sys.stderr`` may
+    """This reference binary writes UTF-8 with `\\n` line endings regardless of platform locale (not a
+    contract requirement: readers accept CRLF). Guarded with a broad ``except`` since ``sys.stdout``/``sys.stderr`` may
     have been replaced by something without a ``reconfigure`` method (e.g. under test capture)."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)

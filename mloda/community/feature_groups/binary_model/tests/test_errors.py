@@ -352,10 +352,11 @@ def test_error_from_exit_matches_reported_code_after_many_kib_of_diagnostics() -
 
 def test_error_from_exit_matches_reported_code_with_crlf_line_ending() -> None:
     """A CRLF-terminated error line still maps to its reported class (contract: Errors)."""
-    stderr = json.dumps({"code": 5, "message": "malformed input"}).encode("utf-8") + b"\r\n"
-    exc = error_from_exit(5, stderr)
+    line = json.dumps({"code": 5, "message": "malformed input"})
+    exc = error_from_exit(5, line.encode("utf-8") + b"\r\n")
     assert isinstance(exc, DataError)
     assert exc.message == "malformed input"
+    assert exc.stderr_excerpt == line
 
 
 def test_error_from_exit_truncates_a_long_message_on_a_utf8_character_boundary() -> None:
@@ -382,6 +383,10 @@ def test_last_non_empty_stderr_line_skips_trailing_blank_lines() -> None:
     assert contract.last_non_empty_stderr_line(b"one\ntwo\n\n\n") == "two"
 
 
+def test_last_non_empty_stderr_line_drops_the_carriage_return_of_a_crlf_line() -> None:
+    assert contract.last_non_empty_stderr_line(b"one\r\ntwo\r\n") == "two"
+
+
 def test_last_non_empty_stderr_line_only_scans_the_trailing_64_kib_tail() -> None:
     """A final line longer than the 64 KiB tail window is cut to exactly that window's length, a
     single ASCII line with no embedded newline (contract: Data handling)."""
@@ -403,6 +408,10 @@ def test_stderr_excerpt_keeps_only_the_last_max_lines_in_original_order() -> Non
 
 def test_stderr_excerpt_skips_blank_lines() -> None:
     assert contract.stderr_excerpt(b"one\n\n  \ntwo\n\n", 5) == "one\ntwo"
+
+
+def test_stderr_excerpt_drops_the_carriage_return_of_crlf_lines() -> None:
+    assert contract.stderr_excerpt(b"one\r\ntwo\r\n", 5) == "one\ntwo"
 
 
 def test_stderr_excerpt_splits_on_newline_only() -> None:

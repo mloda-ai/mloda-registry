@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import sys
 from collections import Counter
 from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
@@ -535,7 +536,7 @@ def _reject_aliased_paths(**named_paths: str | Path) -> None:
 
 @contextmanager
 def _flock(path: str | Path, *, exclusive: bool) -> Iterator[None]:
-    """flock `path`; a shared lock is best-effort, an exclusive one raises on OSError. No lock without fcntl."""
+    """flock `path`; a shared lock is best-effort, an exclusive one raises on OSError. No lock without fcntl, but an exclusive call still creates the file."""
     fd: int | None = None
     try:
         try:
@@ -796,7 +797,13 @@ class LogCoverage:
 
 
 def _fsync(path: str | Path) -> None:
-    fd = os.open(path, os.O_RDONLY)
+    """fsync `path`. On Windows a directory is skipped (it cannot be opened) and a file opened for writing."""
+    flags = os.O_RDONLY
+    if sys.platform == "win32":
+        if os.path.isdir(path):
+            return
+        flags = os.O_RDWR
+    fd = os.open(path, flags)
     try:
         os.fsync(fd)
     finally:

@@ -414,9 +414,12 @@ class TestSealNdjsonRuns:
 
         assert _snapshot(tmp_path) == before
 
+    @pytest.mark.parametrize("fcntl_available", [True, False], ids=["fcntl", "no-fcntl"])
     def test_a_refused_first_seal_does_not_create_the_manifest_log(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
     ) -> None:
+        if not fcntl_available:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
         _cap(monkeypatch)
@@ -758,6 +761,34 @@ class TestSealNdjsonRuns:
         assert manifest_path in fsynced
         assert manifest_path.parent in fsynced
 
+    @pytest.mark.parametrize("platform", ["win32", "linux"])
+    def test_fsync_opens_a_file_for_the_platform_and_skips_a_directory_on_windows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+    ) -> None:
+        """Windows flushes a file through a writable handle and cannot open a directory at all."""
+        target = tmp_path / "manifests.ndjson"
+        target.write_bytes(b"x")
+        real_open = os.open
+        opened: list[tuple[Path, int]] = []
+        synced: list[int] = []
+
+        def spy_open(path: str | Path, flags: int, *args: Any) -> int:
+            opened.append((Path(path), flags))
+            # A directory cannot be opened on a Windows host; hand back a file descriptor in its place.
+            return real_open(target if Path(path) == tmp_path else path, flags, *args)
+
+        monkeypatch.setattr(sys, "platform", platform)
+        monkeypatch.setattr(os, "open", spy_open)
+        monkeypatch.setattr(os, "fsync", synced.append)
+
+        _core._fsync(target)
+        _core._fsync(tmp_path)
+
+        file_flags = [flags for path, flags in opened if path == target]
+        assert file_flags == [os.O_RDWR if platform == "win32" else os.O_RDONLY]
+        assert (tmp_path in [path for path, _ in opened]) == (platform != "win32")
+        assert len(synced) == (1 if platform == "win32" else 2)
+
     @pytest.mark.parametrize("writer", _WRITERS)
     def test_append_fsync_failure_rolls_back_the_new_lines(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: str
@@ -921,8 +952,14 @@ class TestSealNdjsonRuns:
 
         assert manifest_path.read_bytes() == before
 
-    def test_nothing_pending_on_a_fresh_manifest_path_leaves_an_empty_log(self, tmp_path: Path) -> None:
-        pytest.importorskip("fcntl")  # The lock creates the log; where fcntl is missing there is none.
+    @pytest.mark.parametrize("fcntl_available", [True, False], ids=["fcntl", "no-fcntl"])
+    def test_nothing_pending_on_a_fresh_manifest_path_leaves_an_empty_log(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
+    ) -> None:
+        if fcntl_available:
+            pytest.importorskip("fcntl")
+        else:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
         _write_records(audit_path, [_record(None, 1), _record(None, 2)])

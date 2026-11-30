@@ -4735,6 +4735,26 @@ class TestNdjsonAuditSink:
 
         assert path.read_bytes() == b'{"a": 1}\n'
 
+    @pytest.mark.parametrize("shared_lock", [True, False], ids=["shared-lock", "plain"])
+    def test_the_file_is_opened_in_binary_mode_where_the_platform_defines_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shared_lock: bool
+    ) -> None:
+        fake_binary = 0x40000000
+        monkeypatch.setattr(os, "O_BINARY", fake_binary, raising=False)
+        real_open = os.open
+        flags_seen: list[int] = []
+
+        def spy_open(path: str | Path, flags: int, mode: int = 0o777) -> int:
+            flags_seen.append(flags)
+            return real_open(path, flags & ~fake_binary, mode)
+
+        monkeypatch.setattr(os, "open", spy_open)
+
+        _append_records(tmp_path / "audit.ndjson", [{"a": 1}], shared_lock=shared_lock)
+
+        assert flags_seen
+        assert all(flags & fake_binary for flags in flags_seen)
+
     def test_short_write_raises_os_error_naming_the_path(self, tmp_path: Path) -> None:
         path = tmp_path / "audit.ndjson"
         sink = NdjsonAuditSink(path)

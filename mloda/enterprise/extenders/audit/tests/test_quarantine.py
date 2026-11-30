@@ -908,7 +908,14 @@ class TestQuarantineDamagedLines:
 
         assert _snapshot(tmp_path) == {}
 
-    def test_audit_file_is_repaired_before_anything_was_sealed(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("fcntl_available", [True, False], ids=["fcntl", "no-fcntl"])
+    def test_audit_file_is_repaired_before_anything_was_sealed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
+    ) -> None:
+        if fcntl_available:
+            pytest.importorskip("fcntl")
+        else:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path, manifest_path = tmp_path / "audit.ndjson", tmp_path / "manifests.ndjson"
         _write_records(audit_path, [_record("run-a", 1), _record("run-b", 2)])
         clean = audit_path.read_bytes()

@@ -19,6 +19,7 @@ Limits:
   Ed25519 needs a new key_id. A log that began under an HMAC key still needs that retired key in `previous_signers` on
   every verifying host, so its verifier holds an HMAC secret. Distributing the public key is out of scope. A
   KMS-backed signer plugs in through the unchanged `ManifestSigner` protocol.
+- On Windows, directory entries are not flushed (file data is).
 - Records without a usable run_id and unsealed runs sit outside every seal (verify_ndjson_log_coverage counts them).
 - One manifest log per audit file; sealers serialise on flock (POSIX), but not at all where fcntl is missing, so
   concurrent sealers, rotations and recoveries then race. `previous_signers` verifies manifests a retired key sealed
