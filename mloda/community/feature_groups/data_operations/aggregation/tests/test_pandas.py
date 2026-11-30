@@ -350,7 +350,8 @@ class TestComputeModeWinnersAllNull:
 
 
 class TestPandasAggregationObjectStringMinMax:
-    """min and max over an object string source keep an object result with None nulls."""
+    """min and max over an object string source keep an object result with None nulls; standalone, as the full
+    suite on object storage fails an unrelated zero-row key type check."""
 
     @pytest.mark.parametrize("agg_type", ["min", "max"])
     def test_min_max_over_an_object_string_column_gives_an_object_result(self, agg_type: str) -> None:
