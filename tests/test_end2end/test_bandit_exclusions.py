@@ -8,6 +8,7 @@ one, bandit appends its built-in defaults (.svn, CVS, .eggs, ...) bare."""
 from __future__ import annotations
 
 import configparser
+import os
 import shlex
 from pathlib import Path
 from typing import Any
@@ -97,6 +98,11 @@ def _discover(targets: list[str], config_file: Path | None) -> Any:
     return mgr
 
 
+def _scanned(mgr: Any) -> set[str]:
+    """The scan list with os.sep normalised to "/" (bandit joins with os.sep on Windows; "./" stays intact)."""
+    return {path.replace(os.sep, "/") for path in mgr.files_list}
+
+
 def _configured_exclude_dirs() -> list[str]:
     """The [tool.bandit] exclude_dirs entries declared in the repo pyproject.toml."""
     entries: list[str] = loads_toml(_PYPROJECT.read_text(encoding="utf-8"))["tool"]["bandit"]["exclude_dirs"]
@@ -108,7 +114,7 @@ def test_gate_scans_the_verify_build_scripts(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.chdir(_REPO_ROOT)
     mgr = _discover(["scripts"], _PYPROJECT)
     expected = {"scripts/verify_builds.py", "scripts/verify_build_floor.py", "scripts/verify_common.py"}
-    missing = expected - set(mgr.files_list)
+    missing = expected - _scanned(mgr)
     dropped = [path for path in mgr.excluded_files if path.endswith(".py")]
     assert not missing, (
         f"the bandit gate never scans {sorted(missing)}: an exclude_dirs entry matches them as a plain "
@@ -128,7 +134,7 @@ def test_gate_scans_the_verify_build_scripts_in_walk_form(monkeypatch: pytest.Mo
     dropped = set(targets) & set(mgr.excluded_files)
     assert not dropped, f'an exclude_dirs entry matches the "./"-prefixed form the gate produces: {sorted(dropped)}'
     # bandit re-anchors explicit file targets under "." before adding them to files_list.
-    missing = {"./" + target for target in targets} - set(mgr.files_list)
+    missing = {"./" + target for target in targets} - _scanned(mgr)
     assert not missing, (
         f"the verify scripts never landed in the scan list: {sorted(missing)} (files_list: {mgr.files_list})"
     )
@@ -168,7 +174,7 @@ def test_build_output_exclusion_comes_from_the_pyproject_config(monkeypatch: pyt
     assert target in with_config.excluded_files, f"{target} must be excluded by the pyproject bandit config"
 
     without_config = _discover([target], None)
-    assert "./" + target in without_config.files_list, (
+    assert "./" + target in _scanned(without_config), (
         f"{target} is already excluded without the pyproject config; this guard no longer proves the "
         "config carries the build-output exclusion"
     )
@@ -192,7 +198,7 @@ def test_paths_merely_containing_a_default_name_stay_scanned(monkeypatch: pytest
     mgr = _discover(targets, _PYPROJECT)
     dropped = set(targets) & set(mgr.excluded_files)
     assert not dropped, f"paths merely containing a default name were dropped from the scan: {sorted(dropped)}"
-    missing = {"./" + target for target in targets} - set(mgr.files_list)
+    missing = {"./" + target for target in targets} - _scanned(mgr)
     assert not missing, f"lookalike paths never landed in the scan list: {sorted(missing)}"
 
 
