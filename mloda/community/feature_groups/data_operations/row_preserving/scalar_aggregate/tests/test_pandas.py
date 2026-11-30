@@ -67,3 +67,15 @@ class TestPandasScalarAggregateNullableInt(PandasNullableIntTestMixin, TestPanda
 
 class TestPandasScalarAggregateObjectString(PandasObjectStringTestMixin, TestPandasScalarAggregate):
     """Runs the scalar_aggregate suite on object string storage."""
+
+
+class TestPandasScalarNullMinMaxDtype:
+    """A null min or max over a zoned timestamp column keeps the column dtype."""
+
+    @pytest.mark.parametrize("agg_type", ["min", "max"])
+    def test_null_result_keeps_the_zoned_timestamp_dtype(self, agg_type: str) -> None:
+        feature_name = f"v__{agg_type}_scalar"
+        data = pd.DataFrame({"v": pd.Series([None, None], dtype="datetime64[us, UTC]")})
+        result = calculate_with(PandasScalarAggregate, data, make_feature_set(feature_name))
+        assert result[feature_name].dtype == data["v"].dtype
+        assert result[feature_name].isna().all()

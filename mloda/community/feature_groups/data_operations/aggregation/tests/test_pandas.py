@@ -18,10 +18,15 @@ from mloda.community.feature_groups.data_operations.aggregation.pandas_aggregati
 from mloda.testing.feature_groups.data_operations.aggregation.aggregation import (
     AggregationTestBase,
 )
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.helpers import (
+    calculate_with,
+    make_feature_set,
+    make_multi_feature_set,
+)
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
+    PandasObjectStringTestMixin,
     PandasTestMixin,
 )
 from mloda.testing.typed_data import TypedTestData
@@ -349,9 +354,8 @@ class TestComputeModeWinnersAllNull:
         assert result["value__mode_agg"].isna().all()
 
 
-class TestPandasAggregationObjectStringMinMax:
-    """min and max over an object string source keep an object result with None nulls; standalone, as the full
-    suite on object storage fails an unrelated zero-row key type check."""
+class TestPandasAggregationObjectString(PandasObjectStringTestMixin, TestPandasAggregation):
+    """Runs the aggregation suite on object string storage."""
 
     @pytest.mark.parametrize("agg_type", ["min", "max"])
     def test_min_max_over_an_object_string_column_gives_an_object_result(self, agg_type: str) -> None:
@@ -383,3 +387,14 @@ class TestPandasAggregationObjectStringMinMax:
         assert result[feature_name].dtype == object
         assert result[feature_name].tolist() == [("a" if agg_type == "min" else "b"), None]
         assert result[feature_name].iloc[1] is None
+
+    def test_several_features_in_one_group_computation_keep_an_object_key(self) -> None:
+        data = pd.DataFrame(
+            {"g": pd.Series(["a", None, "a", "b"], dtype=object), "v": pd.Series([1, 2, 3, 4], dtype="int64")}
+        )
+        fs = make_multi_feature_set([("v__sum_agg", {"partition_by": ["g"]}), ("v__max_agg", {"partition_by": ["g"]})])
+        result = calculate_with(PandasAggregation, data, fs)
+        assert result["g"].dtype == object
+        by_key = {key: (s, m) for key, s, m in zip(result["g"], result["v__sum_agg"], result["v__max_agg"])}
+        assert by_key == {"a": (4, 3), None: (2, 2), "b": (4, 4)}
+        assert [key for key in result["g"] if key is None] == [None]

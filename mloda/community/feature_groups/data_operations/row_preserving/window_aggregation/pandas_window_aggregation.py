@@ -85,9 +85,9 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
             data, agg_source = apply_pandas_mask(
                 data, source_col, mask_spec, taken={feature_name}, keep_integer=agg_type == "sum"
             )
-            result = cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by)
+            result = cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by, source_col)
             return result.drop(columns=[agg_source])
-        return cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by)
+        return cls._compute_unmasked(data, feature_name, agg_source, partition_by, agg_type, order_by, source_col)
 
     @classmethod
     def _compute_unmasked(
@@ -98,6 +98,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         partition_by: list[str],
         agg_type: str,
         order_by: str | None,
+        column: str,
     ) -> pd.DataFrame:
         if agg_type == "mode":
             return cls._compute_mode(data, feature_name, source_col, partition_by)
@@ -112,7 +113,7 @@ class PandasWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         data = data.copy()
         agg_source = source_col
         original = data[source_col]
-        widened = widen_source(original, agg_type)
+        widened = widen_source(original, agg_type, column)
         string_cast = agg_type in ("min", "max") and widened is not original
         if widened is not original:
             agg_source = unique_helper_name("__mloda_sum_source__", set(data.columns) | {feature_name})

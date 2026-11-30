@@ -64,7 +64,7 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             data = data.copy()
         col = data[agg_source]
 
-        col = widen_source(col, agg_type)
+        col = widen_source(col, agg_type, source_col)
         if agg_type == "sum":
             result = col.sum(min_count=1)
         elif agg_type == "min":
@@ -100,6 +100,9 @@ class PandasScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             # A nullable source keeps its dtype for sum, min, max and gives Float64 otherwise, null or not.
             dtype = col.dtype if agg_type in ("sum", "min", "max") else pd.Float64Dtype()
             result = pd.Series(result, index=data.index, dtype=dtype)
+        elif agg_type in ("min", "max") and pd.isna(result):
+            # An all-null or empty source: the column itself is the typed null result.
+            result = col
         elif result is pd.NA:
             # A null scalar would broadcast as object.
             result = pd.Series(float("nan"), index=data.index, dtype="float64")

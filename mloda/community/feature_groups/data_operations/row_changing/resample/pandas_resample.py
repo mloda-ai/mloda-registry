@@ -22,6 +22,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     apply_null_safe_agg,
     coerce_count_dtype,
     null_safe_groupby,
+    restore_object_keys,
     restore_object_strings,
     widen_source,
 )
@@ -95,7 +96,7 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
             if spec.agg in ("sum", "mean", "min", "max"):
                 # Widen into a helper column: data is shared and the source may be a key.
                 original = data[spec.source_col]
-                widened = widen_source(original, spec.agg)
+                widened = widen_source(original, spec.agg, spec.source_col)
                 string_cast = spec.agg in ("min", "max") and widened is not original
                 if spec.agg in ("sum", "mean") or string_cast:
                     source_col = unique_helper_name("__mloda_agg_source__", set(data.columns) | {spec.feature_name})
@@ -117,4 +118,5 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
                 result[spec.feature_name] = part[spec.feature_name].array
 
         assert result is not None
+        restore_object_keys(result, data, partition_by)
         return result

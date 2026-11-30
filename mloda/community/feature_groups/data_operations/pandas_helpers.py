@@ -128,11 +128,19 @@ def sum_source(series: Any) -> Any:
 WIDENED_AGG_TYPES = frozenset({"sum", "avg", "mean", "median", *_DDOF_BY_AGG_TYPE})
 
 
-def widen_source(series: Any, agg_type: str) -> Any:
-    """*series* prepared for *agg_type*: sums to sum dtype, float aggs to float64, min/max object strings to string."""
+def widen_source(series: Any, agg_type: str, column: str | None = None) -> Any:
+    """*series* prepared for *agg_type*: sums, float aggs and min/max strings widened, mixed min/max objects rejected."""
     if agg_type in ("min", "max"):
-        if pd.api.types.is_object_dtype(series.dtype) and pd.api.types.infer_dtype(series, skipna=True) == "string":
-            return series.astype("string")
+        if pd.api.types.is_object_dtype(series.dtype):
+            kind = pd.api.types.infer_dtype(series, skipna=True)
+            if kind == "string":
+                return series.astype("string")
+            if kind in ("mixed", "mixed-integer"):
+                name = series.name if column is None else column
+                raise ValueError(
+                    f"Aggregation type '{agg_type}' does not support column '{name}': it mixes value types "
+                    f"(inferred '{kind}'). Cast the column to one type first."
+                )
         return series
     if agg_type == "sum":
         return sum_source(series)
@@ -144,6 +152,13 @@ def widen_source(series: Any, agg_type: str) -> Any:
 def restore_object_strings(series: Any) -> Any:
     """*series* as object with None for nulls, undoing the min/max string cast."""
     return series.astype(object).where(series.notna(), None)
+
+
+def restore_object_keys(result: Any, source: Any, keys: list[str]) -> None:
+    """Restore object dtype in place on string keys of *result*: pandas reads an object string group key back as str."""
+    for key in keys:
+        if source[key].dtype == object and isinstance(result[key].dtype, pd.StringDtype):
+            result[key] = restore_object_strings(result[key])
 
 
 def restore_dtype(column: Any, dtype: Any) -> Any:

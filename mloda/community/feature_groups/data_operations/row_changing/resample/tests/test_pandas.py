@@ -19,6 +19,7 @@ from mloda.testing.feature_groups.data_operations.base import declares_nan_as_nu
 from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
+    PandasObjectStringTestMixin,
     PandasTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.row_changing.resample.resample import (
@@ -56,9 +57,8 @@ class TestPandasResampleNullableInt(PandasNullableIntTestMixin, TestPandasResamp
     """Runs the resample suite on nullable pandas int columns."""
 
 
-class TestPandasResampleObjectStringMinMax:
-    """min and max over an object string source keep an object result with None nulls; standalone, as the full
-    suite on object storage fails an unrelated zero-row key type check."""
+class TestPandasResampleObjectString(PandasObjectStringTestMixin, TestPandasResample):
+    """Runs the resample suite on object string storage."""
 
     @pytest.mark.parametrize(("agg_type", "expected"), [("min", ["a", None]), ("max", ["c", None])])
     def test_min_max_over_an_object_string_column_gives_an_object_result(
