@@ -10,8 +10,9 @@ _ABFSS_SUFFIX = ".dfs.core.windows.net"
 
 
 def load_dataset(identity: str, fallback_namespace: str) -> tuple[str, str]:
-    """(namespace, name) for s3, gs, abfss, file URIs and absolute local paths (POSIX, or a Windows drive path as `/C:/...`); anything else, or any
-    failure, is (fallback_namespace, identity). Never raises."""
+    """(namespace, name) for s3, gs, abfss, file URIs and absolute local paths (POSIX or Windows drive).
+
+    Anything else, or any failure, is (fallback_namespace, identity). Never raises."""
     try:
         naming = _naming(identity)
     except Exception:
@@ -34,7 +35,7 @@ def _naming(identity: str) -> DatasetNaming | None:
             return None
         if identity.startswith("/"):
             return LocalFileSystem(path=identity)
-        # Windows drive path as the file URI path; a drive root, bare drive and drive-relative path fall back.
+        # Drive roots, bare drives and drive-relative paths fall back.
         if re.match(r"[A-Za-z]:[\\/]", identity) and identity[2:].strip("/\\"):
             return LocalFileSystem(path="/" + identity.replace("\\", "/"))
         return None

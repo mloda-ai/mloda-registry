@@ -71,6 +71,8 @@ class TestOpenLineageLoadDatasetNaming:
             pytest.param("C:\\data/x.csv", ("file", "/C:/data/x.csv"), id="windows_path_mixed_separators"),
             pytest.param("C:\\", ("fb", "C:\\"), id="windows_drive_root_backslash"),
             pytest.param("C:/", ("fb", "C:/"), id="windows_drive_root_slash"),
+            pytest.param("C:\\\\", ("fb", "C:\\\\"), id="windows_drive_root_double_separator"),
+            pytest.param("1:\\x", ("fb", "1:\\x"), id="windows_non_letter_drive"),
             pytest.param("C:", ("fb", "C:"), id="windows_bare_drive"),
             pytest.param("C:data.csv", ("fb", "C:data.csv"), id="windows_drive_relative"),
             pytest.param("\\\\server\\share\\x.csv", ("fb", "\\\\server\\share\\x.csv"), id="windows_unc"),
