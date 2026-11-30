@@ -464,6 +464,8 @@ def _rotate(
                         _carry_pending(audit_path, out, end, skip, skip, final=True)
                         out.flush()
                         os.fsync(out.fileno())
+                        # Windows cannot rename an open file.
+                        out.close()
                         os.chmod(audit_temp, stat.S_IMODE(os.stat(audit_path).st_mode))
                         manifest_temp = _stage_genesis(manifest_path, genesis)
                         temps.append(manifest_temp)

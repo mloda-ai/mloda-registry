@@ -56,6 +56,7 @@ from mloda.enterprise.extenders.audit.tests.manifest_helpers import (
     _sha256,
     _signer,
     _snapshot,
+    _symlink_or_skip,
     _write_records,
 )
 
@@ -152,7 +153,7 @@ def _symlinked_audit(directory: Path) -> tuple[Path, Path, dict[str, Any]]:
     audit_path, manifest_path = _pending_log(directory)
     real = directory / "real-audit.ndjson"
     audit_path.rename(real)
-    audit_path.symlink_to(real)
+    _symlink_or_skip(audit_path, real)
     return audit_path, manifest_path, {}
 
 
@@ -160,7 +161,7 @@ def _symlinked_manifest(directory: Path) -> tuple[Path, Path, dict[str, Any]]:
     audit_path, manifest_path = _pending_log(directory)
     real = directory / "real-manifests.ndjson"
     manifest_path.rename(real)
-    manifest_path.symlink_to(real)
+    _symlink_or_skip(manifest_path, real)
     return audit_path, manifest_path, {}
 
 
@@ -211,6 +212,31 @@ class TestSegmentRotation:
         assert _archive(audit_path).read_bytes() == audit_before
         assert _archive(manifest_path).read_bytes() == manifest_before
         assert audit_path.exists() and manifest_path.exists()
+
+    def test_the_staged_audit_file_is_closed_before_it_replaces_the_live_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Windows refuses to rename a file that is still open."""
+        audit_path, manifest_path = _pending_log(tmp_path)
+        real_stage_temp, real_swap_in = _segments._stage_temp, _segments._swap_in
+        staged: dict[str, Any] = {}
+        closed_at_swap: dict[str, bool] = {}
+
+        def spy_stage_temp(live: str | Path) -> Any:
+            out, temp = real_stage_temp(live)
+            staged[temp] = out
+            return out, temp
+
+        def spy_swap_in(temp: str, live: str | Path) -> None:
+            closed_at_swap[Path(live).name] = staged[temp].closed
+            real_swap_in(temp, live)
+
+        monkeypatch.setattr(_segments, "_stage_temp", spy_stage_temp)
+        monkeypatch.setattr(_segments, "_swap_in", spy_swap_in)
+
+        _rotate_segment(audit_path, manifest_path)
+
+        assert closed_at_swap[audit_path.name] is True
 
     def test_a_second_rotation_archives_under_the_next_number_and_keeps_the_first_archive(self, tmp_path: Path) -> None:
         audit_path, manifest_path = _pending_log(tmp_path)

@@ -180,6 +180,7 @@ class TestResolveBinary:
         with pytest.raises(BinaryNotInstalledError):
             binary.resolve_binary(PLUGIN_ID, None, env={"PATH": os.defpath}, timeout=10.0)
 
+    @pytest.mark.skipif(os.name != "posix", reason="runs a #!/bin/sh wrapper")
     def test_override_none_resolves_via_fake_module_wrapper_script(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -243,10 +244,9 @@ class TestResolveBinary:
     def test_capabilities_line_split_tolerates_non_lf_line_content(self, mode: str) -> None:
         """The capabilities parser splits output via ``contract.split_output_lines``, the same
         "one line" notion as the conformance kit's own
-        ``test_capabilities_prints_single_json_object_no_license_required`` check: split on
-        ``b"\\n"`` only (contract: Capabilities). ``unicode_line_separator`` puts a raw U+2028
-        inside a tolerated unknown extra value, which must not be treated as a second line.
-        ``crlf`` is a regression guard for a ``\\r\\n``-terminated line, also accepted."""
+        ``test_capabilities_prints_single_json_object_no_license_required`` check (contract: Capabilities).
+        ``unicode_line_separator`` puts a raw U+2028 inside a tolerated unknown extra value, which must not be
+        treated as a second line. ``\\r\\n`` is one terminator, so the ``crlf`` line is accepted too."""
         resolved = binary.resolve_binary(
             "faulty_binary", [*FAULTY_CMD, "--mode", mode], env={"PATH": os.defpath}, timeout=10.0
         )
@@ -358,6 +358,7 @@ class TestBareOverrideLookupOnlyViaWhich:
             binary.resolve_binary(PLUGIN_ID, PLUGIN_ID, env={"PATH": os.defpath}, timeout=10.0)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="runs a #!/bin/sh wrapper")
 class TestBareOverrideResolvedAgainstGivenEnvPath:
     """A bare override name must be looked up through the ``env["PATH"]`` argument itself, not the
     parent process's own ``PATH`` (contract: Platform naming, Data handling): probing and running a
@@ -413,10 +414,9 @@ class TestVersionMustBeSemVer:
             "version_empty",
             "version_no_second_token",
             "version_non_ascii_digits",
-            "version_crlf",
             "version_unicode_line_separator",
         ],
-        ids=["not_semver", "empty", "no_second_token", "non_ascii_digits", "crlf", "unicode_line_separator"],
+        ids=["not_semver", "empty", "no_second_token", "non_ascii_digits", "unicode_line_separator"],
     )
     def test_non_semver_version_is_unavailable(self, mode: str) -> None:
         with pytest.raises(BinaryNotRunnableError) as excinfo:
@@ -432,6 +432,12 @@ class TestVersionMustBeSemVer:
         )
         assert resolved.capabilities.version == "0.0.1-rc.1+build.5"
 
+    def test_crlf_terminated_version_line_is_accepted(self) -> None:
+        resolved = binary.resolve_binary(
+            "faulty_binary", [*FAULTY_CMD, "--mode", "version_crlf"], env={"PATH": os.defpath}, timeout=10.0
+        )
+        assert resolved.capabilities.version == "0.0.1"
+
 
 @pytest.mark.parametrize(
     "text, expected",
@@ -444,6 +450,11 @@ class TestVersionMustBeSemVer:
         pytest.param("a\nb\n", ["a", "b"], id="two_lines"),
         pytest.param("a\n\n", ["a", ""], id="trailing_blank_line_kept"),
         pytest.param("", [], id="empty_text"),
+        pytest.param("a\r\n", ["a"], id="crlf_terminator_dropped"),
+        pytest.param("a\r\nb\r\n", ["a", "b"], id="two_crlf_lines"),
+        pytest.param("a\r\n\r\n", ["a", ""], id="crlf_trailing_blank_line_kept"),
+        pytest.param("a\rb\n", ["a\rb"], id="interior_carriage_return_kept"),
+        pytest.param("a\r", ["a\r"], id="lone_trailing_carriage_return_kept"),
     ],
 )
 def test_split_output_lines_drops_one_trailing_empty_element(text: str, expected: list[str]) -> None:

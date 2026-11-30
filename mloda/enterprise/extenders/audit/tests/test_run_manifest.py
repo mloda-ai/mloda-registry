@@ -43,6 +43,7 @@ from mloda.enterprise.extenders.audit import (
     RunNotPendingError,
     TeeAuditSink,
     _core,
+    _records,
     manifest_hash,
     quarantine_damaged_lines,
     quarantine_from_rotation_entry,
@@ -90,6 +91,7 @@ from mloda.enterprise.extenders.audit.tests.manifest_helpers import (
     _truncated_log,
     _under_key,
     _write_records,
+    _write_text_lines,
 )
 from mloda.enterprise.extenders.audit.tests.test_audit_extender import (
     _POLICY_VERSION,
@@ -414,9 +416,14 @@ class TestSealNdjsonRuns:
 
         assert _snapshot(tmp_path) == before
 
+    @pytest.mark.parametrize("fcntl_available", [True, False], ids=["fcntl", "no-fcntl"])
     def test_a_refused_first_seal_does_not_create_the_manifest_log(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
     ) -> None:
+        if fcntl_available:
+            pytest.importorskip("fcntl")
+        else:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
         _cap(monkeypatch)
@@ -491,6 +498,7 @@ class TestSealNdjsonRuns:
         assert _read_lines(manifest_path) == manifests
         verify_ndjson_log(str(audit_path), str(manifest_path), signer=_signer())
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_new_manifest_file_has_owner_only_permissions(self, tmp_path: Path) -> None:
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
@@ -696,6 +704,7 @@ class TestSealNdjsonRuns:
         assert manifest_path.read_bytes() == b""
 
     @pytest.mark.parametrize("writer", _WRITERS)
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_failed_append_fsyncs_the_manifest_log_and_its_directory_after_the_rollback_truncate(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: str
     ) -> None:
@@ -757,6 +766,78 @@ class TestSealNdjsonRuns:
 
         assert manifest_path in fsynced
         assert manifest_path.parent in fsynced
+
+    @pytest.mark.parametrize(
+        ("flags", "exclusive", "creates"),
+        [
+            (os.O_RDWR | os.O_CREAT, True, True),
+            (os.O_RDWR | os.O_CREAT, False, False),
+            (os.O_RDONLY, False, False),
+        ],
+        ids=["exclusive-create", "shared-create", "read-only-missing"],
+    )
+    def test_open_locked_without_a_lock_only_creates_for_an_exclusive_create(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: int, exclusive: bool, creates: bool
+    ) -> None:
+        """Windows has no flock: no descriptor comes back and only an exclusive create makes the file."""
+        target = tmp_path / "manifests.ndjson"
+        monkeypatch.setattr(sys, "platform", "win32")
+
+        assert _records._open_locked(target, flags, exclusive=exclusive) is None
+        assert target.exists() is creates
+
+    @pytest.mark.parametrize("platform", ["win32", "linux"])
+    def test_fsync_opens_a_file_for_the_platform_and_skips_a_directory_on_windows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+    ) -> None:
+        """Windows fsyncs a file via a writable handle and cannot open a directory."""
+        target = tmp_path / "manifests.ndjson"
+        target.write_bytes(b"x")
+        real_open = os.open
+        opened: list[tuple[Path, int]] = []
+        synced: list[int] = []
+
+        def spy_open(path: str | Path, flags: int, *args: Any) -> int:
+            opened.append((Path(path), flags))
+            # Windows cannot open a directory; substitute a file.
+            return real_open(target if Path(path) == tmp_path else path, flags, *args)
+
+        monkeypatch.setattr(sys, "platform", platform)
+        monkeypatch.setattr(os, "open", spy_open)
+        monkeypatch.setattr(os, "fsync", synced.append)
+
+        _core._fsync(target)
+        _core._fsync(tmp_path)
+
+        file_flags = [flags for path, flags in opened if path == target]
+        assert file_flags == [os.O_RDWR if platform == "win32" else os.O_RDONLY]
+        assert (tmp_path in [path for path, _ in opened]) == (platform != "win32")
+        assert len(synced) == (1 if platform == "win32" else 2)
+
+    @pytest.mark.parametrize(
+        ("error", "returns"),
+        [(PermissionError(errno.EACCES, "denied"), True), (FileNotFoundError(errno.ENOENT, "missing"), False)],
+        ids=["permission-denied-is-skipped", "missing-propagates"],
+    )
+    def test_fsync_on_windows_skips_a_file_it_cannot_open_for_writing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError, returns: bool
+    ) -> None:
+        """A read-only file cannot be flushed on Windows: skip it, but a missing one still raises."""
+        synced: list[int] = []
+
+        def deny_open(path: str | Path, flags: int, *args: Any) -> int:
+            raise error
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(os, "open", deny_open)
+        monkeypatch.setattr(os, "fsync", synced.append)
+
+        if returns:
+            _core._fsync(tmp_path / "manifests.ndjson")
+        else:
+            with pytest.raises(FileNotFoundError):
+                _core._fsync(tmp_path / "manifests.ndjson")
+        assert synced == []
 
     @pytest.mark.parametrize("writer", _WRITERS)
     def test_append_fsync_failure_rolls_back_the_new_lines(
@@ -921,8 +1002,14 @@ class TestSealNdjsonRuns:
 
         assert manifest_path.read_bytes() == before
 
-    def test_nothing_pending_on_a_fresh_manifest_path_leaves_an_empty_log(self, tmp_path: Path) -> None:
-        pytest.importorskip("fcntl")  # The lock creates the log; where fcntl is missing there is none.
+    @pytest.mark.parametrize("fcntl_available", [True, False], ids=["fcntl", "no-fcntl"])
+    def test_nothing_pending_on_a_fresh_manifest_path_leaves_an_empty_log(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
+    ) -> None:
+        if fcntl_available:
+            pytest.importorskip("fcntl")
+        else:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path = tmp_path / "audit.ndjson"
         manifest_path = tmp_path / "manifests.ndjson"
         _write_records(audit_path, [_record(None, 1), _record(None, 2)])
@@ -1573,7 +1660,7 @@ class TestVerifyNdjsonLog:
         assert reformatted != lines[0]
         assert json.loads(reformatted) == original
         lines[0] = reformatted
-        audit_path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+        _write_text_lines(audit_path, lines)
 
         with pytest.raises(ManifestVerificationError, match="record"):
             verify_ndjson_log(audit_path, manifest_path, signer=_signer())

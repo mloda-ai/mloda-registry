@@ -731,6 +731,7 @@ class TestSealIndex:
         warnings = [r for r in caplog.records if r.name == _AUDIT_LOGGER and r.levelno == logging.WARNING]
         assert [r.getMessage() for r in warnings] == ["seal_index_path is ignored: sqlite3 is not available"]
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_the_index_file_is_created_with_owner_only_permissions(self, tmp_path: Path) -> None:
         _, _, index_path = _indexed_log(tmp_path / "live", 1)
 

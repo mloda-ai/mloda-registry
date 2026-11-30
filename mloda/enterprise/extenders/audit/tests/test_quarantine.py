@@ -74,6 +74,7 @@ from mloda.enterprise.extenders.audit.tests.manifest_helpers import (
     _spans,
     _successor_log,
     _summary,
+    _symlink_or_skip,
     _torn,
     _torn_manifest_log,
     _trace,
@@ -331,6 +332,7 @@ class TestQuarantineDamagedLines:
         assert (entry["sha256"], entry["length"]) == (_sha256(big), len(big))
         assert _verify_quarantine(_trace(tmp_path), _signer()) is not None
 
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_new_trace_file_has_owner_only_permissions(self, tmp_path: Path) -> None:
         audit_path, manifest_path, _ = _damaged_log(tmp_path)
 
@@ -407,6 +409,7 @@ class TestQuarantineDamagedLines:
         entries = _read_lines(_trace(tmp_path))
         assert len(removed) == len(entries) == 3
 
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_failed_trace_append_to_an_existing_trace_log_fsyncs_it_and_its_directory_after_the_rollback_truncate(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -454,6 +457,7 @@ class TestQuarantineDamagedLines:
         assert events.index("truncate") < events.index("fsync-trace")
         assert events.index("truncate") < events.index("fsync-trace-dir")
 
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_failed_trace_append_to_a_new_trace_log_fsyncs_its_directory_after_the_rollback_unlink(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -908,7 +912,14 @@ class TestQuarantineDamagedLines:
 
         assert _snapshot(tmp_path) == {}
 
-    def test_audit_file_is_repaired_before_anything_was_sealed(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("fcntl_available", [True, False], ids=["fcntl", "no-fcntl"])
+    def test_audit_file_is_repaired_before_anything_was_sealed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fcntl_available: bool
+    ) -> None:
+        if fcntl_available:
+            pytest.importorskip("fcntl")
+        else:
+            monkeypatch.setitem(sys.modules, "fcntl", None)
         audit_path, manifest_path = tmp_path / "audit.ndjson", tmp_path / "manifests.ndjson"
         _write_records(audit_path, [_record("run-a", 1), _record("run-b", 2)])
         clean = audit_path.read_bytes()
@@ -964,6 +975,7 @@ class TestQuarantineDamagedLines:
         assert _snapshot(tmp_path) == before
 
     @pytest.mark.parametrize("mode", [0o600, 0o640], ids=["owner-only", "group-readable"])
+    @pytest.mark.skipif(os.name != "posix", reason="asserts POSIX permission bits")
     def test_rewritten_audit_file_keeps_its_permission_bits_and_leaves_no_temporary_file(
         self, tmp_path: Path, mode: int
     ) -> None:
@@ -1053,6 +1065,7 @@ class TestQuarantineDamagedLines:
         assert len(removed) == len(_read_lines(_trace(tmp_path))) == 3
 
     @_both_recoveries
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_trace_is_fsynced_before_any_file_is_modified_and_the_manifest_and_its_directory_after_the_cut(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recovery: _Recovery
     ) -> None:
@@ -1111,7 +1124,7 @@ class TestQuarantineDamagedLines:
             quarantine_path = f"./{target}"
         if spelling == "symlink":
             quarantine_path = tmp_path / "trace-link.ndjson"
-            quarantine_path.symlink_to(tmp_path / target)
+            _symlink_or_skip(quarantine_path, tmp_path / target)
         before = _snapshot(tmp_path)
 
         with pytest.raises(ValueError) as excinfo:
@@ -1131,7 +1144,7 @@ class TestQuarantineDamagedLines:
         _insert_line(real_audit, 3, b"[]\n")
         damaged = real_audit.read_bytes()
         link = tmp_path / "audit-link.ndjson"
-        link.symlink_to(real_audit)
+        _symlink_or_skip(link, real_audit)
 
         removed = _quarantine(tmp_path, link, manifest_path)
 
@@ -1214,6 +1227,7 @@ class TestQuarantineDamagedLines:
         finally:
             os.close(fd)
 
+    @pytest.mark.skipif(os.name != "posix", reason="Windows cannot fsync a directory")
     def test_quarantine_fsyncs_the_manifest_log_and_its_directory_after_truncating(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
