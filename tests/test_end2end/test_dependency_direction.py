@@ -602,6 +602,32 @@ def _files_with_import(root_dir: Path, predicate: Callable[[ast.AST], bool], inc
     ]
 
 
+_ZONEINFO_IMPORT_ROOT = "zoneinfo"
+_TZDATA_ON_WINDOWS = "tzdata; sys_platform == 'win32'"
+
+
+def _zoneinfo_importing_packages(packages: dict[str, dict[str, Any]]) -> set[str]:
+    """Names of configured packages that own a runtime (non-test) module importing ``zoneinfo``."""
+    owners: set[str] = set()
+    for name, cfg in packages.items():
+        path = cfg["path"]
+        nested = [other["path"] for other in packages.values() if other["path"].startswith(path + "/")]
+        for rel_path in _files_with_import(_REPO_ROOT / path, lambda n: _is_import_of(n, _ZONEINFO_IMPORT_ROOT)):
+            full = f"{path}/{rel_path.as_posix()}"
+            if not any(full.startswith(inner + "/") for inner in nested):
+                owners.add(name)
+    return owners
+
+
+def test_packages_importing_zoneinfo_declare_tzdata_on_windows() -> None:
+    """Windows ships no zoneinfo, so every package with a runtime zoneinfo import depends on tzdata there."""
+    packages = load_toml(_PACKAGES_CONFIG)["packages"]
+    owners = _zoneinfo_importing_packages(packages)
+    assert {"mloda-community-frame-aggregate", "mloda-testing"} <= owners, f"zoneinfo importers not found: {owners}"
+    missing = sorted(name for name in owners if _TZDATA_ON_WINDOWS not in packages[name].get("dependencies", []))
+    assert missing == [], f"packages importing zoneinfo must declare {_TZDATA_ON_WINDOWS!r} in dependencies: {missing}"
+
+
 _PLUGIN_PACKAGES = ("mloda.community", "mloda.enterprise")
 
 

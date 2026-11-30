@@ -24,12 +24,12 @@ import pytest
 
 from tests.toml_loader import load_toml
 from tests.tox_ini import split_factor_condition
+from tests.uv_lock import locked_version
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TOX_INI = _REPO_ROOT / "tox.ini"
 _CI_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yaml"
 _PACKAGES_TOML = _REPO_ROOT / "config" / "packages.toml"
-_UV_LOCK = _REPO_ROOT / "uv.lock"
 
 _PYTEST = "pytest"
 _MYPY_LINUX = "mypy --strict --platform linux"
@@ -429,14 +429,6 @@ def _pyarrow14_uv_line(prefix: tuple[str, ...]) -> tuple[int, list[str]]:
     return found[0]
 
 
-def _locked_version(name: str) -> str:
-    match = re.search(
-        rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', _UV_LOCK.read_text(encoding="utf-8"), re.MULTILINE
-    )
-    assert match is not None, f"uv.lock does not lock {name}"
-    return match.group(1)
-
-
 def test_pyarrow14_env_pins_the_declared_pyarrow_floor() -> None:
     """``deps`` pins pyarrow exactly to the lowest floor the data-operation packages declare."""
     floor = _data_operations_pyarrow_floor()
@@ -478,7 +470,7 @@ def test_pyarrow14_env_installs_under_constraints_exported_from_uv_lock() -> Non
 
 
 def test_pyarrow14_constrained_install_names_only_locked_packages_without_versions() -> None:
-    """The install line pins nothing itself, installs pytest, pytest-xdist and pytz, and names only locked packages."""
+    """The install line pins nothing itself and names only locked packages."""
     install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
     line = _pyarrow14_commands_pre()[install_index]
     assert _uv_option_values(install, "-e") == ["."], (
@@ -496,11 +488,36 @@ def test_pyarrow14_constrained_install_names_only_locked_packages_without_versio
             names.append(token)
     bare = [name for name in names if re.fullmatch(r"[A-Za-z0-9_.-]+", name)]
     assert names and bare == names, f"pyarrow14 'uv pip install' must name bare packages only, has {names}"
-    assert set(names) == {"pytest", "pytest-xdist", "pytz"}, (
-        f"pyarrow14 'uv pip install' must install exactly pytest, pytest-xdist and pytz, has {names}"
+    assert set(names) == {"pytest", "pytest-xdist", "pytz", "tzdata"}, (
+        f"pyarrow14 'uv pip install' must install exactly pytest, pytest-xdist, pytz and tzdata, has {names}"
     )
     for name in names:
-        _locked_version(name)
+        locked_version(name)
+
+
+def test_pyarrow14_downloads_the_timezone_database_after_install_and_points_pytest_at_it() -> None:
+    """commands_pre runs scripts/pyarrow_tzdb.py on a directory after the install, and setenv exports that directory."""
+    install_index, _ = _pyarrow14_uv_line(("uv", "pip", "install"))
+    pre = _pyarrow14_commands_pre()
+    found = [
+        (i, shlex.split(line))
+        for i, line in enumerate(pre)
+        if shlex.split(line)[:2] == ["python", "scripts/pyarrow_tzdb.py"]
+    ]
+    assert len(found) == 1, (
+        f"pyarrow14 commands_pre needs exactly one 'python scripts/pyarrow_tzdb.py <dir>' line, has {pre}"
+    )
+    index, tokens = found[0]
+    assert index > install_index, f"pyarrow14 must run pyarrow_tzdb.py after the install: {pre}"
+    assert len(tokens) == 3, f"pyarrow14 pyarrow_tzdb.py line takes exactly one directory: {pre[index]}"
+    setenv = {}
+    for line in _pyarrow14_section().get("setenv", "").splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            setenv[key.strip()] = value.strip()
+    assert setenv.get("MLODA_PYARROW_TZDB") == tokens[2], (
+        f"pyarrow14 setenv MLODA_PYARROW_TZDB must equal the pyarrow_tzdb.py directory {tokens[2]!r}, has {setenv}"
+    )
 
 
 def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:
