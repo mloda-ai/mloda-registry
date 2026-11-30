@@ -21,8 +21,8 @@ requires-python = ">=3.11,<3.15"
 dev = ["mloda-testing[pyarrow]", "pytest>=9.0.3"]
 python_dict = []
 polars = ["polars>=1.21"]
-pandas = ["pandas"]
-all = ["polars>=1.21", "pandas"]
+pandas = ["pandas>=3"]
+all = ["polars>=1.21", "pandas>=3"]
 
 [project.urls]
 Homepage = "https://mloda.ai"

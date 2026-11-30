@@ -128,7 +128,7 @@ keywords = ["aggregation", "group-by"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/aggregation"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=2"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=2", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-rank]
@@ -137,7 +137,7 @@ keywords = ["rank", "window-functions"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/rank"
 published = true
-optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-offset]
@@ -146,7 +146,7 @@ keywords = ["lag", "lead", "window-functions"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/offset"
 published = true
-optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-window-aggregation]
@@ -155,7 +155,7 @@ keywords = ["window-functions", "aggregation"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/window_aggregation"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-frame-aggregate]
@@ -164,7 +164,7 @@ keywords = ["rolling-window", "window-functions"]
 dependencies = ["mloda-community-data-operations>={version}", "tzdata; sys_platform == 'win32'"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate"
 published = true
-optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.38"], pandas = ["pandas>=2.2"], all = ["pyarrow>=14.0.1", "polars>=1.38", "pandas>=2.2", "duckdb<3"] }
+optional_dependencies = { sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.38"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.38", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-scalar-aggregate]
@@ -173,7 +173,7 @@ keywords = ["aggregation"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=2.1"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=2.1", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-scalar-arithmetic]
@@ -182,7 +182,7 @@ keywords = ["arithmetic"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-point-arithmetic]
@@ -191,7 +191,7 @@ keywords = ["arithmetic"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-datetime]
@@ -200,7 +200,7 @@ keywords = ["datetime", "time-series"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/datetime"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-string]
@@ -209,7 +209,7 @@ keywords = ["string-operations", "text"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/string"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=2", "pyarrow>=14.0.1"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=2", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3", "pyarrow>=14.0.1"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-binning]
@@ -218,7 +218,7 @@ keywords = ["binning", "discretization"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/binning"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-percentile]
@@ -227,7 +227,7 @@ keywords = ["percentile", "quantile"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/percentile"
 published = true
-optional_dependencies = { python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-time-bucketization]
@@ -236,7 +236,7 @@ keywords = ["time-bucketing", "time-series"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/time_bucketization"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=2"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=2", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-ffill]
@@ -245,7 +245,7 @@ keywords = ["forward-fill", "imputation", "time-series"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/ffill"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-ema]
@@ -254,7 +254,7 @@ keywords = ["exponential-moving-average", "time-series"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/ema"
 published = true
-optional_dependencies = { python_dict = [], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["polars>=1.21", "pandas"] }
+optional_dependencies = { python_dict = [], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["polars>=1.21", "pandas>=3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-sessionization]
@@ -263,7 +263,7 @@ keywords = ["sessionization", "time-series"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/sessionization"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-resample]
@@ -272,7 +272,7 @@ keywords = ["resampling", "time-series"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_changing/resample"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 [packages.mloda-community-lookup]
@@ -281,7 +281,7 @@ keywords = ["lookup", "mapping", "code-lists"]
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/lookup"
 published = true
-optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas", "duckdb<3"] }
+optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.0.1"], python_dict = [], duckdb = ["duckdb<3", "pyarrow>=14.0.1"], polars = ["polars>=1.21"], pandas = ["pandas>=3"], all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"] }
 entry_point_groups = ["mloda.feature_groups"]
 
 # --- Experimental ---

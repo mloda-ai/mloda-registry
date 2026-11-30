@@ -32,19 +32,9 @@ _CORE_MIRRORED_BACKENDS = {"duckdb", "sqlite"}
 # frame-aggregate: time-window rolling_*_by rejects null values below polars 1.38.
 _POLARS_FLOOR_OVERRIDES: dict[str, str] = {"mloda-community-frame-aggregate": ">=1.38"}
 
-# Per-package pandas floors above mloda core's.
-# frame-aggregate: its time-window results are wrong on pandas 2.0.
-# time-bucketization: Series.dt.unit / dt.as_unit need pandas 2.
-# aggregation: on pandas 1.5 the zero-row mode result has the wrong type.
-# string: on pandas 1.5 `.str` rejects pyarrow-backed strings.
-# scalar-aggregate: before pandas 2.1 a bool scalar sum does not widen to UINT64.
-_PANDAS_FLOOR_OVERRIDES: dict[str, str] = {
-    "mloda-community-frame-aggregate": ">=2.2",
-    "mloda-community-time-bucketization": ">=2",
-    "mloda-community-aggregation": ">=2",
-    "mloda-community-string": ">=2",
-    "mloda-community-scalar-aggregate": ">=2.1",
-}
+# The data-operations leaves require pandas 3 and CI runs pandas 3 only; on pandas 2 min and max over an
+# object string or date column holding None raise.
+_PANDAS_FLOOR: SpecifierSet = SpecifierSet(">=3")
 
 # Extra packages a backend's extra may carry besides the backend itself, per package.
 # string: pandas upper/lower cast non-pyarrow string storage to string[pyarrow] for simple case mapping.
@@ -144,23 +134,17 @@ def test_leaf_package_extras_match_registered_backends(package_name: str, entry:
                     f"(mloda core's pyarrow extra floor), got {specifier}"
                 )
         if backend == "pandas":
-            pandas_override = _PANDAS_FLOOR_OVERRIDES.get(package_name)
-            pandas_expected = (
-                SpecifierSet(pandas_override) if pandas_override is not None else _CORE_PANDAS_REQUIREMENT.specifier
-            )
-            # A bare core extra has no floor to compare against.
-            if pandas_override is not None and any(s.operator == ">=" for s in _CORE_PANDAS_REQUIREMENT.specifier):
-                assert _min_version(pandas_expected) >= _min_version(_CORE_PANDAS_REQUIREMENT.specifier), (
-                    f"{package_name}: pandas floor override {pandas_expected} must not be below mloda core's floor "
-                    f"({_CORE_PANDAS_REQUIREMENT.specifier})"
-                )
             for dep in deps:
                 if _dep_name(dep) == "pandas":
                     specifier = Requirement(dep).specifier
-                    source = f"override for {package_name}" if pandas_override else "mloda core's pandas extra"
-                    assert specifier == pandas_expected, (
-                        f"{package_name}: pandas extra must require {pandas_expected} ({source}), got {specifier}"
+                    assert specifier == _PANDAS_FLOOR, (
+                        f"{package_name}: pandas extra must require {_PANDAS_FLOOR}, got {specifier}"
                     )
+            if any(s.operator == ">=" for s in _CORE_PANDAS_REQUIREMENT.specifier):
+                assert _min_version(_PANDAS_FLOOR) >= _min_version(_CORE_PANDAS_REQUIREMENT.specifier), (
+                    f"{package_name}: pandas floor {_PANDAS_FLOOR} must not be below mloda core's floor "
+                    f"({_CORE_PANDAS_REQUIREMENT.specifier})"
+                )
         if backend == "polars":
             override = _POLARS_FLOOR_OVERRIDES.get(package_name)
             expected = SpecifierSet(override) if override is not None else _CORE_POLARS_REQUIREMENT.specifier

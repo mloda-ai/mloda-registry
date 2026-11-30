@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import contextlib
 from typing import Any
 
 import pytest
-from packaging.version import Version
 
 pytest.importorskip("pandas")
 
@@ -28,9 +26,6 @@ from mloda.testing.feature_groups.data_operations.row_preserving.lookup.lookup i
     LookupTestBase,
 )
 
-# future.infer_string arrived in pandas 2.1.
-_HAS_INFER_STRING = Version(pd.__version__) >= Version("2.1")
-
 
 class TestPandasLookup(PandasTestMixin, LookupTestBase):
     """All tests inherited from the base class."""
@@ -42,11 +37,6 @@ class TestPandasLookup(PandasTestMixin, LookupTestBase):
     @classmethod
     def typed_null_source_becomes_untyped(cls) -> bool:
         return True
-
-    @classmethod
-    def typed_null_string_becomes_untyped(cls) -> bool:
-        # pandas 2 stores an all-null string column as object, which is untyped
-        return int(pd.__version__.split(".")[0]) < 3
 
     @classmethod
     def int_with_nulls_becomes_float(cls) -> bool:
@@ -124,19 +114,10 @@ class TestPandasDivergences:
         result = calculate_with(PandasLookup, pd.DataFrame({"v": values}), fs)
         assert str(result["v__lookup"].dtype) == expected_dtype
 
-    @pytest.mark.parametrize(
-        "infer_string",
-        [
-            False,
-            pytest.param(
-                True,
-                marks=pytest.mark.skipif(not _HAS_INFER_STRING, reason="future.infer_string needs pandas 2.1"),
-            ),
-        ],
-    )
+    @pytest.mark.parametrize("infer_string", [False, True])
     def test_string_mapping_keeps_real_nulls_and_the_string_dtype(self, infer_string: bool) -> None:
         fs = make_feature_set("v__lookup", lookup_mapping={"a": "x", "b": "y"}, on_unmatched="null")
-        with pd.option_context("future.infer_string", infer_string) if _HAS_INFER_STRING else contextlib.nullcontext():
+        with pd.option_context("future.infer_string", infer_string):
             source = pd.DataFrame({"v": ["a", None, "zzz", "b"]})
             result = calculate_with(PandasLookup, source, fs)
         column = result["v__lookup"]
