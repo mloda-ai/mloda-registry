@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import csv
 import importlib
 import importlib.metadata
@@ -13,7 +14,7 @@ import subprocess  # nosec
 import sys
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from types import FrameType
 from typing import Any
 
@@ -298,8 +299,38 @@ print("\\n" + json.dumps(failures))
 """
 
 
-def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str]:
-    """Top-most regular packages and plain modules ``dist`` ships under ``top`` (``top`` itself if it has an init)."""
+def _editable_mapping_keys(dist: importlib.metadata.Distribution) -> set[str]:
+    """Keys of the MAPPING in each setuptools editable finder ``dist`` lists, parsed with ``ast``, never executed."""
+    keys: set[str] = set()
+    for row in csv.reader((dist.read_text("RECORD") or "").splitlines()):
+        path = row[0].replace("\\", "/") if row else ""
+        name = PurePosixPath(path).name
+        if not (name.startswith("__editable__") and name.endswith("_finder.py")):
+            continue
+        try:
+            tree = ast.parse(Path(str(dist.locate_file(path))).read_bytes())
+        except (OSError, SyntaxError, ValueError, RecursionError):
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "MAPPING" for t in node.targets
+            ):
+                value: ast.expr | None = node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "MAPPING":
+                value = node.value
+            else:
+                continue
+            try:
+                mapping = ast.literal_eval(value) if value is not None else None
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if isinstance(mapping, dict) and all(isinstance(key, str) for key in mapping):
+                keys |= set(mapping)
+    return keys
+
+
+def _shipped_entries(dist: importlib.metadata.Distribution, top: str, mapped: set[str]) -> set[str]:
+    """Top-most packages and modules ``dist`` ships under ``top``, from RECORD or an editable finder's MAPPING."""
     # RECORD is read directly: ``dist.files`` drops entries that are absent on disk.
     record = csv.reader((dist.read_text("RECORD") or "").splitlines())
     files = [
@@ -312,7 +343,7 @@ def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str
         and (module_name := inspect.getmodulename(parts[-1]))
     ]
     packages = {directory for directory, module_name in files if module_name == "__init__"}
-    entries: set[str] = set()
+    entries: set[str] = {key for key in mapped if key == top or key.startswith(f"{top}.")}
     for directory, module_name in files:
         outer = next((directory[:i] for i in range(1, len(directory) + 1) if directory[:i] in packages), None)
         if outer:
@@ -323,7 +354,7 @@ def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str
 
 
 def base_import_names(distribution: str) -> frozenset[str]:
-    """Import names of ``distribution``'s base closure; a namespace shared outside it narrows to dotted entries."""
+    """Import names of ``distribution``'s base closure, narrowed to the dotted entries each dependency ships."""
     packages = importlib.metadata.packages_distributions()
     names: dict[str, set[str]] = {}
     for import_name, dists in packages.items():
@@ -345,14 +376,20 @@ def base_import_names(distribution: str) -> frozenset[str]:
                 work.append((requirement.name, frozenset(requirement.extras)))
     root = canonicalize_name(distribution)
     result: set[str] = set()
+    unresolved: list[tuple[str, str]] = []
+    resolved_tops: set[str] = set()
     for dist_key, dist in closure.items():
+        mapped = _editable_mapping_keys(dist)
         for top in names.get(dist_key, set()):
-            if all(canonicalize_name(d) in closure for d in filter(None, packages[top])):
-                result.add(top)
-            elif entries := _shipped_entries(dist, top):
+            if entries := _shipped_entries(dist, top, mapped):
                 result |= entries
-            elif dist_key != root:
-                result.add(top)
+                resolved_tops.add(top)
+            else:
+                unresolved.append((dist_key, top))
+    for dist_key, top in unresolved:
+        outside = any(canonicalize_name(d) not in closure for d in filter(None, packages[top]))
+        if dist_key != root or not (top in resolved_tops or outside):
+            result.add(top)
     return frozenset(result)
 
 
