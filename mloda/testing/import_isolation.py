@@ -302,29 +302,28 @@ def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str
     """Top-most regular packages and plain modules ``dist`` ships under ``top`` (``top`` itself if it has an init)."""
     # RECORD is read directly: ``dist.files`` drops entries that are absent on disk.
     record = csv.reader((dist.read_text("RECORD") or "").splitlines())
-    parts_list = [
-        parts
+    files = [
+        (parts[:-1], module_name)
         for row in record
         if row
-        and (parts := PurePosixPath(row[0]).parts)
+        and (parts := PurePosixPath(row[0].replace("\\", "/")).parts)
         and parts[0] == top
         and "__pycache__" not in parts
-        and inspect.getmodulename(parts[-1])
+        and (module_name := inspect.getmodulename(parts[-1]))
     ]
-    packages = {parts[:-1] for parts in parts_list if inspect.getmodulename(parts[-1]) == "__init__"}
+    packages = {directory for directory, module_name in files if module_name == "__init__"}
     entries: set[str] = set()
-    for parts in parts_list:
-        directory = parts[:-1]
-        outer = [directory[:i] for i in range(1, len(directory) + 1) if directory[:i] in packages]
+    for directory, module_name in files:
+        outer = next((directory[:i] for i in range(1, len(directory) + 1) if directory[:i] in packages), None)
         if outer:
-            entries.add(".".join(outer[0]))
-        elif inspect.getmodulename(parts[-1]) != "__init__":
-            entries.add(".".join((*directory, inspect.getmodulename(parts[-1]) or "")))
+            entries.add(".".join(outer))
+        elif module_name != "__init__":
+            entries.add(".".join((*directory, module_name)))
     return entries
 
 
 def base_import_names(distribution: str) -> frozenset[str]:
-    """Top-level import names of ``distribution`` and its requirements, a namespace shared outside them narrowed."""
+    """Import names of ``distribution``'s base closure; a namespace shared outside it narrows to dotted entries."""
     packages = importlib.metadata.packages_distributions()
     names: dict[str, set[str]] = {}
     for import_name, dists in packages.items():

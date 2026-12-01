@@ -574,7 +574,7 @@ def test_assert_imports_with_base_deps_passes_a_real_registry_package_with_dotte
     package: str, exclude: frozenset[str] | set[str]
 ) -> None:
     """Real registry packages pass with dotted core entries; a namespace `__path__` holds editable placeholders."""
-    assert_imports_with_base_deps(package, set(base_import_names("mloda-community-extenders-shared")), exclude=exclude)
+    assert_imports_with_base_deps(package, {"mloda.core", "mloda.provider", "mloda.steward"}, exclude=exclude)
 
 
 def test_base_import_names_resolves_a_real_registry_package_to_core_import_names() -> None:
