@@ -783,6 +783,7 @@ def test_base_import_names_resolves_a_path_pth_editable_dist_next_to_a_wheel_dis
     _write_module(src / ns / "sub" / "edpkg" / "__init__.py")
     _write_module(src / ns / "sub" / "edpkg" / "inner" / "__init__.py")
     _write_module(src / ns / "loose.py")
+    _write_module(src / ns / "my-mod.py")
     _write_module(src / ns / "__pycache__" / "ghost.cpython-311.pyc")
     _write_module(src / ns / "data.txt")
     _write_module(src / ns / "not-ident" / "x.py")
@@ -848,27 +849,38 @@ def test_base_import_names_resolves_a_root_that_is_a_path_pth_editable_dist(
     assert base_import_names(f"ii-edroot-{s}") == frozenset({f"{ns}.rootpkg", f"{ns}.wheelpkg"})
 
 
+_PTH_NAME = "ii_eddep_{s}.pth"
+
+
 @pytest.mark.parametrize(
-    ("direct_url", "pth_content", "list_pth"),
+    ("direct_url", "pth_content", "pth_name"),
     [
-        (None, "{src}\n", True),
-        ('{"dir_info": {"editable": false}}', "{src}\n", True),
-        ("{", "{src}\n", True),
-        ('{"dir_info": []}', "{src}\n", True),
-        (_EDITABLE_URL, b"\xff\xfe\n", True),
-        (_EDITABLE_URL, None, True),
-        (_EDITABLE_URL, "import ii_hook\n", True),
-        (_EDITABLE_URL, "{empty}\n", True),
+        (None, "{src}\n", _PTH_NAME),
+        ('{"dir_info": {"editable": false}}', "{src}\n", _PTH_NAME),
+        ("{", "{src}\n", _PTH_NAME),
+        ('{"dir_info": []}', "{src}\n", _PTH_NAME),
+        ("[]", "{src}\n", _PTH_NAME),
+        ('{"url": "file:///src", "dir_info": {"editable": "true"}}', "{src}\n", _PTH_NAME),
+        ('{"url": "file:///src"}', "{src}\n", _PTH_NAME),
+        (_EDITABLE_URL, b"\xff\xfe\n", _PTH_NAME),
+        (_EDITABLE_URL, None, _PTH_NAME),
+        (_EDITABLE_URL, "import ii_hook\n", _PTH_NAME),
+        (_EDITABLE_URL, "{empty}\n", _PTH_NAME),
+        (_EDITABLE_URL, "{src}\n", "sub_{s}/x.pth"),
     ],
     ids=[
         "no-direct-url",
         "not-editable",
         "invalid-json",
         "dir-info-not-object",
+        "direct-url-not-object",
+        "editable-not-true",
+        "no-dir-info",
         "non-utf8-pth",
         "missing-pth",
         "import-hook-only",
         "no-importables",
+        "nested-pth",
     ],
 )
 def test_base_import_names_keeps_the_bare_namespace_when_a_path_pth_cannot_be_resolved(
@@ -876,22 +888,23 @@ def test_base_import_names_keeps_the_bare_namespace_when_a_path_pth_cannot_be_re
     monkeypatch: pytest.MonkeyPatch,
     direct_url: str | None,
     pth_content: str | bytes | None,
-    list_pth: bool,
+    pth_name: str,
 ) -> None:
-    """A non-editable dist or an unreadable or empty `.pth` leaves the namespace bare."""
+    """A non-editable dist, a nested `.pth` or an unreadable or empty `.pth` leaves the namespace bare."""
     s = uuid.uuid4().hex
     ns = f"ii_ns_{s}"
     src, empty = tmp_path / f"ii_src_{s}", tmp_path / f"ii_empty_{s}"
     _write_module(src / ns / "edpkg" / "__init__.py")
     _write_module(empty / "data.txt")
-    pth = f"ii_eddep_{s}.pth"
+    pth = pth_name.format(s=s)
+    (tmp_path / pth).parent.mkdir(parents=True, exist_ok=True)
     if isinstance(pth_content, bytes):
         (tmp_path / pth).write_bytes(pth_content)
     elif pth_content is not None:
         text = pth_content.replace("{src}", str(src)).replace("{empty}", str(empty))
         (tmp_path / pth).write_text(text, encoding="utf-8")
     _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}"], top_level=[f"ii_edroot_{s}"])
-    _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[pth] if list_pth else [], direct_url=direct_url)
+    _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[pth], direct_url=direct_url)
     monkeypatch.syspath_prepend(str(tmp_path))
 
     assert base_import_names(f"ii-edroot-{s}") == frozenset({f"ii_edroot_{s}", ns})
