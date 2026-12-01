@@ -685,14 +685,14 @@ wheels = [
 
 [[package]]
 name = "mloda-anonymizer-binary"
-version = "0.1.3"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9c/1e/f61fc2fbff071e7277ed4b2dda663a4bea2b0b4d964bb1bd5af0413f41f8/mloda_anonymizer_binary-0.1.3-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:239676b9e4eb0c18a7733208dac7ec9f626295a3176a2ccffa93155f051429d2", size = 733400, upload-time = "2026-10-19T11:46:13.232Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/68/19bd801ed84f0da133935475d0a663dd1717f689ee7fea5a86d68f46f963/mloda_anonymizer_binary-0.1.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:2fe5be17c4795aac075470549fc2d45f5c8bb485a0359db8d0af88b552a22061", size = 642182, upload-time = "2026-10-19T11:46:15.025Z" },
-    { url = "https://files.pythonhosted.org/packages/50/b7/d02622b2a72a7f56babebabada55439f0797d7de65a8f0fc5cb9ae155c32/mloda_anonymizer_binary-0.1.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:1d7d607cf8c09cb15366c2ab5d8bf696f727d868bfae60c31fca1d485859a245", size = 685294, upload-time = "2026-10-19T11:46:16.564Z" },
-    { url = "https://files.pythonhosted.org/packages/a9/82/4669692f9ac641a32758bfbb6b591e51ea51d6c9db57b07de2d1b7e143dc/mloda_anonymizer_binary-0.1.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:13c9183ba3a38369cc98fac49aa649e889afa122787ecacad0bf3b04352323ed", size = 764116, upload-time = "2026-10-19T11:46:18.028Z" },
-    { url = "https://files.pythonhosted.org/packages/37/4e/2102a17dd0650699a852b3e5e69a1b86effb3dba4b54c9821f531fa4699d/mloda_anonymizer_binary-0.1.3-py3-none-win_amd64.whl", hash = "sha256:46bd676a4f04cb5a0c10516448db1cd1f6e67e9930da2c2f5e68feb9d7b12281", size = 657413, upload-time = "2026-10-19T11:46:19.453Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/fa/82b2368b12360cbc6078c17172f5f93fe8ab8c04a341e43872c1d260ec6c/mloda_anonymizer_binary-0.2.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:59b8f77f906576a36cfac2e0f0dc0caae65458ee1cc353950bc48629ccf5a89c", size = 735803, upload-time = "2026-12-01T16:01:00.865Z" },
+    { url = "https://files.pythonhosted.org/packages/45/90/5fac9dd4ad7c1071abf826bbab588128bfae54466119120493f09d99b177/mloda_anonymizer_binary-0.2.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:fe3a1a9bbafdd52b43b8f3538158d93cce41c817a5a6d0430d2fc9f4c24c2642", size = 644340, upload-time = "2026-12-01T16:01:02.21Z" },
+    { url = "https://files.pythonhosted.org/packages/26/27/4e2e82011e1f3ed15ee1e0110618b1a823e6c79516d1dd8e1efb2d37b6a6/mloda_anonymizer_binary-0.2.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:19f0f690e1edd470f272bf51b9d119b2d660a96b71544166ba8a2696d4e6ffa9", size = 687116, upload-time = "2026-12-01T16:01:03.691Z" },
+    { url = "https://files.pythonhosted.org/packages/25/8c/ddc16be05cdd6d7bbcf158a2f1f24a9eca80940e66478c54fb4d803fe4a4/mloda_anonymizer_binary-0.2.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:93d5235ed845bc5f2c533e6a9493a842f40d3470f355d7fbce596bce1d4d5006", size = 766278, upload-time = "2026-12-01T16:01:04.949Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/c0/56ccf98ebfd2b149adb834313548b0df1d70384b2b326f631d63ca90991b/mloda_anonymizer_binary-0.2.0-py3-none-win_amd64.whl", hash = "sha256:03c52b4224e4e98df68003cf4088e02d48b0549a7a2282c771fd3a7d78906e64", size = 659145, upload-time = "2026-12-01T16:01:06.157Z" },
 ]
 
 [[package]]
@@ -1984,7 +1984,7 @@ requires-dist = [
     { name = "cryptography", marker = "extra == 'dev'", specifier = ">=42" },
     { name = "cryptography", marker = "extra == 'ed25519'", specifier = ">=42" },
     { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
-    { name = "mloda-anonymizer-binary", marker = "extra == 'anonymizer'", specifier = ">=0.1.3,<0.2.0" },
+    { name = "mloda-anonymizer-binary", marker = "extra == 'anonymizer'", specifier = ">=0.2.0,<0.3.0" },
     { name = "mloda-community-binary-model", editable = "mloda/community/feature_groups/binary_model" },
     { name = "mloda-community-extenders-shared", editable = "mloda/community/extenders/shared" },
     { name = "mloda-community-openlineage", marker = "extra == 'openlineage'", editable = "mloda/community/extenders/openlineage" },
@@ -2017,7 +2017,7 @@ wheel = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda-anonymizer-binary", marker = "extra == 'wheel'", specifier = ">=0.1.3,<0.2.0" },
+    { name = "mloda-anonymizer-binary", marker = "extra == 'wheel'", specifier = ">=0.2.0,<0.3.0" },
     { name = "mloda-community-binary-model", specifier = ">=0.16.0" },
     { name = "mloda-testing", extras = ["binary-model"], marker = "extra == 'dev'" },
     { name = "pyarrow", marker = "extra == 'pyarrow'", specifier = ">=25" },
@@ -2076,7 +2076,7 @@ wheel = [
 [package.metadata]
 requires-dist = [
     { name = "mloda-community-binary-model", specifier = ">=0.16.0" },
-    { name = "mloda-example-binary", marker = "extra == 'wheel'", specifier = ">=0.1.4,<0.2.0" },
+    { name = "mloda-example-binary", marker = "extra == 'wheel'", specifier = ">=0.2.0,<0.3.0" },
     { name = "mloda-testing", extras = ["binary-model"], marker = "extra == 'dev'" },
     { name = "pyarrow", marker = "extra == 'pyarrow'", specifier = ">=25" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
@@ -2113,14 +2113,14 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "mloda-example-binary"
-version = "0.1.4"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/72/790d5c9b8b2a1ecf656d0b4b8d2ebfd5ee67ba7f829654c5cf926e725893/mloda_example_binary-0.1.4-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:e2ef3cec581ed6921d8888f78c77153c07ec5a6cf82b52905a8de9485dd7164f", size = 718536, upload-time = "2026-10-19T11:46:29.906Z" },
-    { url = "https://files.pythonhosted.org/packages/15/0d/daecf2fc32f5d92331a3d4ca1472651882535cd346966641ca125a4f9219/mloda_example_binary-0.1.4-py3-none-macosx_11_0_arm64.whl", hash = "sha256:a1d54fd2caaa4c3c2fc3917b79d39dce308faa4ecb321c4d0a244ff432ab85fd", size = 626751, upload-time = "2026-10-19T11:46:31.683Z" },
-    { url = "https://files.pythonhosted.org/packages/bf/75/f32ec4f75de4a4ad56584550a56900233b036b362e27bd13e266d9e3070d/mloda_example_binary-0.1.4-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:9675e4fa71a4972e7559ad8dfbabac4111a9b22486f446f87350aacc6a61f978", size = 670269, upload-time = "2026-10-19T11:46:33.447Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/0e/7de3183e87009b531a75fda926dc56e207ee6906ed661efdecccbe00e081/mloda_example_binary-0.1.4-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:f7fd6e14a5481d92be262c529652c7b3a5860fad02b681cae8149bc3af4c8f66", size = 748826, upload-time = "2026-10-19T11:46:35.066Z" },
-    { url = "https://files.pythonhosted.org/packages/fe/6f/96f7b03f2544e5f4f49c2d5ace6437e5f79cddb1de4ad831c75387619511/mloda_example_binary-0.1.4-py3-none-win_amd64.whl", hash = "sha256:c5d119fd779496bdd630e57131e55167ee4393070f6f2ac3b5ee70960e9aec8d", size = 639554, upload-time = "2026-10-19T11:46:36.834Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/04/ba44df4f854d6837e91b282b516a7203c021e022a01d434621a6b2fb6697/mloda_example_binary-0.2.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:c27e3bc0ee05cec2d91858d244e1aaef4567ce4830885fc5c70f8bfe53ac4b59", size = 722009, upload-time = "2026-12-01T15:51:38.272Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/e3/c90cee72f9192f0678e303d1403d2ff40b88ccccfccb1144f7fee9a1e7f0/mloda_example_binary-0.2.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:f7a8eb645f506621d56fb2779f380e18d9fdd0587852d6f68618c9cb6afd0971", size = 629221, upload-time = "2026-12-01T15:51:39.881Z" },
+    { url = "https://files.pythonhosted.org/packages/29/bc/e42cf889cf7823b21100a43bb3ea2135e31fbefc53ae5b8be725f8d8b7cb/mloda_example_binary-0.2.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2aba77ec3a953089c7d057d8a8c2fac6a388648b53c7b68898a02d045d33db28", size = 672580, upload-time = "2026-12-01T15:51:41.203Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/e6/b9d677d8f14b6a44604c33915bee4ede3f3ff297a898898c832e098754f6/mloda_example_binary-0.2.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4fe9f87c46503190c7890b61548206eb03a388b4a3df271a477c1b7ec72d6269", size = 752111, upload-time = "2026-12-01T15:51:43.748Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/bb/38be8da522dcd161a66ca26f3ca3d9e1b752ed1aac50e7deef47df08904e/mloda_example_binary-0.2.0-py3-none-win_amd64.whl", hash = "sha256:65287144da03c4ba39f92ada2255cc61cc474ae557bdc3dc4f604650ce75b59e", size = 643155, upload-time = "2026-12-01T15:51:44.998Z" },
 ]
 
 [[package]]
