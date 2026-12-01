@@ -694,7 +694,7 @@ def test_base_import_names_narrows_a_namespace_shared_with_a_dist_outside_the_cl
 def test_base_import_names_resolves_an_editable_dist_through_its_finder_mapping(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mapping_line: str
 ) -> None:
-    """A setuptools editable finder is parsed, never executed; its MAPPING keys under the namespace join the wheel entries."""
+    """A setuptools editable finder is parsed, never executed; its MAPPING keys join the wheel entries."""
     s = uuid.uuid4().hex
     ns = f"ii_ns_{s}"
     finder = f"__editable___ii_eddep_{s}_finder.py"
