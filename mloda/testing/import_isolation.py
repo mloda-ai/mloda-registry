@@ -303,12 +303,13 @@ def _editable_mapping_keys(dist: importlib.metadata.Distribution) -> set[str]:
     """Keys of the MAPPING in each setuptools editable finder ``dist`` lists, parsed with ``ast``, never executed."""
     keys: set[str] = set()
     for row in csv.reader((dist.read_text("RECORD") or "").splitlines()):
-        name = PurePosixPath(row[0].replace("\\", "/")).name if row else ""
+        path = row[0].replace("\\", "/") if row else ""
+        name = PurePosixPath(path).name
         if not (name.startswith("__editable__") and name.endswith("_finder.py")):
             continue
         try:
-            tree = ast.parse(Path(str(dist.locate_file(row[0]))).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+            tree = ast.parse(Path(str(dist.locate_file(path))).read_bytes())
+        except (OSError, SyntaxError, ValueError, RecursionError):
             continue
         for node in tree.body:
             if isinstance(node, ast.Assign) and any(
@@ -321,14 +322,14 @@ def _editable_mapping_keys(dist: importlib.metadata.Distribution) -> set[str]:
                 continue
             try:
                 mapping = ast.literal_eval(value) if value is not None else None
-            except ValueError:
+            except (ValueError, TypeError, RecursionError):
                 continue
             if isinstance(mapping, dict) and all(isinstance(key, str) for key in mapping):
                 keys |= set(mapping)
     return keys
 
 
-def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str]:
+def _shipped_entries(dist: importlib.metadata.Distribution, top: str, mapped: set[str]) -> set[str]:
     """Top-most packages and modules ``dist`` ships under ``top``, from RECORD or an editable finder's MAPPING."""
     # RECORD is read directly: ``dist.files`` drops entries that are absent on disk.
     record = csv.reader((dist.read_text("RECORD") or "").splitlines())
@@ -342,7 +343,7 @@ def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str
         and (module_name := inspect.getmodulename(parts[-1]))
     ]
     packages = {directory for directory, module_name in files if module_name == "__init__"}
-    entries: set[str] = {key for key in _editable_mapping_keys(dist) if key == top or key.startswith(f"{top}.")}
+    entries: set[str] = {key for key in mapped if key == top or key.startswith(f"{top}.")}
     for directory, module_name in files:
         outer = next((directory[:i] for i in range(1, len(directory) + 1) if directory[:i] in packages), None)
         if outer:
@@ -378,8 +379,9 @@ def base_import_names(distribution: str) -> frozenset[str]:
     unresolved: list[tuple[str, str]] = []
     resolved_tops: set[str] = set()
     for dist_key, dist in closure.items():
+        mapped = _editable_mapping_keys(dist)
         for top in names.get(dist_key, set()):
-            if entries := _shipped_entries(dist, top):
+            if entries := _shipped_entries(dist, top, mapped):
                 result |= entries
                 resolved_tops.add(top)
             else:

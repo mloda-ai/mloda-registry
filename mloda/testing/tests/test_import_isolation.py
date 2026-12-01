@@ -583,6 +583,7 @@ def test_assert_imports_with_base_deps_passes_a_real_registry_package_with_dotte
         ("mloda-community-extenders-shared", {"mloda.community.extenders.shared"}),
         ("mloda-community-otel", {"mloda.community.extenders.otel", "mloda.community.extenders.shared"}),
     ],
+    ids=["extenders-shared", "otel"],
 )
 def test_base_import_names_resolves_a_real_registry_package_to_core_import_names(
     package: str, community: set[str]
@@ -733,6 +734,7 @@ def test_base_import_names_resolves_an_editable_dist_through_its_finder_mapping(
         "MAPPING: dict[str, str]\n",
         b"\xff\xfe MAPPING",
         'MAPPING = {"{ns}": "/src"}\n',
+        "MAPPING = {[1]: 'a'}\n",
     ],
     ids=[
         "missing-file",
@@ -743,6 +745,7 @@ def test_base_import_names_resolves_an_editable_dist_through_its_finder_mapping(
         "annotation-only",
         "non-utf8",
         "key-equals-namespace",
+        "unhashable-key",
     ],
 )
 def test_base_import_names_keeps_the_bare_namespace_for_an_unreadable_editable_finder(
