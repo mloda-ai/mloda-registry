@@ -376,12 +376,16 @@ def _write_dep(base: Path, name: str) -> None:
     _write_module(base / name / "__init__.py", "MARKER = 'dep'\n")
 
 
+_EDITABLE_URL = '{"url": "file:///src", "dir_info": {"editable": true}}'
+
+
 def _write_dist_info(
     base: Path,
     name: str,
     requires: Sequence[str] = (),
     top_level: Sequence[str] = (),
     files: Sequence[str] = (),
+    direct_url: str | None = None,
 ) -> None:
     dist_info = base / f"{re.sub(r'[-_.]+', '_', name)}-0.0.0.dist-info"
     dist_info.mkdir()
@@ -391,6 +395,8 @@ def _write_dist_info(
         (dist_info / "top_level.txt").write_text("\n".join(top_level) + "\n", encoding="utf-8")
     if files:
         (dist_info / "RECORD").write_text("".join(f"{f},,\n" for f in files), encoding="utf-8")
+    if direct_url is not None:
+        (dist_info / "direct_url.json").write_text(direct_url, encoding="utf-8")
 
 
 def test_assert_imports_with_base_deps_passes_a_clean_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -761,6 +767,176 @@ def test_base_import_names_keeps_the_bare_namespace_for_an_unreadable_editable_f
         _write_module(tmp_path / finder, finder_source.replace("{ns}", ns))
     _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}"], top_level=[f"ii_edroot_{s}"])
     _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[finder])
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert base_import_names(f"ii-edroot-{s}") == frozenset({f"ii_edroot_{s}", ns})
+
+
+@pytest.mark.parametrize("with_top_level", [True, False], ids=["with-top-level", "without-top-level"])
+def test_base_import_names_resolves_a_path_pth_editable_dist_next_to_a_wheel_dist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_top_level: bool
+) -> None:
+    """A path `.pth` editable dist contributes the dotted entries under its path dir, never the bare namespace."""
+    s = uuid.uuid4().hex
+    ns = f"ii_ns_{s}"
+    src = tmp_path / f"ii_src_{s}"
+    _write_module(src / ns / "sub" / "edpkg" / "__init__.py")
+    _write_module(src / ns / "sub" / "edpkg" / "inner" / "__init__.py")
+    _write_module(src / ns / "loose.py")
+    _write_module(src / ns / "my-mod.py")
+    _write_module(src / ns / "__pycache__" / "ghost.py")
+    _write_module(src / ns / "data.txt")
+    _write_module(src / ns / "not-ident" / "x.py")
+    _write_module(src / f"ii_edown_{s}" / "__init__.py")
+    _write_module(src / f"own_mod_{s}.py")
+    _write_module(src / "__init__.py")
+    pth = f"ii_eddep_{s}.pth"
+    (tmp_path / pth).write_text(f"{src}\n", encoding="utf-8")
+    finder = f"__editable___ii_eddep_{s}_finder.py"
+    if with_top_level:
+        _write_module(tmp_path / finder, f'MAPPING = {{"{ns}.findpkg": "/src/findpkg"}}\n')
+    _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}", f"ii-wheeldep-{s}"], top_level=[ns])
+    _write_dist_info(
+        tmp_path,
+        f"ii-eddep-{s}",
+        top_level=[ns] if with_top_level else [],
+        files=[pth, finder] if with_top_level else [pth],
+        direct_url=_EDITABLE_URL,
+    )
+    _write_dist_info(tmp_path, f"ii-wheeldep-{s}", top_level=[ns], files=[f"{ns}/wheelpkg/__init__.py"])
+    _write_dist_info(tmp_path, f"ii-nsout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    expected = {f"{ns}.sub.edpkg", f"{ns}.loose", f"{ns}.wheelpkg"}
+    if with_top_level:
+        expected.add(f"{ns}.findpkg")
+    else:
+        expected |= {f"ii_edown_{s}", f"own_mod_{s}"}
+    assert base_import_names(f"ii-edroot-{s}") == frozenset(expected)
+
+
+def test_base_import_names_resolves_a_symlinked_package_and_survives_a_symlink_cycle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A symlinked package dir under a `.pth` path is resolved, and a symlink cycle does not hang the walk."""
+    s = uuid.uuid4().hex
+    ns = f"ii_ns_{s}"
+    src = tmp_path / f"ii_src_{s}"
+    _write_module(src / ns / "regpkg" / "__init__.py")
+    _write_module(tmp_path / "elsewhere" / "linked" / "__init__.py")
+    try:
+        (src / ns / "linked").symlink_to(tmp_path / "elsewhere" / "linked", target_is_directory=True)
+        (src / ns / "loop").symlink_to(src / ns, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not available")
+    pth = f"ii_eddep_{s}.pth"
+    (tmp_path / pth).write_text(f"{src}\n", encoding="utf-8")
+    _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}"], top_level=[ns])
+    _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[pth], direct_url=_EDITABLE_URL)
+    _write_dist_info(tmp_path, f"ii-nsout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert base_import_names(f"ii-edroot-{s}") == frozenset({f"{ns}.regpkg", f"{ns}.linked"})
+
+
+def test_base_import_names_reads_the_pth_lines_the_way_site_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Relative and absolute lines resolve; comment, import, blank and missing lines add nothing; a BOM is skipped."""
+    s = uuid.uuid4().hex
+    rel, absolute = tmp_path / f"rel_{s}", tmp_path / f"abs_{s}"
+    _write_module(rel / f"ii_rel_{s}" / "__init__.py")
+    _write_module(absolute / f"ii_abs_{s}" / "__init__.py")
+    _write_module(tmp_path / f"#ii_c_{s}" / f"ii_comment_{s}.py")
+    _write_module(tmp_path / f"import ii_i_{s}" / f"ii_import_{s}.py")
+    _write_module(tmp_path / f"ii_site_{s}" / "__init__.py")
+    pth = f"ii_eddep_{s}.pth"
+    lines = [rel.name, str(absolute), f"#ii_c_{s}", f"import ii_i_{s}", "", f"missing_{s}"]
+    (tmp_path / pth).write_bytes(b"\xef\xbb\xbf" + "\n".join(lines).encode("utf-8") + b"\n")
+    _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}"], top_level=[f"ii_edroot_{s}"])
+    _write_dist_info(tmp_path, f"ii-eddep-{s}", files=[pth], direct_url=_EDITABLE_URL)
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert base_import_names(f"ii-edroot-{s}") == frozenset({f"ii_edroot_{s}", f"ii_rel_{s}", f"ii_abs_{s}"})
+
+
+def test_base_import_names_resolves_a_root_that_is_a_path_pth_editable_dist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A root installed through a path `.pth` without top_level.txt narrows its shared namespace to its entries."""
+    s = uuid.uuid4().hex
+    ns = f"ii_ns_{s}"
+    src = tmp_path / f"ii_src_{s}"
+    _write_module(src / ns / "rootpkg" / "__init__.py")
+    pth = f"ii_edroot_{s}.pth"
+    (tmp_path / pth).write_text(f"{src}\n", encoding="utf-8")
+    _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-wheeldep-{s}"], files=[pth], direct_url=_EDITABLE_URL)
+    _write_dist_info(tmp_path, f"ii-wheeldep-{s}", top_level=[ns], files=[f"{ns}/wheelpkg/__init__.py"])
+    _write_dist_info(tmp_path, f"ii-nsout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert base_import_names(f"ii-edroot-{s}") == frozenset({f"{ns}.rootpkg", f"{ns}.wheelpkg"})
+
+
+_PTH_NAME = "ii_eddep_{s}.pth"
+
+
+@pytest.mark.parametrize(
+    ("direct_url", "pth_content", "pth_name"),
+    [
+        (None, "{src}\n", _PTH_NAME),
+        ('{"dir_info": {"editable": false}}', "{src}\n", _PTH_NAME),
+        ("{", "{src}\n", _PTH_NAME),
+        ('{"dir_info": []}', "{src}\n", _PTH_NAME),
+        ("[]", "{src}\n", _PTH_NAME),
+        ('{"url": "file:///src", "dir_info": {"editable": "true"}}', "{src}\n", _PTH_NAME),
+        ('{"url": "file:///src"}', "{src}\n", _PTH_NAME),
+        (_EDITABLE_URL, b"\xff\xfe\n", _PTH_NAME),
+        (_EDITABLE_URL, None, _PTH_NAME),
+        (_EDITABLE_URL, "import ii_hook\n", _PTH_NAME),
+        (_EDITABLE_URL, "{empty}\n", _PTH_NAME),
+        (_EDITABLE_URL, "{src}\n", "sub_{s}/x.pth"),
+        (_EDITABLE_URL, ".\n", _PTH_NAME),
+    ],
+    ids=[
+        "no-direct-url",
+        "not-editable",
+        "invalid-json",
+        "dir-info-not-object",
+        "direct-url-not-object",
+        "editable-not-true",
+        "no-dir-info",
+        "non-utf8-pth",
+        "missing-pth",
+        "import-hook-only",
+        "no-importables",
+        "nested-pth",
+        "site-dir",
+    ],
+)
+def test_base_import_names_keeps_the_bare_namespace_when_a_path_pth_cannot_be_resolved(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    direct_url: str | None,
+    pth_content: str | bytes | None,
+    pth_name: str,
+) -> None:
+    """A non-editable dist, a nested `.pth` or an unreadable or empty `.pth` leaves the namespace bare."""
+    s = uuid.uuid4().hex
+    ns = f"ii_ns_{s}"
+    src, empty = tmp_path / f"ii_src_{s}", tmp_path / f"ii_empty_{s}"
+    _write_module(src / ns / "edpkg" / "__init__.py")
+    _write_module(empty / "data.txt")
+    _write_module(tmp_path / ns / "sitepkg" / "__init__.py")
+    pth = pth_name.format(s=s)
+    (tmp_path / pth).parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(pth_content, bytes):
+        (tmp_path / pth).write_bytes(pth_content)
+    elif pth_content is not None:
+        text = pth_content.replace("{src}", str(src)).replace("{empty}", str(empty))
+        (tmp_path / pth).write_text(text, encoding="utf-8")
+    _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}"], top_level=[f"ii_edroot_{s}"])
+    _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[pth], direct_url=direct_url)
     monkeypatch.syspath_prepend(str(tmp_path))
 
     assert base_import_names(f"ii-edroot-{s}") == frozenset({f"ii_edroot_{s}", ns})
