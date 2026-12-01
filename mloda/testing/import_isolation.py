@@ -343,6 +343,15 @@ def _is_editable(dist: importlib.metadata.Distribution) -> bool:
         return False
 
 
+def _is_ancestor_or_same(path: str, directory: str) -> bool:
+    """Whether ``path`` is ``directory`` or one of its ancestors."""
+    path, directory = os.path.realpath(path), os.path.realpath(directory)
+    try:
+        return os.path.commonpath([path, directory]) == path
+    except ValueError:
+        return False
+
+
 def _pth_directories(dist: importlib.metadata.Distribution) -> list[str]:
     """Directories the root-level ``.pth`` files ``dist`` lists add to sys.path, read as ``site`` does."""
     directories: list[str] = []
@@ -357,17 +366,29 @@ def _pth_directories(dist: importlib.metadata.Distribution) -> list[str]:
             continue
         for line in text.splitlines():
             if line.strip() and not line.startswith(("#", "import ", "import\t")):
-                directories.append(os.path.join(str(pth.parent), line.rstrip()))
+                path = os.path.join(str(pth.parent), line.rstrip())
+                if not _is_ancestor_or_same(path, str(pth.parent)):
+                    directories.append(path)
     return directories
 
 
 def _walk_importables(directory: str) -> list[tuple[str, ...]]:
     """Path parts of the module files importable from ``directory``, not descending below a package."""
     files: list[tuple[str, ...]] = []
-    for current, dirnames, filenames in os.walk(directory):
+    visited: set[tuple[int, int]] = set()
+    for current, dirnames, filenames in os.walk(directory, followlinks=True):
+        try:
+            stat = os.stat(current)
+        except OSError:
+            dirnames.clear()
+            continue
+        if (stat.st_dev, stat.st_ino) in visited:
+            dirnames.clear()
+            continue
+        visited.add((stat.st_dev, stat.st_ino))
         relative = Path(current).relative_to(directory).parts
         dirnames[:] = [d for d in dirnames if d.isidentifier()]
-        files.extend((*relative, name) for name in filenames)
+        files.extend((*relative, name) for name in filenames if inspect.getmodulename(name) is not None)
         if relative and "__init__.py" in filenames:
             dirnames.clear()
     return files
