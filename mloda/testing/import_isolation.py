@@ -9,10 +9,11 @@ import importlib.metadata
 import importlib.util
 import inspect
 import json
+import os
 import pkgutil
 import subprocess  # nosec
 import sys
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import FrameType
@@ -299,7 +300,7 @@ print("\\n" + json.dumps(failures))
 """
 
 
-def _editable_mapping_keys(dist: importlib.metadata.Distribution) -> set[str]:
+def _finder_mapping_keys(dist: importlib.metadata.Distribution) -> set[str]:
     """Keys of the MAPPING in each setuptools editable finder ``dist`` lists, parsed with ``ast``, never executed."""
     keys: set[str] = set()
     for row in csv.reader((dist.read_text("RECORD") or "").splitlines()):
@@ -329,28 +330,82 @@ def _editable_mapping_keys(dist: importlib.metadata.Distribution) -> set[str]:
     return keys
 
 
-def _shipped_entries(dist: importlib.metadata.Distribution, top: str, mapped: set[str]) -> set[str]:
-    """Top-most packages and modules ``dist`` ships under ``top``, from RECORD or an editable finder's MAPPING."""
-    # RECORD is read directly: ``dist.files`` drops entries that are absent on disk.
-    record = csv.reader((dist.read_text("RECORD") or "").splitlines())
-    files = [
+def _is_editable(dist: importlib.metadata.Distribution) -> bool:
+    """Whether ``direct_url.json`` marks ``dist`` as an editable install; any read or shape failure means no."""
+    try:
+        info = json.loads(dist.read_text("direct_url.json") or "")
+        return (
+            isinstance(info, dict)
+            and isinstance(info.get("dir_info"), dict)
+            and info["dir_info"].get("editable") is True
+        )
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
+def _pth_directories(dist: importlib.metadata.Distribution) -> list[str]:
+    """Directories the root-level ``.pth`` files ``dist`` lists add to sys.path, read as ``site`` does."""
+    directories: list[str] = []
+    for row in csv.reader((dist.read_text("RECORD") or "").splitlines()):
+        parts = PurePosixPath(row[0].replace("\\", "/")).parts if row else ()
+        if len(parts) != 1 or not parts[0].endswith(".pth"):
+            continue
+        pth = Path(str(dist.locate_file(parts[0])))
+        try:
+            text = pth.read_bytes().decode("utf-8-sig")
+        except (OSError, ValueError):
+            continue
+        for line in text.splitlines():
+            if line.strip() and not line.startswith(("#", "import ", "import\t")):
+                directories.append(os.path.join(str(pth.parent), line.rstrip()))
+    return directories
+
+
+def _walk_importables(directory: str) -> list[tuple[str, ...]]:
+    """Path parts of the module files importable from ``directory``, not descending below a package."""
+    files: list[tuple[str, ...]] = []
+    for current, dirnames, filenames in os.walk(directory):
+        relative = Path(current).relative_to(directory).parts
+        dirnames[:] = [d for d in dirnames if d.isidentifier() and d != "__pycache__"]
+        files.extend((*relative, name) for name in filenames)
+        if relative and "__init__.py" in filenames:
+            dirnames.clear()
+    return files
+
+
+def _editable_entries(dist: importlib.metadata.Distribution) -> set[str]:
+    """Dotted entries of an editable ``dist``: its setuptools finder MAPPING keys and what its ``.pth`` paths hold."""
+    entries = _finder_mapping_keys(dist)
+    if _is_editable(dist):
+        entries |= _top_most_entries(f for directory in _pth_directories(dist) for f in _walk_importables(directory))
+    return entries
+
+
+def _top_most_entries(files: Iterable[tuple[str, ...]]) -> set[str]:
+    """Dotted top-most regular packages and plain modules among ``files``, path parts relative to an import root."""
+    modules = [
         (parts[:-1], module_name)
-        for row in record
-        if row
-        and (parts := PurePosixPath(row[0].replace("\\", "/")).parts)
-        and parts[0] == top
-        and "__pycache__" not in parts
-        and (module_name := inspect.getmodulename(parts[-1]))
+        for parts in files
+        if parts and "__pycache__" not in parts and (module_name := inspect.getmodulename(parts[-1]))
     ]
-    packages = {directory for directory, module_name in files if module_name == "__init__"}
-    entries: set[str] = {key for key in mapped if key == top or key.startswith(f"{top}.")}
-    for directory, module_name in files:
+    packages = {directory for directory, module_name in modules if module_name == "__init__"}
+    entries: set[str] = set()
+    for directory, module_name in modules:
         outer = next((directory[:i] for i in range(1, len(directory) + 1) if directory[:i] in packages), None)
         if outer:
             entries.add(".".join(outer))
-        elif module_name != "__init__":
+        elif module_name != "__init__" and module_name.isidentifier():
             entries.add(".".join((*directory, module_name)))
     return entries
+
+
+def _shipped_entries(dist: importlib.metadata.Distribution, top: str, editable: set[str]) -> set[str]:
+    """Top-most packages and modules ``dist`` ships under ``top``, from RECORD or its editable entries."""
+    # RECORD is read directly: ``dist.files`` drops entries that are absent on disk.
+    record = csv.reader((dist.read_text("RECORD") or "").splitlines())
+    parts_rows = (PurePosixPath(row[0].replace("\\", "/")).parts for row in record if row)
+    entries = _top_most_entries(parts for parts in parts_rows if parts and parts[0] == top)
+    return entries | {entry for entry in editable if entry == top or entry.startswith(f"{top}.")}
 
 
 def base_import_names(distribution: str) -> frozenset[str]:
@@ -379,9 +434,9 @@ def base_import_names(distribution: str) -> frozenset[str]:
     unresolved: list[tuple[str, str]] = []
     resolved_tops: set[str] = set()
     for dist_key, dist in closure.items():
-        mapped = _editable_mapping_keys(dist)
-        for top in names.get(dist_key, set()):
-            if entries := _shipped_entries(dist, top, mapped):
+        editable = _editable_entries(dist)
+        for top in names.get(dist_key) or {entry.split(".")[0] for entry in editable}:
+            if entries := _shipped_entries(dist, top, editable):
                 result |= entries
                 resolved_tops.add(top)
             else:
