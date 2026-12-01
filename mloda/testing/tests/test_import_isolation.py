@@ -594,8 +594,11 @@ def test_base_import_names_resolves_a_real_registry_package_to_core_import_names
     assert "mloda" not in names
     assert not any(name.startswith("mloda.testing") for name in names)
     assert {name for name in names if name.startswith("mloda.community")} == community
-    if package == "mloda-community-otel":
-        assert_imports_with_base_deps("mloda.community.extenders.otel", names)
+
+
+def test_assert_imports_with_base_deps_passes_with_the_base_import_names_of_a_real_package() -> None:
+    """A real registry package imports cleanly with only its own base import names allowed."""
+    assert_imports_with_base_deps("mloda.community.extenders.otel", base_import_names("mloda-community-otel"))
 
 
 def test_base_import_names_collects_the_base_closure_as_import_names(
@@ -635,7 +638,7 @@ def test_base_import_names_collects_the_base_closure_as_import_names(
         base_import_names(f"ii-root2-{s}")
 
 
-def test_base_import_names_narrows_a_namespace_shared_with_a_dist_outside_the_closure(
+def test_base_import_names_narrows_a_namespace_to_the_dotted_entries_the_closure_ships(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A namespace narrows to the dotted entries the closure ships; one whose entries cannot be read stays bare."""
@@ -660,8 +663,14 @@ def test_base_import_names_narrows_a_namespace_shared_with_a_dist_outside_the_cl
     )
     _write_dist_info(tmp_path, f"ii-nsout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
     # A dependency without RECORD files under a shared namespace keeps it bare.
-    _write_dist_info(tmp_path, f"ii-bareroot-{s}", requires=[f"ii-baredep-{s}"], top_level=[f"ii_bareroot_{s}"])
+    _write_dist_info(
+        tmp_path,
+        f"ii-bareroot-{s}",
+        requires=[f"ii-baredep-{s}", f"ii-resdep-{s}"],
+        top_level=[f"ii_bareroot_{s}"],
+    )
     _write_dist_info(tmp_path, f"ii-baredep-{s}", top_level=[ns_bare])
+    _write_dist_info(tmp_path, f"ii-resdep-{s}", top_level=[ns_bare], files=[f"{ns_bare}/res/__init__.py"])
     _write_dist_info(tmp_path, f"ii-bareout-{s}", top_level=[ns_bare], files=[f"{ns_bare}/other/__init__.py"])
     # A namespace shipped only by closure dists (non-canonical dist name) narrows too.
     _write_dist_info(tmp_path, f"ii-closedroot-{s}", requires=[f"ii-closed-dep-{s}"], top_level=[ns_closure])
@@ -676,12 +685,17 @@ def test_base_import_names_narrows_a_namespace_shared_with_a_dist_outside_the_cl
         files=[f"{ns_top}/__init__.py", f"{ns_top}/child/__init__.py"],
     )
     _write_dist_info(tmp_path, f"ii-topout-{s}", top_level=[ns_top], files=[f"{ns_top}/other/__init__.py"])
+    # An unresolved root contributes nothing when a dist outside the closure ships its name.
+    ns_x = f"ii_nsx_{s}"
+    _write_dist_info(tmp_path, f"ii-xroot-{s}", top_level=[ns_x])
+    _write_dist_info(tmp_path, f"ii-xout-{s}", top_level=[ns_x], files=[f"{ns_x}/other/__init__.py"])
     monkeypatch.syspath_prepend(str(tmp_path))
 
     assert base_import_names(f"ii-nsroot-{s}") == frozenset(
         {f"{ns}.pkg", f"{ns}.loose", f"{ns}.nested.inner", f"{ns}.ext"}
     )
-    assert ns_bare in base_import_names(f"ii-bareroot-{s}")
+    assert base_import_names(f"ii-xroot-{s}") == frozenset()
+    assert base_import_names(f"ii-bareroot-{s}") == frozenset({f"ii_bareroot_{s}", ns_bare, f"{ns_bare}.res"})
     assert base_import_names(f"ii-closedroot-{s}") == frozenset({f"{ns_closure}.x"})
     assert base_import_names(f"ii-toproot-{s}") == frozenset({f"ii_toproot_{s}", ns_top})
 
@@ -703,7 +717,6 @@ def test_base_import_names_resolves_an_editable_dist_through_its_finder_mapping(
     _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}", f"ii-wheeldep-{s}"], top_level=[ns])
     _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[finder])
     _write_dist_info(tmp_path, f"ii-wheeldep-{s}", top_level=[ns], files=[f"{ns}/wheelpkg/__init__.py"])
-    _write_dist_info(tmp_path, f"ii-edout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
     monkeypatch.syspath_prepend(str(tmp_path))
 
     assert base_import_names(f"ii-edroot-{s}") == frozenset({f"{ns}.edpkg", f"{ns}.wheelpkg"})
@@ -711,21 +724,40 @@ def test_base_import_names_resolves_an_editable_dist_through_its_finder_mapping(
 
 @pytest.mark.parametrize(
     "finder_source",
-    [None, "MAPPING = {\n", "MAPPING = dict(a='b')\n", "MAPPING = ['a', 'b']\n", "MAPPING = {1: 'a'}\n"],
-    ids=["missing-file", "syntax-error", "non-literal", "not-a-dict", "non-str-keys"],
+    [
+        None,
+        "MAPPING = {\n",
+        "MAPPING = dict(a='b')\n",
+        "MAPPING = ['a', 'b']\n",
+        "MAPPING = {1: 'a'}\n",
+        "MAPPING: dict[str, str]\n",
+        b"\xff\xfe MAPPING",
+        'MAPPING = {"{ns}": "/src"}\n',
+    ],
+    ids=[
+        "missing-file",
+        "syntax-error",
+        "non-literal",
+        "not-a-dict",
+        "non-str-keys",
+        "annotation-only",
+        "non-utf8",
+        "key-equals-namespace",
+    ],
 )
 def test_base_import_names_keeps_the_bare_namespace_for_an_unreadable_editable_finder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, finder_source: str | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, finder_source: str | bytes | None
 ) -> None:
-    """An editable finder that cannot be read leaves its namespace bare."""
+    """An editable finder that cannot be read, or maps the namespace itself, leaves it bare."""
     s = uuid.uuid4().hex
     ns = f"ii_ns_{s}"
     finder = f"__editable___ii_eddep_{s}_finder.py"
-    if finder_source is not None:
-        _write_module(tmp_path / finder, finder_source)
+    if isinstance(finder_source, bytes):
+        (tmp_path / finder).write_bytes(finder_source)
+    elif finder_source is not None:
+        _write_module(tmp_path / finder, finder_source.replace("{ns}", ns))
     _write_dist_info(tmp_path, f"ii-edroot-{s}", requires=[f"ii-eddep-{s}"], top_level=[f"ii_edroot_{s}"])
     _write_dist_info(tmp_path, f"ii-eddep-{s}", top_level=[ns], files=[finder])
-    _write_dist_info(tmp_path, f"ii-edout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
     monkeypatch.syspath_prepend(str(tmp_path))
 
-    assert ns in base_import_names(f"ii-edroot-{s}")
+    assert base_import_names(f"ii-edroot-{s}") == frozenset({f"ii_edroot_{s}", ns})
