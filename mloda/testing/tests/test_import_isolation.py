@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import importlib.machinery
 import importlib.metadata
 import re
 import subprocess  # nosec
@@ -375,13 +376,21 @@ def _write_dep(base: Path, name: str) -> None:
     _write_module(base / name / "__init__.py", "MARKER = 'dep'\n")
 
 
-def _write_dist_info(base: Path, name: str, requires: Sequence[str] = (), top_level: Sequence[str] = ()) -> None:
+def _write_dist_info(
+    base: Path,
+    name: str,
+    requires: Sequence[str] = (),
+    top_level: Sequence[str] = (),
+    files: Sequence[str] = (),
+) -> None:
     dist_info = base / f"{re.sub(r'[-_.]+', '_', name)}-0.0.0.dist-info"
     dist_info.mkdir()
     lines = ["Metadata-Version: 2.1", f"Name: {name}", "Version: 0.0.0", *(f"Requires-Dist: {r}" for r in requires)]
     (dist_info / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if top_level:
         (dist_info / "top_level.txt").write_text("\n".join(top_level) + "\n", encoding="utf-8")
+    if files:
+        (dist_info / "RECORD").write_text("".join(f"{f},,\n" for f in files), encoding="utf-8")
 
 
 def test_assert_imports_with_base_deps_passes_a_clean_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -565,12 +574,16 @@ def test_assert_imports_with_base_deps_passes_a_real_registry_package_with_dotte
     package: str, exclude: frozenset[str] | set[str]
 ) -> None:
     """Real registry packages pass with dotted core entries; a namespace `__path__` holds editable placeholders."""
-    assert_imports_with_base_deps(package, {"mloda.core", "mloda.provider", "mloda.steward"}, exclude=exclude)
+    assert_imports_with_base_deps(package, set(base_import_names("mloda-community-extenders-shared")), exclude=exclude)
 
 
 def test_base_import_names_resolves_a_real_registry_package_to_core_import_names() -> None:
-    """A real registry package resolves to the core import names."""
-    assert {"mloda", "mloda_plugins"} <= base_import_names("mloda-community-extenders-shared")
+    """A real registry package resolves to dotted core import names, not the shared `mloda` namespace."""
+    names = base_import_names("mloda-community-extenders-shared")
+
+    assert {"mloda.core", "mloda.provider", "mloda.steward", "mloda_plugins"} <= names
+    assert "mloda" not in names
+    assert not any(name.startswith(("mloda.testing", "mloda.community")) for name in names)
 
 
 def test_base_import_names_collects_the_base_closure_as_import_names(
@@ -608,3 +621,54 @@ def test_base_import_names_collects_the_base_closure_as_import_names(
     )
     with pytest.raises(importlib.metadata.PackageNotFoundError, match=f"ii-missing-{s}"):
         base_import_names(f"ii-root2-{s}")
+
+
+def test_base_import_names_narrows_a_namespace_shared_with_a_dist_outside_the_closure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shared namespace narrows to the dotted entries the closure ships; unverifiable or unshared ones stay bare."""
+    s = uuid.uuid4().hex
+    ns, ns_bare, ns_closure = f"ii_ns_{s}", f"ii_nsbare_{s}", f"ii_nsclosed_{s}"
+    # Shared namespace: the root has no RECORD, the dep ships dotted entries, an outside dist ships its own.
+    _write_dist_info(tmp_path, f"ii-nsroot-{s}", requires=[f"ii-nsdep-{s}"], top_level=[ns])
+    _write_dist_info(
+        tmp_path,
+        f"ii-nsdep-{s}",
+        top_level=[ns],
+        files=[
+            f"{ns}/pkg/__init__.py",
+            f"{ns}/pkg/sub/__init__.py",
+            f"{ns}/pkg/__pycache__/mod.cpython-311.pyc",
+            f"{ns}/loose.py",
+            f"{ns}/nested/inner/__init__.py",
+            f"{ns}/__pycache__/loose.cpython-311.pyc",
+            f"{ns}/data.txt",
+            f"{ns}/ext{importlib.machinery.EXTENSION_SUFFIXES[0]}",
+        ],
+    )
+    _write_dist_info(tmp_path, f"ii-nsout-{s}", top_level=[ns], files=[f"{ns}/other/__init__.py"])
+    # A dependency without RECORD files under a shared namespace keeps it bare.
+    _write_dist_info(tmp_path, f"ii-bareroot-{s}", requires=[f"ii-baredep-{s}"], top_level=[f"ii_bareroot_{s}"])
+    _write_dist_info(tmp_path, f"ii-baredep-{s}", top_level=[ns_bare])
+    _write_dist_info(tmp_path, f"ii-bareout-{s}", top_level=[ns_bare], files=[f"{ns_bare}/other/__init__.py"])
+    # A namespace shipped only by closure dists (non-canonical dist name) stays bare.
+    _write_dist_info(tmp_path, f"ii-closedroot-{s}", requires=[f"ii-closed-dep-{s}"], top_level=[ns_closure])
+    _write_dist_info(tmp_path, f"Ii_Closed.Dep_{s}", top_level=[ns_closure], files=[f"{ns_closure}/x/__init__.py"])
+    # A regular package directly at the shared name wins over the packages nested below it.
+    ns_top = f"ii_nstop_{s}"
+    _write_dist_info(tmp_path, f"ii-toproot-{s}", requires=[f"ii-topdep-{s}"], top_level=[f"ii_toproot_{s}"])
+    _write_dist_info(
+        tmp_path,
+        f"ii-topdep-{s}",
+        top_level=[ns_top],
+        files=[f"{ns_top}/__init__.py", f"{ns_top}/child/__init__.py"],
+    )
+    _write_dist_info(tmp_path, f"ii-topout-{s}", top_level=[ns_top], files=[f"{ns_top}/other/__init__.py"])
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    assert base_import_names(f"ii-nsroot-{s}") == frozenset(
+        {f"{ns}.pkg", f"{ns}.loose", f"{ns}.nested.inner", f"{ns}.ext"}
+    )
+    assert ns_bare in base_import_names(f"ii-bareroot-{s}")
+    assert base_import_names(f"ii-closedroot-{s}") == frozenset({ns_closure})
+    assert base_import_names(f"ii-toproot-{s}") == frozenset({f"ii_toproot_{s}", ns_top})

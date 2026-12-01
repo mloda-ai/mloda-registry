@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import csv
 import importlib
 import importlib.metadata
 import importlib.util
+import inspect
 import json
 import pkgutil
 import subprocess  # nosec
 import sys
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from types import FrameType
 from typing import Any
 
@@ -295,14 +298,40 @@ print("\\n" + json.dumps(failures))
 """
 
 
+def _shipped_entries(dist: importlib.metadata.Distribution, top: str) -> set[str]:
+    """Top-most regular packages and plain modules ``dist`` ships under ``top`` (``top`` itself if it has an init)."""
+    # RECORD is read directly: ``dist.files`` drops entries that are absent on disk.
+    record = csv.reader((dist.read_text("RECORD") or "").splitlines())
+    parts_list = [
+        parts
+        for row in record
+        if row
+        and (parts := PurePosixPath(row[0]).parts)
+        and parts[0] == top
+        and "__pycache__" not in parts
+        and inspect.getmodulename(parts[-1])
+    ]
+    packages = {parts[:-1] for parts in parts_list if inspect.getmodulename(parts[-1]) == "__init__"}
+    entries: set[str] = set()
+    for parts in parts_list:
+        directory = parts[:-1]
+        outer = [directory[:i] for i in range(1, len(directory) + 1) if directory[:i] in packages]
+        if outer:
+            entries.add(".".join(outer[0]))
+        elif inspect.getmodulename(parts[-1]) != "__init__":
+            entries.add(".".join((*directory, inspect.getmodulename(parts[-1]) or "")))
+    return entries
+
+
 def base_import_names(distribution: str) -> frozenset[str]:
-    """Top-level import names of ``distribution`` and its transitive requirements, without extras."""
+    """Top-level import names of ``distribution`` and its requirements, a namespace shared outside them narrowed."""
+    packages = importlib.metadata.packages_distributions()
     names: dict[str, set[str]] = {}
-    for import_name, dists in importlib.metadata.packages_distributions().items():
+    for import_name, dists in packages.items():
         for dist_name in filter(None, dists):
             names.setdefault(canonicalize_name(dist_name), set()).add(import_name)
     visited: set[tuple[str, str]] = set()
-    result: set[str] = set()
+    closure: dict[str, importlib.metadata.Distribution] = {}
     work: list[tuple[str, frozenset[str]]] = [(distribution, frozenset())]
     while work:
         name, extras = work.pop()
@@ -311,11 +340,20 @@ def base_import_names(distribution: str) -> frozenset[str]:
         if not new:
             continue
         visited.update((key, e) for e in new)
-        dist = importlib.metadata.distribution(name)
-        result |= names.get(key, set())
+        dist = closure[key] = importlib.metadata.distribution(name)
         for requirement in map(Requirement, dist.requires or []):
             if requirement.marker is None or any(requirement.marker.evaluate({"extra": e}) for e in new):
                 work.append((requirement.name, frozenset(requirement.extras)))
+    root = canonicalize_name(distribution)
+    result: set[str] = set()
+    for dist_key, dist in closure.items():
+        for top in names.get(dist_key, set()):
+            if all(canonicalize_name(d) in closure for d in filter(None, packages[top])):
+                result.add(top)
+            elif entries := _shipped_entries(dist, top):
+                result |= entries
+            elif dist_key != root:
+                result.add(top)
     return frozenset(result)
 
 
