@@ -366,7 +366,7 @@ def _walk_importables(directory: str) -> list[tuple[str, ...]]:
     files: list[tuple[str, ...]] = []
     for current, dirnames, filenames in os.walk(directory):
         relative = Path(current).relative_to(directory).parts
-        dirnames[:] = [d for d in dirnames if d.isidentifier() and d != "__pycache__"]
+        dirnames[:] = [d for d in dirnames if d.isidentifier()]
         files.extend((*relative, name) for name in filenames)
         if relative and "__init__.py" in filenames:
             dirnames.clear()
