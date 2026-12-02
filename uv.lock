@@ -29,6 +29,7 @@ members = [
     "mloda-community-binning",
     "mloda-community-data-operations",
     "mloda-community-datetime",
+    "mloda-community-eforms",
     "mloda-community-ema",
     "mloda-community-example",
     "mloda-community-example-a",
@@ -728,9 +729,13 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
+    { name = "mloda-community-eforms" },
     { name = "mloda-community-german-ledger" },
     { name = "mloda-community-openlineage" },
     { name = "mloda-community-otel" },
+]
+eforms = [
+    { name = "mloda-community-eforms" },
 ]
 german-ledger = [
     { name = "mloda-community-german-ledger" },
@@ -750,6 +755,8 @@ requires-dist = [
     { name = "mloda-community-binning", editable = "mloda/community/feature_groups/data_operations/row_preserving/binning" },
     { name = "mloda-community-data-operations", editable = "mloda/community/feature_groups/data_operations" },
     { name = "mloda-community-datetime", editable = "mloda/community/feature_groups/data_operations/row_preserving/datetime" },
+    { name = "mloda-community-eforms", marker = "extra == 'all'", editable = "mloda/community/feature_groups/experimental/eforms" },
+    { name = "mloda-community-eforms", marker = "extra == 'eforms'", editable = "mloda/community/feature_groups/experimental/eforms" },
     { name = "mloda-community-ema", editable = "mloda/community/feature_groups/data_operations/row_preserving/ema" },
     { name = "mloda-community-example", editable = "mloda/community/feature_groups/example" },
     { name = "mloda-community-example-a", editable = "mloda/community/feature_groups/example/example_a" },
@@ -775,7 +782,7 @@ requires-dist = [
     { name = "mloda-community-time-bucketization", editable = "mloda/community/feature_groups/data_operations/row_preserving/time_bucketization" },
     { name = "mloda-community-window-aggregation", editable = "mloda/community/feature_groups/data_operations/row_preserving/window_aggregation" },
 ]
-provides-extras = ["otel", "openlineage", "german-ledger", "all"]
+provides-extras = ["otel", "openlineage", "german-ledger", "eforms", "all"]
 
 [[package]]
 name = "mloda-community-aggregation"
@@ -1024,6 +1031,30 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
 ]
 provides-extras = ["dev", "pyarrow", "sqlite", "python-dict", "duckdb", "polars", "pandas", "all"]
+
+[[package]]
+name = "mloda-community-eforms"
+version = "0.16.0"
+source = { editable = "mloda/community/feature_groups/experimental/eforms" }
+dependencies = [
+    { name = "mloda" },
+    { name = "pyarrow" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "mloda-testing", extra = ["pyarrow"] },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda-testing", extras = ["pyarrow"], marker = "extra == 'dev'" },
+    { name = "pyarrow", specifier = ">=14.0.1" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
+]
+provides-extras = ["dev"]
 
 [[package]]
 name = "mloda-community-ema"

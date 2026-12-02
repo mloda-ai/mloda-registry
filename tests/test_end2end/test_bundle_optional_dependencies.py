@@ -43,6 +43,7 @@ _ROWS: list[tuple[str, str, str, str, list[str]]] = [
     ("openlineage", "openlineage-python", "mloda-community-openlineage", "openlineage", ["OpenLineageExtender"]),
     ("otel", "opentelemetry-api", "mloda-community-otel", "opentelemetry", ["OtelExtender", "OtelMetricsExtender"]),
     ("german-ledger", "pyarrow", "mloda-community-german-ledger", "pyarrow", []),
+    ("eforms", "pyarrow", "mloda-community-eforms", "pyarrow", []),
 ]
 
 gen = load_script("generate_pyproject", _GEN_PATH)

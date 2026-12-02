@@ -21,6 +21,8 @@ from mloda.community.feature_groups.data_operations.tests.test_prefix_pattern_co
 from mloda.community.feature_groups.example.community_example_feature_group import CommunityExampleFeatureGroup
 from mloda.community.feature_groups.example.credential_example_feature_group import CredentialExampleFeatureGroup
 from mloda.community.feature_groups.example.example_a.example_a_feature_group import ExampleAFeatureGroup
+from mloda.community.feature_groups.experimental.eforms import reader as eforms_reader
+from mloda.community.feature_groups.experimental.eforms.reader import TENDER_LOTS, EformsReader
 from mloda.community.feature_groups.experimental.german_ledger import reader as german_ledger_reader
 from mloda.community.feature_groups.experimental.german_ledger.datev import DatevExtfReader
 from mloda.community.feature_groups.experimental.german_ledger.reader import JOURNAL, GdpduReader
@@ -86,6 +88,14 @@ def _community_explicit_examples() -> list[Example]:
         Example(ledger, SkrAccountFeatureGroup, "revenue", _gdpdu()),
         Example(ledger, SkrAccountFeatureGroup, "receivables", _gdpdu()),
         Example(ledger, SourcesFeatureGroup, "revenue__sources", _gdpdu()),
+        Example(
+            "mloda-community-eforms",
+            EformsReader,
+            TENDER_LOTS,
+            Options(
+                {EformsReader.__name__: str(Path(eforms_reader.__file__).parent / "tests" / "fixtures" / "correction")}
+            ),
+        ),
         Example("mloda-community-example", CommunityExampleFeatureGroup, "CommunityExampleFeatureGroup", Options()),
         Example("mloda-community-example-a", ExampleAFeatureGroup, "ExampleAFeatureGroup", Options()),
         Example(
