@@ -259,7 +259,7 @@ If a forwarded group key already exists on the child with a **different** value,
 
 ## Forwarding and Frames
 
-A forwarded group key reaches the root, so each option set gets its own root call and working frame, and the source is read once per option set. A key that does not forward (`forward_to_inputs=False`, `forward_group_exclude`, `forward_group=False`) stops at the consumer: the consumer's option sets share one input call and one working frame, and the source is read once. That is safe for different feature names. Twins (one name under two option sets, such as `graph_rag_answer` with two `top_k` values above) would write one column into that working frame; see [Which Features Share a Working Frame](12-calculate-feature.md#which-features-share-a-working-frame).
+A forwarded group key reaches the root, so each option set gets its own root call and working frame, and the source is read once per option set. A key that does not forward (`forward_to_inputs=False`, `forward_group_exclude`, a `forward_group` allowlist without it, `forward_group=False`) stops at the consumer: the consumer's option sets share one input call and one working frame, and the source is read once. That is safe for different feature names. Twins (one name under two option sets, such as `graph_rag_answer` with two `top_k` values above) would write one column into that working frame; see [Which Features Share a Working Frame](12-calculate-feature.md#which-features-share-a-working-frame).
 
 ## Caveat: Bare-String Children Cannot Carry Directives
 

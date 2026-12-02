@@ -98,13 +98,13 @@ assert sorted(sorted(c) for c in calls) == [["guide12_cols"], ["guide12_label", 
 
 ### Which Features Share a Working Frame
 
-A step writes into a working frame, the compute framework instance holding its data; one working frame can give several result frames, the frames `run_all` returns. A working frame starts at a root call, at a `replaces_rows()` step with inputs, at a change of compute framework and at a join. Every other step appends to the working frame that holds its inputs, so a group's calls under differing group options share one working frame, unless the differing key forwards to the root and splits it there (see [Forwarding and Frames](26-input-feature-forwarding.md#forwarding-and-frames)).
+A step writes into a working frame, the compute framework instance holding its data; one working frame can give several result frames, the frames `run_all` returns. A working frame starts at a root call, at a `replaces_rows()` step with inputs, at a change of compute framework and at a private copy made for a join. Every other step appends to the working frame that holds its inputs, so an appending group's calls under differing group options share the working frame that holds their inputs, unless the differing key forwards to the root and splits it there (see [Forwarding and Frames](26-input-feature-forwarding.md#forwarding-and-frames)).
 
-Twins are two requests of one feature name that differ in options or data type (not the per-framework test classes the data-operations guides call twins). Twins of an appending group whose differing group option does not forward write one column into one working frame: PyArrow raises after the source read, and other frameworks can return the other twin's values with no error. Let the key forward, or request the option sets in separate runs.
+Twins are two requests of one feature name that differ in group options or data type (not the per-framework test classes the data-operations guides call twins). Twins that differ only in context and would share a working frame raise `ValueError` before any read. Twins of an appending group whose differing group option does not forward, or that differ only in data type, write one column into one working frame: PyArrow raises after the source read, and other frameworks can return the other twin's values with no error. Let the key forward if the input accepts it; otherwise, and for data type twins, request them in separate runs.
 
-### What a Group May Do With Its Input
+## What a Group May Do With Its Input
 
-A group that does not declare `replaces_rows()` only adds columns, on `data` in place (as the [common pattern](#common-pattern) does) or on the frame it returns. It never changes or removes a column it did not create, and never drops, adds or reorders rows: other steps read the same working frame, and positional appends trust its rows. A group that returns other rows declares `replaces_rows()` and returns them in a new frame (see [below](#returning-other-rows-replaces_rows)).
+A group with inputs that does not declare `replaces_rows()` only adds columns, on `data` in place (as the [common pattern](#common-pattern) does) or on the frame it returns. It never changes or removes a column it did not create, and never drops, adds or reorders rows: other steps read the same working frame, and positional appends trust its rows. A group that returns other rows declares `replaces_rows()` and returns them in a new frame (see [below](#returning-other-rows-replaces_rows)).
 
 ## Return Contract
 

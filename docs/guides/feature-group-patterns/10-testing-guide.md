@@ -149,7 +149,7 @@ def test_full_pipeline():
     assert "my_feature" in result[0]
 ```
 
-`run_all()` returns one frame per step that computed a requested feature. Features of one group that share a call (see [which features share a call](12-calculate-feature.md#which-features-share-a-call)) share a frame; each other requested chain link, group or compute framework adds one, so requesting only a chain's final feature returns one frame. Pick a frame with `result.frame_for("name")` (pass a `Feature` with its exact options when a name has several frames, as [twins](12-calculate-feature.md#which-features-share-a-working-frame) do). `run_all` and prepared sessions have no limit on groups or features per run; only the CLI/MCP request contract caps a request at 50 features.
+`run_all()` returns one frame per step that computed a requested feature. Features of one group that share a call (see [which features share a call](12-calculate-feature.md#which-features-share-a-call)) share a frame; each other call (differing group options), requested chain link, group or compute framework adds one, so requesting only a chain's final feature returns one frame. Pick a frame with `result.frame_for("name")` (pass a `Feature` with its exact group options when a name has several frames, as [twins](12-calculate-feature.md#which-features-share-a-working-frame) under two option sets do; twins that differ only in data type cannot be told apart). `run_all` and prepared sessions have no limit on groups or features per run; only the CLI/MCP request contract caps a request at 50 features.
 
 ### Level 3: Timing a Step
 
