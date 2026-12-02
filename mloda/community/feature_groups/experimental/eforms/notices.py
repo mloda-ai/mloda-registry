@@ -9,12 +9,13 @@ from __future__ import annotations
 import hashlib
 import json
 
-# Entity declarations are refused (_refuse_entities) before ElementTree parses a notice.
+# Entity declarations are refused (refuse_entities) before ElementTree parses a notice.
 import xml.etree.ElementTree as ET  # nosec B405
 from pathlib import Path
 from typing import Any
 from xml.parsers import expat
 
+from mloda.community.feature_groups.experimental.eforms.citation import Citation
 from mloda.community.feature_groups.experimental.eforms.sdk import (
     LOT_FIELDS,
     LOT_PREFIX,
@@ -68,7 +69,7 @@ class _EntityRefusal(NotANotice):
     pass
 
 
-def _refuse_entities(raw: bytes, name: str) -> None:
+def refuse_entities(raw: bytes, name: str) -> None:
     """Refuse a declared XML entity before ElementTree sees the bytes: an eForms notice needs none."""
 
     def _refuse(*_: object) -> None:
@@ -117,7 +118,7 @@ def _text(found: list[ET.Element]) -> str | None:
 def read_notice(path: Path) -> list[dict[str, Any]]:
     """One row per procurement lot of the notice at `path`; raises NotANotice instead of guessing."""
     raw = path.read_bytes()
-    _refuse_entities(raw, path.name)
+    refuse_entities(raw, path.name)
     try:
         root = ET.fromstring(raw)  # nosec B314
     except ET.ParseError as exc:
@@ -126,6 +127,8 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
         raise NotANotice(f"{path.name}: root {root.tag} is not a UBL/eForms notice")
     sha_full = hashlib.sha256(raw).hexdigest()
     notice = path.stem
+    if not notice or any(ch.isspace() for ch in notice):
+        raise NotANotice(f"{path.name}: a notice file name must not contain whitespace (citations name the file)")
     meta = {fid: _find(root, XPATHS[fid], "/*/") for fid in NOTICE_FIELDS}
     sdk = (root.findtext("cbc:CustomizationID", default="", namespaces=NS) or "").strip()
     # BT-701 notice identifier + version: what a later change notice names in its BT-758.
@@ -146,12 +149,14 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
     rows = []
     for idx, lot in enumerate(lot_els, start=1):
         lot_id = (lot.findtext("cbc:ID", default="", namespaces=NS) or "").strip()
+        if not lot_id or any(ch.isspace() for ch in lot_id):
+            raise NotANotice(f"{path.name}: lot {idx} has an empty identifier or one with whitespace")
         got = {fid: _find(lot, XPATHS[fid], LOT_PREFIX) for fid in LOT_FIELDS}
         lot_path = f"{LOT_PREFIX.rstrip('/')}[{idx}]/"
 
         def cite(fid: str, present: object, suffix: str = "") -> str | None:
-            rel = XPATHS[fid].removeprefix(LOT_PREFIX)
-            return f"{notice} {lot_id} {fid} @ {lot_path}{rel}{suffix}" if present else None
+            xpath = lot_path + XPATHS[fid].removeprefix(LOT_PREFIX) + suffix
+            return str(Citation(notice, lot_id, fid, xpath)) if present else None
 
         # Value rule: a lot's own BT-27; else the procedure BT-27 only when the notice has one lot;
         # else no value. A multi-lot procedure total is never split across lots.
@@ -160,7 +165,7 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
             value_el, scope, cite_value = got["BT-27-Lot"][0], "lot", cite("BT-27-Lot", True)
         elif proc_value is not None and len(lot_els) == 1:
             value_el, scope = proc_value, "procedure (single lot)"
-            cite_value = f"{notice} BT-27-Procedure @ {XPATHS['BT-27-Procedure']}"
+            cite_value = str(Citation(notice, None, "BT-27-Procedure", XPATHS["BT-27-Procedure"]))
         else:
             value_el, scope, cite_value = None, "not stated", None
 
@@ -274,7 +279,12 @@ def manifest_gaps(folder: Path) -> list[str]:
     if (folder / "changes.json").exists():
         changes = json.loads((folder / "changes.json").read_text(encoding="utf-8"))
         reps = [c["replaces"] for c in changes if c.get("replaces")]
-        gaps += [f"originals/{i}.xml" for i in reps if not (folder / "originals" / f"{i}.xml").exists()]
+        # a replaced notice may sit in xml/ itself (both versions fetched) or in originals/
+        gaps += [
+            f"originals/{i}.xml"
+            for i in reps
+            if not (folder / "originals" / f"{i}.xml").exists() and not (folder / "xml" / f"{i}.xml").exists()
+        ]
         if (folder / "originals").is_dir():
             gaps += [
                 f"originals/{p.name}: not in changes.json"
@@ -282,6 +292,15 @@ def manifest_gaps(folder: Path) -> list[str]:
                 if p.stem not in reps
             ]
     return gaps
+
+
+def snapshot_fingerprint(folder: Path) -> str:
+    """12 hex digits over the relative path and sha256 of every notice in xml/ and originals/."""
+    digest = hashlib.sha256()
+    for sub in ("xml", "originals"):
+        for p in sorted((folder / sub).glob("*.xml")):
+            digest.update(f"{sub}/{p.name}\0{hashlib.sha256(p.read_bytes()).hexdigest()}\n".encode())
+    return digest.hexdigest()[:12]
 
 
 def read_folder(folder: Path) -> tuple[list[dict[str, Any]], list[str]]:

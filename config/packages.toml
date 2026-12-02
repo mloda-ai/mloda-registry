@@ -305,6 +305,8 @@ authors = [{ name = "Martin Kaiser" }]
 dependencies = ["{core_dependency}", "pyarrow>=14.0.1"]
 path = "mloda/community/feature_groups/experimental/eforms"
 entry_point_groups = ["mloda.feature_groups"]
+# lxml is test-only: a second XPath engine that re-resolves every citation the reader writes.
+optional_dependencies = { dev = ["mloda-testing[pyarrow]", "pytest>=9.0.3", "lxml>=5.3"] }
 published = true
 py_typed = true
 

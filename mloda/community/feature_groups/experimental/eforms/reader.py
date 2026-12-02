@@ -20,7 +20,12 @@ from mloda.provider import (
 from mloda.user import DataAccessCollection, Options
 from mloda.user.pyarrow import PyArrowTable
 
-from mloda.community.feature_groups.experimental.eforms.notices import COLUMNS, manifest_gaps, read_folder
+from mloda.community.feature_groups.experimental.eforms.notices import (
+    COLUMNS,
+    manifest_gaps,
+    read_folder,
+    snapshot_fingerprint,
+)
 
 # Fixed types, so a folder where no lot states a value still gives a float column, not a null one.
 SCHEMA = pa.schema(
@@ -115,8 +120,18 @@ class EformsReader(SourceFeatureGroup):
 
     @classmethod
     def data_access_identity(cls, match: SourceMatch) -> str:
-        """`eforms:<folder name>`, so extenders see the folder, not the host's directory layout."""
-        return f"eforms:{os.path.basename(os.path.normpath(str(match.access)))}"
+        """`eforms:<folder name>@<fingerprint>`: what core hands every extender.
+
+        The folder name, not the host's directory layout, plus a fingerprint of every notice file's path and
+        bytes, so an extender's record names the exact snapshot the rows were read from. A folder that cannot
+        be read still gets its name; the load that follows reports the error.
+        """
+        folder = Path(str(match.access))
+        try:
+            fingerprint = snapshot_fingerprint(folder)
+        except OSError:
+            return f"eforms:{folder.name}"
+        return f"eforms:{folder.name}@{fingerprint}"
 
     @classmethod
     def load_data(cls, data_access: Any, features: FeatureSet) -> Any:
