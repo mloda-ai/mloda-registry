@@ -27,9 +27,11 @@ from mloda.community.feature_groups.experimental.eforms.notices import (
     snapshot_fingerprint,
 )
 
-# Fixed types, so a folder where no lot states a value still gives a float column, not a null one.
+# Money as written: a decimal with cents, never a binary float.
+VALUE_TYPE = pa.decimal128(38, 2)
+# Fixed types, so a folder where no lot states a value still gives a decimal column, not a null one.
 SCHEMA = pa.schema(
-    [(c, pa.float64() if c == "value" else pa.bool_() if c == "is_change_notice" else pa.string()) for c in COLUMNS]
+    [(c, VALUE_TYPE if c == "value" else pa.bool_() if c == "is_change_notice" else pa.string()) for c in COLUMNS]
 )
 
 TENDER_LOTS = "tender_lots"

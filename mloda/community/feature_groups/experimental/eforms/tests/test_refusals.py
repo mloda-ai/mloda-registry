@@ -95,11 +95,11 @@ def test_an_empty_folder_is_refused(tmp_path: Path) -> None:
         tender_lots(tmp_path / "empty")
 
 
-def test_a_lot_with_no_stated_value_keeps_a_float_column(tmp_path: Path) -> None:
+def test_a_lot_with_no_stated_value_keeps_a_decimal_column(tmp_path: Path) -> None:
     folder = _copy(tmp_path)
     for p in (folder / "xml").glob("*.xml"):
         p.write_bytes(p.read_bytes().replace(b"EstimatedOverallContractAmount", b"Other"))
     (folder / "originals" / "S-ORIGINAL.xml").unlink()
     table = tender_lots(folder)
-    assert str(table.schema.field("tender_lots~value").type) == "double"
+    assert str(table.schema.field("tender_lots~value").type) == "decimal128(38, 2)"
     assert rows(table)[0]["value_scope"] == "not stated"

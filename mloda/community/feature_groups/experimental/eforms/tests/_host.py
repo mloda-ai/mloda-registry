@@ -7,6 +7,7 @@ package's groups.
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +56,7 @@ _CHECKS: dict[str, tuple[str, Callable[[dict[str, Any], str], bool]]] = {
     "deadline_time": ("cite_deadline_time", lambda r, v: v == r["deadline_time"]),
     "request_deadline": ("cite_request_deadline", lambda r, v: v[:10] == r["request_deadline"]),
     "request_deadline_time": ("cite_request_deadline_time", lambda r, v: v == r["request_deadline_time"]),
-    "value": ("cite_value", lambda r, v: float(v) == r["value"]),
+    "value": ("cite_value", lambda r, v: Decimal(v) == r["value"]),
 }
 
 

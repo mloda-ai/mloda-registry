@@ -11,6 +11,7 @@ import json
 
 # Entity declarations are refused (refuse_entities) before ElementTree parses a notice.
 import xml.etree.ElementTree as ET  # nosec B405
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from xml.parsers import expat
@@ -115,6 +116,19 @@ def _text(found: list[ET.Element]) -> str | None:
     return (found[0].text or "").strip() if found else None
 
 
+def _amount(element: ET.Element, name: str) -> Decimal:
+    """An amount exactly as written, at most two decimal places (cents); anything else is refused, not rounded."""
+    text = (element.text or "").strip()
+    try:
+        amount = Decimal(text)
+    except InvalidOperation as exc:
+        raise NotANotice(f"{name}: amount {text!r} is not a number") from exc
+    exponent = amount.as_tuple().exponent
+    if not amount.is_finite() or not isinstance(exponent, int) or exponent < -2:
+        raise NotANotice(f"{name}: amount {text!r} has more than two decimal places; refused, not rounded")
+    return amount
+
+
 def read_notice(path: Path) -> list[dict[str, Any]]:
     """One row per procurement lot of the notice at `path`; raises NotANotice instead of guessing."""
     raw = path.read_bytes()
@@ -194,7 +208,7 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
                 "nuts": ";".join((e.text or "").strip() for e in got["BT-5071-Lot"]),
                 "locations": locations,
                 "location_conflict": "; ".join(location_conflicts(locations)) or None,
-                "value": float(value_el.text or "") if value_el is not None else None,
+                "value": _amount(value_el, path.name) if value_el is not None else None,
                 "currency": value_el.get("currencyID") if value_el is not None else None,
                 "value_scope": scope,
                 "procedure_id": _text(meta["BT-04-notice"]),
