@@ -257,6 +257,10 @@ def test_consumer_hands_its_handle_to_the_input() -> None:
 
 If a forwarded group key already exists on the child with a **different** value, forwarding raises `ValueError` (naming the key, both values, and the opt-out remedies). If the child already holds the **same** value, forwarding is a silent no-op. So a child may safely pre-set a key to the value the consumer would forward; it may not silently override it.
 
+## Forwarding and Frames
+
+A forwarded group key reaches the root, so each option set gets its own root call and working frame, and the source is read once per option set. A key that does not forward (`forward_to_inputs=False`, `forward_group_exclude`, `forward_group=False`) stops at the consumer: the consumer's option sets share one input call and one working frame, and the source is read once. That is safe for different feature names. Twins (one name under two option sets, such as `graph_rag_answer` with two `top_k` values above) would write one column into that working frame; see [Which Features Share a Working Frame](12-calculate-feature.md#which-features-share-a-working-frame).
+
 ## Caveat: Bare-String Children Cannot Carry Directives
 
 The directives above only take effect on children returned as explicit `Feature(...)` objects. A child returned as a **bare string** from `input_features()` (e.g. `return {"knowledge_graph"}`) is constructed with a fresh, empty `Options` and then goes through the same forward-by-default merge as any explicit `Feature(name)` child, so it inherits the consumer's entire group; context reaches it only through the consumer's `propagate_context_keys` push. The difference is that a string has nowhere to hang a directive: there is no child-side directive to carve a key off a bare-string child. To control what the upstream sees, whether that means excluding a key, isolating the child, or selecting which context reaches it, return an explicit `Feature("knowledge_graph", forward_group_exclude={...})`, not the string. The consumer-side exception: a key the consumer declares `forward_to_inputs=False` stays off a bare-string child too.
