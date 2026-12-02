@@ -193,22 +193,22 @@ does not remove a dependency's dependencies; their entry points still register.
 mloda-community (bundled)
   └── ships: mloda.community   (the namespace's own files)
 
-every feature group, extender and the experimental german-ledger is owned by its own
+every feature group, extender and the experimental german-ledger and eforms is owned by its own
 published distribution (example, example-a, binary-model, data_operations and its plugin leaves,
-extenders shared, otel, openlineage, german-ledger, ...) and excluded from the wheel
+extenders shared, otel, openlineage, german-ledger, eforms, ...) and excluded from the wheel
 ```
 
 A plugin whose runtime dependency is heavy, or that is experimental, sits behind a bundle extra
-instead of a hard dependency (today `mloda-community[otel]`, `mloda-community[openlineage]` and
-`mloda-community[german-ledger]`, or all three via `mloda-community[all]`; also
+instead of a hard dependency (today `mloda-community[otel]`, `mloda-community[openlineage]`,
+`mloda-community[german-ledger]` and `mloda-community[eforms]`, or all four via `mloda-community[all]`; also
 `mloda-enterprise[ed25519]`, `mloda-enterprise[otel]` and `mloda-enterprise[openlineage]`, though
-the audit plugin still loads without the first two). The three community extras are also
+the audit plugin still loads without the first two). The four community extras are also
 how the bundle owns `mloda-community-otel`, `mloda-community-openlineage` and the experimental
-`mloda-community-german-ledger`: each extra pins the leaf exactly, and the leaf's own `dependencies`
+`mloda-community-german-ledger` and `mloda-community-eforms`: each extra pins the leaf exactly, and the leaf's own `dependencies`
 carry the third-party pin, so a bare `mloda-community` install ships none of them; each installs, and
 is probed, only through its own distribution or the matching extra. Every extra member that
 declares entry points must be skipped by PluginLoader when that dependency is missing (a
-`mloda.optional_dependencies` marker, or a core default optional root such as german-ledger's
+`mloda.optional_dependencies` marker, or a core default optional root such as german-ledger's and eforms'
 `pyarrow`), so entry-point loading of the rest of the bundle stays intact. The config steps are in
 [Add an optional runtime dependency to a bundle-only plugin](#add-an-optional-runtime-dependency-to-a-bundle-only-plugin).
 
@@ -247,7 +247,8 @@ py_typed = true
 | `pip install mloda-community[otel]` | The bundle plus `mloda-community-otel` (owned by the bundle, so a bare install skips it) |
 | `pip install mloda-community[openlineage]` | The bundle plus `mloda-community-openlineage` (owned by the bundle, so a bare install skips it) |
 | `pip install mloda-community[german-ledger]` | The bundle plus `mloda-community-german-ledger` (owned by the bundle, so a bare install skips it) |
-| `pip install mloda-community[all]` | The bundle plus both extenders and german-ledger: `[all]` installs every optional capability of the bundle |
+| `pip install mloda-community[eforms]` | The bundle plus `mloda-community-eforms` (owned by the bundle, so a bare install skips it) |
+| `pip install mloda-community[all]` | The bundle plus both extenders, german-ledger and eforms: `[all]` installs every optional capability of the bundle |
 | `pip install mloda-enterprise[ed25519]` | The bundle plus the dependency of the Ed25519 manifest signer and the license token module |
 | `pip install mloda-enterprise[otel]` | The bundle plus the OTel audit log sink's dependency |
 | `pip install mloda-enterprise[openlineage]` | The bundle plus the OpenLineage emitter the lineage facets extender builds on |
@@ -262,7 +263,7 @@ The base's `all` extra uses `{published_children}`, so it can only name publishe
 ### Experimental packages
 
 An experimental package lives under `mloda/community/feature_groups/experimental/<name>/` (today
-only `mloda-community-german-ledger`; unrelated to core's `mloda_plugins.feature_group.experimental`).
+`mloda-community-german-ledger` and `mloda-community-eforms`; unrelated to core's `mloda_plugins.feature_group.experimental`).
 
 - **No stability guarantee.** Its import path, API and outputs may change in any release, including
   a patch release. The repository version makes no promise for it.
@@ -406,7 +407,7 @@ top-level package (`mloda`) unless the leaf declares the sibling's package as an
 otherwise its manifest must catch the missing sibling itself.
 
 A published community leaf goes behind a bundle extra the same way, spelled `"<leaf>=={version}"`
-(as `mloda-community-otel`, `mloda-community-openlineage` and `mloda-community-german-ledger` do): the
+(as `mloda-community-otel`, `mloda-community-openlineage`, `mloda-community-german-ledger` and `mloda-community-eforms` do): the
 extra both owns the leaf (see
 [Bundled packages](#bundled-packages)) and gates its third-party dependency.
 

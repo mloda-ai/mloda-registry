@@ -59,6 +59,8 @@ COLUMNS = [
     "file_sha256",
 ]
 
+CONTRACT_NOTICE = "{urn:oasis:names:specification:ubl:schema:xsd:ContractNotice-2}ContractNotice"
+
 SUPERSEDED, CONFLICT, UNRESOLVED, CURRENT = "superseded", "conflict", "unresolved", "current_in_snapshot"
 
 
@@ -139,6 +141,9 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
         raise NotANotice(f"{path.name}: not XML ({exc})") from exc
     if not root.tag.startswith("{urn:oasis:names:specification:ubl:schema:xsd:"):
         raise NotANotice(f"{path.name}: root {root.tag} is not a UBL/eForms notice")
+    if root.tag != CONTRACT_NOTICE:
+        # award and prior-information notices also carry lots, but no open call: never read them as one
+        raise NotANotice(f"{path.name}: root {root.tag.rpartition('}')[2]} is not a contract notice; refused")
     sha_full = hashlib.sha256(raw).hexdigest()
     notice = path.stem
     if not notice or any(ch.isspace() for ch in notice):

@@ -103,3 +103,11 @@ def test_a_lot_with_no_stated_value_keeps_a_decimal_column(tmp_path: Path) -> No
     table = tender_lots(folder)
     assert str(table.schema.field("tender_lots~value").type) == "decimal128(38, 2)"
     assert rows(table)[0]["value_scope"] == "not stated"
+
+
+def test_an_award_notice_is_refused_not_read_as_an_open_call(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    p = folder / "xml" / "S-CORRECTION.xml"
+    p.write_bytes(p.read_bytes().replace(b"ContractNotice", b"ContractAwardNotice"))
+    with pytest.raises(Exception, match="ContractAwardNotice is not a contract notice"):
+        tender_lots(folder)
