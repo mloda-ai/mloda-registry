@@ -33,6 +33,7 @@ _TYPED_PACKAGES = [
     "mloda-community-otel",
     "mloda-community-openlineage",
     "mloda-community-german-ledger",
+    "mloda-community-eforms",
 ]
 
 # Confirmed by inspecting the published wheels directly: py.typed first appears in each base's 0.4.1 wheel.
@@ -46,6 +47,7 @@ _MARKER_FLOORS = {
     "mloda-community-otel": "0.4.6",
     "mloda-community-openlineage": "0.4.6",
     "mloda-community-german-ledger": "0.10.0",
+    "mloda-community-eforms": "0.16.0",
 }
 
 
