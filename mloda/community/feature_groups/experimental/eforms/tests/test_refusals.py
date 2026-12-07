@@ -111,3 +111,29 @@ def test_an_award_notice_is_refused_not_read_as_an_open_call(tmp_path: Path) -> 
     p.write_bytes(p.read_bytes().replace(b"ContractNotice", b"ContractAwardNotice"))
     with pytest.raises(Exception, match="ContractAwardNotice is not a contract notice"):
         tender_lots(folder)
+
+
+_DEADLINE_TIME = b"<cbc:EndTime>11:00:00+01:00</cbc:EndTime>"
+_REQUEST_PERIOD = b"ParticipationRequestReceptionPeriod"
+
+
+@pytest.mark.parametrize(
+    ("period", "time", "match"),
+    [
+        (b"TenderSubmissionDeadlinePeriod", b"11:00:00", r"S-CORRECTION\.xml.*BT-131\(t\).*no UTC offset"),
+        (b"TenderSubmissionDeadlinePeriod", b"11h00", r"S-CORRECTION\.xml.*BT-131\(t\).*not a time"),
+        (_REQUEST_PERIOD, b"11:00:00", r"S-CORRECTION\.xml.*BT-1311\(t\).*no UTC offset"),
+    ],
+)
+def test_a_deadline_time_without_an_offset_or_not_a_time_is_refused(
+    tmp_path: Path, period: bytes, time: bytes, match: str
+) -> None:
+    folder = _copy(tmp_path)
+    p = folder / "xml" / "S-CORRECTION.xml"
+    raw = p.read_bytes()
+    assert _DEADLINE_TIME in raw
+    raw = raw.replace(_DEADLINE_TIME, b"<cbc:EndTime>" + time + b"</cbc:EndTime>")
+    raw = raw.replace(b"TenderSubmissionDeadlinePeriod", period)
+    p.write_bytes(raw)
+    with pytest.raises(Exception, match=match):
+        tender_lots(folder)

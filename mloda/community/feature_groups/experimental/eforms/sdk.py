@@ -1,8 +1,9 @@
-"""The eForms SDK fields this package reads: identifier, XPath and the SDK release they come from.
+"""The eForms SDK fields this package reads: identifier and XPath.
 
-Copied from ``fields/fields.json`` (``xpathAbsolute``) of the eForms SDK 1.13.0
-(https://github.com/OP-TED/eForms-SDK, Publications Office of the European Union, EUPL-1.2).
-Only the 14 XPaths are taken; they are identifiers of the public eForms schema, not SDK code.
+XPaths come from ``fields/fields.json`` (``xpathAbsolute``) of the eForms SDK 1.13.0
+(https://github.com/OP-TED/eForms-SDK), by the Publications Office of the European Union, licensed
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Only the XPath values are taken,
+split at the lot prefix.
 """
 
 from __future__ import annotations

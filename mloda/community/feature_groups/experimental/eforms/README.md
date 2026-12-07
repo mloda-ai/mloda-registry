@@ -15,7 +15,8 @@ for what that guarantees. Install with `pip install "mloda-community[eforms]"`.
   of the element in that notice; the tests re-resolve each one with a second XPath engine.
 - **Refuses by name** instead of guessing: a file that is not an eForms notice, a declared XML
   entity, a partial download, two different files claiming one notice version, an amount with
-  more than cents, a question without a time zone, mixed currencies.
+  more than cents, a question without a time zone, a deadline time without a UTC offset, mixed
+  currencies.
 
 ## Why corrections matter
 
@@ -123,7 +124,8 @@ counted in `~not_stated`, never as 0. Amounts are `decimal128(38, 2)`, read exac
   notices are refused, not partially read: they carry lots but no open call.
 - No currency conversion: a total over several currencies is refused.
 - `ted_lookup` depends on the TED search API being reachable; it pages through every result and
-  refuses a timed-out search rather than treating a partial list as complete.
+  refuses a timed-out search rather than treating a partial list as complete. A procedure id with
+  characters other than letters, digits, `.`, `_` and `-` is refused before any request.
 
-The XPaths are copied from the eForms SDK (Publications Office of the European Union, EUPL-1.2),
-see `sdk.py`.
+The XPaths come from the eForms SDK 1.13.0 (Publications Office of the European Union,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); attribution is in `sdk.py`.

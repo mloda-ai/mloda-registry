@@ -10,6 +10,7 @@ mloda run: the reader only reads what is on disk.
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -78,6 +79,8 @@ def _post_json(url: str, body: dict[str, Any], timeout: float) -> dict[str, Any]
 
 def ted_search(procedure_id: str, page_size: int = 100, timeout: float = 30.0) -> list[dict[str, Any]]:
     """Every notice of one procedure, across as many result pages as TED reports."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", procedure_id):
+        raise ChainRefused(f"refused: procedure id {procedure_id!r} could alter the TED query")
     notices: list[dict[str, Any]] = []
     page = 1
     while True:

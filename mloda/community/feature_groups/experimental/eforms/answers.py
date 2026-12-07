@@ -45,14 +45,13 @@ class StatedTotalRefused(ValueError):
     """The stated values cannot be added up honestly (mixed currencies, a value without a currency)."""
 
 
-def _deadline(day: str | None, time_: str | None, at: datetime) -> tuple[datetime | None, str]:
+def _deadline(day: str | None, time_: str | None) -> tuple[datetime | None, str]:
     """The exact instant when the notice gives a time; otherwise only the calendar day is known."""
     if not day:
         return None, "none"
     if not time_:
         return None, DATE_ONLY
-    when = datetime.fromisoformat(f"{day}T{time_}")
-    return (when if when.tzinfo else when.replace(tzinfo=at.tzinfo)), EXACT
+    return datetime.fromisoformat(f"{day}T{time_}"), EXACT
 
 
 def next_action(lot: dict[str, Any], at: datetime, days: int, action: str | None = None) -> tuple[str, str, str] | None:
@@ -65,7 +64,7 @@ def next_action(lot: dict[str, Any], at: datetime, days: int, action: str | None
     ):
         if action and name != action:
             continue
-        when, precision = _deadline(day, time_, at)
+        when, precision = _deadline(day, time_)
         if when is not None and at < when <= end:
             options.append((when.astimezone(UTC).isoformat(), name, when.isoformat(), precision))
         elif precision == DATE_ONLY and day and at.date().isoformat() <= day <= end.date().isoformat():

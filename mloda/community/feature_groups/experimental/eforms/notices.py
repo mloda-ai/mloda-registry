@@ -11,6 +11,7 @@ import json
 
 # Entity declarations are refused (refuse_entities) before ElementTree parses a notice.
 import xml.etree.ElementTree as ET  # nosec B405
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -131,6 +132,18 @@ def _amount(element: ET.Element, name: str) -> Decimal:
     return amount
 
 
+def _check_time(name: str, field: str, day: str | None, time_: str | None) -> None:
+    """Refuse a deadline time that is not a time or has no UTC offset (the zone would be a guess)."""
+    if not time_:
+        return
+    try:
+        when = datetime.fromisoformat(f"{day[:10] if day else '2000-01-01'}T{time_}")
+    except ValueError as exc:
+        raise NotANotice(f"{name}: {field} time {time_!r} is not a time") from exc
+    if when.tzinfo is None:
+        raise NotANotice(f"{name}: {field} time {time_!r} has no UTC offset; refused, the zone would be a guess")
+
+
 def read_notice(path: Path) -> list[dict[str, Any]]:
     """One row per procurement lot of the notice at `path`; raises NotANotice instead of guessing."""
     raw = path.read_bytes()
@@ -191,6 +204,8 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
         title = _text(got["BT-21-Lot"])
         dl, dl_t = _text(got["BT-131(d)-Lot"]), _text(got["BT-131(t)-Lot"])
         rq, rq_t = _text(got["BT-1311(d)-Lot"]), _text(got["BT-1311(t)-Lot"])
+        _check_time(path.name, "BT-131(t)", dl, dl_t)
+        _check_time(path.name, "BT-1311(t)", rq, rq_t)
         # pair country and region per address (the address path is the SDK's, minus the field)
         addr_rel = XPATHS["BT-5071-Lot"].removeprefix(LOT_PREFIX).rsplit("/", 1)[0]
         locs = []

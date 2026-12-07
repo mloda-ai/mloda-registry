@@ -94,6 +94,22 @@ def test_a_timed_out_ted_search_is_refused(monkeypatch: pytest.MonkeyPatch) -> N
         history.ted_search("proc")
 
 
+@pytest.mark.parametrize("procedure_id", ['a" OR x = "b', "a\\", "a\n"])
+def test_a_procedure_id_that_could_alter_the_query_is_refused(
+    monkeypatch: pytest.MonkeyPatch, procedure_id: str
+) -> None:
+    calls: list[str] = []
+
+    def fake_post(url: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
+        calls.append(url)
+        return {}
+
+    monkeypatch.setattr(history, "_post_json", fake_post)
+    with pytest.raises(ChainRefused, match="procedure id"):
+        history.ted_search(procedure_id)
+    assert calls == []
+
+
 def test_ted_lookup_returns_none_when_the_version_is_ambiguous(monkeypatch: pytest.MonkeyPatch) -> None:
     two = [
         {"publication-number": n, "notice-identifier": "44444444-4444-4444-8444-444444444444", "notice-version": "01"}
