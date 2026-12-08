@@ -1324,7 +1324,7 @@ class TestRunBinary:
         env = {"PATH": os.defpath, "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "FOO": "bar"}
         with InvocationDirectory(parent=tmp_path / TEMP_PARENT_NAME) as inv:
             output_bytes = _run_binary([*FAULTY_CMD, "--mode", "echo_env"], env, _hash_config(), b"", inv.path)
-        # macOS adds __CF_USER_TEXT_ENCODING to every process environment, even an empty one.
+        # On macOS, CPython's CoreFoundation startup adds __CF_USER_TEXT_ENCODING to the child's own environment.
         assert [key for key in json.loads(output_bytes) if key != "__CF_USER_TEXT_ENCODING"] == sorted(env)
 
     @pytest.mark.parametrize(
