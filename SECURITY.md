@@ -63,10 +63,10 @@ comes first. If a fix needs longer, we agree on a date with you.
 
 ## Safe Harbor
 
-We consider good-faith security research under this policy authorized and
-will not take legal action against it. Good faith means you test only
-installations and data that are yours, do not harm other people's data or
-systems, and follow the disclosure terms above. If you are unsure whether
+We will not pursue legal action against security research done in good faith
+under this policy; we cannot speak for third parties. Good faith means you
+test only installations and data that are yours, do not harm other people's
+data or systems, and follow the disclosure terms above. If you are unsure whether
 something is covered, ask us first at **security@mloda.ai**.
 
 ## Scope
@@ -77,9 +77,10 @@ with your process's rights; we run no hosted service for them.
 In scope:
 
 - The code in this repository and the packages released from it.
-- Input from outside your program (data, feature names, options, files) that
-  makes a plugin run code, read or write files, or reach the network beyond
-  what the calling code asked for.
+- Data that a plugin reads or receives making it run code, read or write
+  files, or reach the network beyond what the calling code asked for. Feature
+  names, options and plugin configuration are trusted, like the code that sets
+  them.
 - A plugin passing data or credentials to somewhere the calling code did not
   send them, such as logs or error messages.
 - The release pipeline: GitHub workflows and published artifacts.
