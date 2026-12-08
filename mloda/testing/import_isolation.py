@@ -429,6 +429,14 @@ def _shipped_entries(dist: importlib.metadata.Distribution, top: str, editable: 
     return entries | {entry for entry in editable if entry == top or entry.startswith(f"{top}.")}
 
 
+def _installed_distribution(name: str) -> importlib.metadata.Distribution:
+    """The installed ``name`` distribution (has a RECORD), not a stale ``.egg-info`` earlier on ``sys.path``."""
+    for dist in importlib.metadata.distributions(name=name):
+        if dist.read_text("RECORD") is not None:
+            return dist
+    return importlib.metadata.distribution(name)
+
+
 def base_import_names(distribution: str) -> frozenset[str]:
     """Import names of ``distribution``'s base closure, narrowed to the dotted entries each dependency ships."""
     packages = importlib.metadata.packages_distributions()
@@ -446,7 +454,7 @@ def base_import_names(distribution: str) -> frozenset[str]:
         if not new:
             continue
         visited.update((key, e) for e in new)
-        dist = closure[key] = importlib.metadata.distribution(name)
+        dist = closure[key] = _installed_distribution(name)
         for requirement in map(Requirement, dist.requires or []):
             if requirement.marker is None or any(requirement.marker.evaluate({"extra": e}) for e in new):
                 work.append((requirement.name, frozenset(requirement.extras)))
