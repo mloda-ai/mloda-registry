@@ -1,0 +1,13 @@
+name: Set up tox
+description: Install the pinned uv, then tox with tox-uv. Run after actions/setup-python.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        # Pinned: uv reads the committed uv.lock, and a lockfile serialization change across minors invalidates it.
+        python -m pip install "uv>=0.13.4,<0.14"
+        uv tool install tox --with tox-uv
+        # uv's tool bin dir is not on PATH on every runner image
+        uv tool dir --bin >> "$GITHUB_PATH"
