@@ -17,6 +17,7 @@ from mloda.community.feature_groups.data_operations.errors import unsupported_ag
 from mloda.community.feature_groups.data_operations.mask_utils import apply_polars_mask
 from mloda.community.feature_groups.data_operations.polars_helpers import (
     float_source,
+    group_by_first_seen_keys,
     nan_to_null,
     sum_source,
     two_pass_variance,
@@ -95,4 +96,4 @@ class PolarsLazyAggregation(Implementation[AggregationFeatureGroup]):
             else:
                 exprs.append(_POLARS_AGG_EXPRS[spec.agg_type](actual_source).alias(feature_name))
 
-        return data.group_by(partition_by, maintain_order=True).agg(*exprs)
+        return group_by_first_seen_keys(data, partition_by, exprs)

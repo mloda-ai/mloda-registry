@@ -16,7 +16,11 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
-from mloda.community.feature_groups.data_operations.polars_helpers import duration_token, sum_source
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    duration_token,
+    group_by_first_seen_keys,
+    sum_source,
+)
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
     ResampleAgg,
@@ -92,4 +96,4 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
         # maintain_order=True so repeated ``.collect()`` calls (the test extracts
         # each column separately) return a stable row order, keeping bucket keys
         # aligned with their aggregate values.
-        return data.group_by(keys, maintain_order=True).agg(*exprs)
+        return group_by_first_seen_keys(data, keys, exprs)
