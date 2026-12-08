@@ -72,7 +72,7 @@ something is covered, ask us first at **security@mloda.ai**.
 ## Scope
 
 The plugins here are Python packages for mloda. They run inside your process,
-with your process's rights; we run no hosted service for them.
+with your process's rights.
 
 In scope:
 
