@@ -285,7 +285,7 @@ optional_dependencies = { pyarrow = ["pyarrow>=14.0.1"], sqlite = ["pyarrow>=14.
 entry_point_groups = ["mloda.feature_groups"]
 
 # --- Experimental ---
-# Published, no stability guarantee, owned by mloda-community through its german-ledger extra and [all], see
+# Published, no stability guarantee, owned by mloda-community through its own extra (german-ledger, eforms) and [all], see
 # docs/packaging.md#experimental-packages.
 
 [packages.mloda-community-german-ledger]
@@ -298,6 +298,18 @@ entry_point_groups = ["mloda.feature_groups"]
 published = true
 py_typed = true
 
+[packages.mloda-community-eforms]
+description = "EU public tenders from TED eForms notices: lots with corrections applied and every value cited, for mloda"
+keywords = ["eforms", "ted", "public-procurement", "tenders", "provenance"]
+authors = [{ name = "Martin Kaiser" }]
+dependencies = ["{core_dependency}", "pyarrow>=14.0.1"]
+path = "mloda/community/feature_groups/experimental/eforms"
+entry_point_groups = ["mloda.feature_groups"]
+# lxml is test-only: a second XPath engine that re-resolves every citation the reader writes.
+optional_dependencies = { dev = ["mloda-testing[pyarrow]", "pytest>=9.0.3", "lxml>=5.3"] }
+published = true
+py_typed = true
+
 # --- Bundles ---
 # Each bundle owns (dependencies or a non-dev extra) every published package nested under its path,
 # pinned '<name>=={version}': the bundle ships only the unpublished rest, so each shipped path keeps
@@ -306,7 +318,7 @@ py_typed = true
 
 [packages.mloda-community]
 description = "All community plugins for mloda"
-keywords = ["feature-engineering", "data-operations", "opentelemetry", "openlineage", "gdpdu", "datev"]
+keywords = ["feature-engineering", "data-operations", "opentelemetry", "openlineage", "gdpdu", "datev", "eforms"]
 dependencies = [
     "{core_dependency}",
     "mloda-community-extenders-shared=={version}",
@@ -336,7 +348,7 @@ dependencies = [
 path = "mloda/community"
 published = true
 entry_point_bundle = true
-optional_dependencies = { otel = ["mloda-community-otel=={version}"], openlineage = ["mloda-community-openlineage=={version}"], german-ledger = ["mloda-community-german-ledger=={version}"], all = ["mloda-community-otel=={version}", "mloda-community-openlineage=={version}", "mloda-community-german-ledger=={version}"] }
+optional_dependencies = { otel = ["mloda-community-otel=={version}"], openlineage = ["mloda-community-openlineage=={version}"], german-ledger = ["mloda-community-german-ledger=={version}"], eforms = ["mloda-community-eforms=={version}"], all = ["mloda-community-otel=={version}", "mloda-community-openlineage=={version}", "mloda-community-german-ledger=={version}", "mloda-community-eforms=={version}"] }
 py_typed = true
 
 [packages.mloda-enterprise]
