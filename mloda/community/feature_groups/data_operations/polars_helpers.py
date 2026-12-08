@@ -83,14 +83,17 @@ def group_by_first_seen_keys(data: pl.LazyFrame, keys: list[str], exprs: list[pl
     taken = set(schema.names()) | set(agg_names)
     group_keys: list[str] = []
     firsts: list[pl.Expr] = []
+    norms: list[pl.Expr] = []
     for key in keys:
-        if schema[key] in (pl.Float32, pl.Float64):
+        if schema[key].is_float():
             norm = unique_helper_name("__mloda_key_norm__", taken)
             taken.add(norm)
-            data = data.with_columns((pl.col(key) + 0.0).alias(norm))
+            norms.append((pl.col(key) + 0.0).alias(norm))
             group_keys.append(norm)
             firsts.append(pl.col(key).first())
         else:
             group_keys.append(key)
+    if norms:
+        data = data.with_columns(*norms)
     grouped = data.group_by(group_keys, maintain_order=True).agg(*exprs, *firsts)
     return grouped.select(*keys, *agg_names)

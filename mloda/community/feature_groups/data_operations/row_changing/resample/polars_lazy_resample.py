@@ -93,7 +93,8 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
             exprs.append(expr)
 
         keys = [*partition_by, time_column]
-        # maintain_order=True so repeated ``.collect()`` calls (the test extracts
-        # each column separately) return a stable row order, keeping bucket keys
-        # aligned with their aggregate values.
+        # The helper groups in first-seen order (it keeps maintain_order=True), so
+        # repeated ``.collect()`` calls (the test extracts each column separately)
+        # return a stable row order, keeping bucket keys aligned with their
+        # aggregate values.
         return group_by_first_seen_keys(data, keys, exprs)
