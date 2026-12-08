@@ -312,24 +312,6 @@ def test_ci_build_keeps_pytest_workers() -> None:
     )
 
 
-def test_ci_has_a_macos_tests_job_outside_the_build_matrix() -> None:
-    """A separate ci.yaml job runs the tests part of ``python313-tests`` on macOS, on Python 3.13."""
-    job = _job_text("tests-macos")
-    assert re.search(r"^\s*runs-on:\s*macos-15\s*$", job, re.MULTILINE), (
-        "the ci.yaml tests-macos job must run on macos-15"
-    )
-    assert re.search(r"^\s*run:\s*tox -e python313-tests\s*$", job, re.MULTILINE), (
-        "the ci.yaml tests-macos job has no 'run: tox -e python313-tests' step"
-    )
-    assert re.search(r"^\s*PYTEST_WORKERS:\s*\S", job, re.MULTILINE), (
-        "the ci.yaml tests-macos job must set PYTEST_WORKERS"
-    )
-    assert re.search(r"^\s*python-version:\s*[\"']?3\.13[\"']?\s*$", job, re.MULTILINE), (
-        "the ci.yaml tests-macos job must set python-version 3.13 for python313-tests"
-    )
-    assert "python313-tests" in _declared_envs(), "tox.ini declares no python313-tests env"
-
-
 def test_duckdb1_env_runs_every_gate_step() -> None:
     """``tox -e duckdb1`` inherits the [testenv] commands and runs the whole gate once."""
     assert Counter(_steps_run_by("duckdb1")) == Counter(_GATE_STEPS), (

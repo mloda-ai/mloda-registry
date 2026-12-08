@@ -49,35 +49,6 @@ jobs:
       env:
         PYTEST_WORKERS: "4"
 
-  # The main pytest suite on macOS; the lint half is platform-independent and stays on the Linux build job.
-  tests-macos:
-    runs-on: macos-15
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        persist-credentials: false
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: "3.13"
-    - name: Install tox
-      run: |
-        python -m pip install --upgrade pip
-        # Pinned: uv reads the committed uv.lock, and a lockfile serialization change across minors invalidates it.
-        python -m pip install "uv>=0.13.4,<0.14"
-        uv tool install tox --with tox-uv
-        # uv's tool bin dir is not on PATH on every runner image
-        uv tool dir --bin >> "$GITHUB_PATH"
-    - name: Run the test suite
-      run: tox -e python313-tests
-      timeout-minutes: 15
-      env:
-        PYTEST_WORKERS: "4"
-
   lint-docs:
     runs-on: ubuntu-latest
     steps:
@@ -156,7 +127,7 @@ jobs:
       env:
         PYTEST_WORKERS: "4"
 
-  # Platforms the wrapper's CI run-tests natively; linux-aarch64 is out (the wrapper only smoke-tests it under emulation).
+  # Platforms the wrapper's CI run-tests natively; linux-aarch64 is out (only smoke-tested under emulation) and macOS arm64 is out (GitHub's arm64 macOS runners often cannot be acquired).
   # The wheel is the PyPI release pinned in uv.lock, so no secret is needed.
   real-wheel:
     runs-on: ${{ matrix.os }}
@@ -167,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15-intel, macos-15, windows-2022]
+        os: [ubuntu-24.04, macos-15-intel, windows-2022]
     steps:
     - uses: actions/checkout@v4
       with:
