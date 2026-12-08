@@ -12,6 +12,8 @@ from typing import Callable
 
 import polars as pl
 
+from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
+
 # Integer dtypes narrower than 64 bits: they widen to Int64 without overflow and fit exactly in a float64.
 NARROW_INTEGERS = (pl.Int8, pl.Int16, pl.Int32, pl.UInt8, pl.UInt16, pl.UInt32)
 
@@ -72,3 +74,26 @@ def nan_skipping_extreme(expr_fn: Callable[[pl.Expr], pl.Expr], col: pl.Expr, dt
     if not dtype.is_float():
         return expr_fn(col)
     return expr_fn(nan_to_null(col, dtype)).fill_null(expr_fn(col))
+
+
+def group_by_first_seen_keys(data: pl.LazyFrame, keys: list[str], exprs: list[pl.Expr]) -> pl.LazyFrame:
+    """Group by ``keys`` in first-seen order, a merged 0.0/-0.0 float key keeping its first-seen sign."""
+    schema = data.collect_schema()
+    agg_names = [e.meta.output_name() for e in exprs]
+    taken = set(schema.names()) | set(agg_names)
+    group_keys: list[str] = []
+    firsts: list[pl.Expr] = []
+    norms: list[pl.Expr] = []
+    for key in keys:
+        if schema[key].is_float():
+            norm = unique_helper_name("__mloda_key_norm__", taken)
+            taken.add(norm)
+            norms.append((pl.col(key) + 0.0).alias(norm))
+            group_keys.append(norm)
+            firsts.append(pl.col(key).first())
+        else:
+            group_keys.append(key)
+    if norms:
+        data = data.with_columns(*norms)
+    grouped = data.group_by(group_keys, maintain_order=True).agg(*exprs, *firsts)
+    return grouped.select(*keys, *agg_names)

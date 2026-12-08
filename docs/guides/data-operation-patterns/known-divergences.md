@@ -790,25 +790,23 @@ regression_test:
 - **Mitigation kind**: Accepted divergence. Group order is not part of the result contract. Pandas and DuckDB sort natively; SQL does not promise SQLite's order, so its twin pin catches a change.
 - **Regression signal**: each twin's `test_mixin_pinned_row` pins the sorted rows. Row 8's keys are unsorted with the NaN group between them, so first-occurrence, null-last and null-first orders all differ.
 
-### SQLite, Polars lazy and DuckDB 1.x return a merged signed-zero key as +0.0
+### SQLite and DuckDB 1.x return a merged signed-zero key as +0.0
 
 <!-- machine-checked
 operation: aggregation, resample
-framework: sqlite, polars_lazy, duckdb
-condition: when `0.0` and `-0.0` merge into one partition key, SQLite (aggregation), Polars lazy (resample) and DuckDB below 2 (aggregation, resample) return the key as `0.0`; the reference keeps the first-seen sign
+framework: sqlite, duckdb
+condition: when `0.0` and `-0.0` merge into one partition key, SQLite (aggregation) and DuckDB below 2 (aggregation, resample) return the key as `0.0`; the reference keeps the first-seen sign
 mitigation_location:
 - mloda/community/feature_groups/data_operations/aggregation/sqlite_aggregation.py
 - mloda/community/feature_groups/data_operations/aggregation/duckdb_aggregation.py
-- mloda/community/feature_groups/data_operations/row_changing/resample/polars_lazy_resample.py
 - mloda/community/feature_groups/data_operations/row_changing/resample/duckdb_resample.py
 regression_test:
 - mloda/community/feature_groups/data_operations/aggregation/tests/test_sqlite.py::TestSqliteAggregation::test_mixin_pinned_row[6-signed_zero-v__count_agg]
 - mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[6-signed_zero-v__count_agg]
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_polars_lazy.py::TestPolarsLazyResample::test_mixin_pinned_row[27-partition_keys-v__resample_1_hour_count]
 - mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_mixin_pinned_row[27-partition_keys-v__resample_1_hour_count]
 -->
 
-- **Operations**: `aggregation` (signed-zero row 6) and `resample` (row 27).
+- **Operations**: `aggregation` (signed-zero row 6, SQLite and DuckDB) and `resample` (row 27, DuckDB).
 - **Native behavior**: the group key is normalised to `0.0`, so the negative sign of a first-seen `-0.0` is lost. The groups themselves merge correctly, unlike [PyArrow](#pyarrow-splits-00-and--00). DuckDB 2 keeps the sign.
 - **Mitigation kind**: Accepted divergence. The sign of a zero key does not affect grouped arithmetic.
 - **Regression signal**: each twin's `test_mixin_pinned_row` pins the `0.0` key.

@@ -815,6 +815,30 @@ def test_base_import_names_resolves_a_path_pth_editable_dist_next_to_a_wheel_dis
     assert base_import_names(f"ii-edroot-{s}") == frozenset(expected)
 
 
+def test_base_import_names_prefers_the_installed_dist_info_over_a_stale_egg_info_earlier_on_sys_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A leftover ``<name>.egg-info`` (no RECORD) earlier on sys.path must not shadow the installed dist-info."""
+    s = uuid.uuid4().hex
+    ns = f"ii_ns_{s}"
+    site = tmp_path / "site"
+    stale = tmp_path / "stale"
+    site.mkdir()
+    stale.mkdir()
+    _write_dist_info(site, f"ii-egg-root-{s}", requires=[f"ii-egg-dep-{s}"], top_level=[ns])
+    _write_dist_info(site, f"ii-egg-dep-{s}", top_level=[ns], files=[f"{ns}/shipped/__init__.py"])
+    egg_info = stale / f"ii_egg_dep_{s}.egg-info"
+    egg_info.mkdir()
+    (egg_info / "PKG-INFO").write_text(
+        f"Metadata-Version: 2.1\nName: ii-egg-dep-{s}\nVersion: 0.0.0\n", encoding="utf-8"
+    )
+    (egg_info / "top_level.txt").write_text(f"{ns}\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(site))
+    monkeypatch.syspath_prepend(str(stale))
+
+    assert base_import_names(f"ii-egg-root-{s}") == frozenset({f"{ns}.shipped"})
+
+
 def test_base_import_names_resolves_a_symlinked_package_and_survives_a_symlink_cycle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
