@@ -24,6 +24,7 @@ _INLINE_UV_RANGE_RE = re.compile(r"""pip install\s+["']?uv\s*>=""")
 _UV_EXACT_RE = re.compile(r"""pip install\s+["']?uv==(?P<version>\d+(?:\.\d+)*)""")
 _TOX_INSTALL_RE = re.compile(r"uv tool install tox\b")
 _CHECKOUT_RE = re.compile(r"^\s*(?:- )?uses:\s*actions/checkout@", re.MULTILINE)
+_SETUP_PYTHON_RE = re.compile(r"^\s*(?:- )?uses:\s*actions/setup-python@", re.MULTILINE)
 _SETUP_TOX_RE = re.compile(rf"^\s*(?:- )?{re.escape(_ACTION_USES)}\s*$", re.MULTILINE)
 _TOX_RUN_RE = re.compile(r"^\s*(?:- )?run:\s*tox -e\b", re.MULTILINE)
 
@@ -60,20 +61,22 @@ def _bounds(spec: str) -> tuple[tuple[int, ...], tuple[int, ...]]:
 
 
 def test_every_tox_job_installs_tox_through_the_action_between_checkout_and_tox() -> None:
-    """Each job running ``tox -e`` has checkout, then the setup-tox action, then the first tox run."""
+    """Each tox job runs checkout, setup-python, the setup-tox action (it calls python), then its first tox run."""
     for workflow in _SHARED_WORKFLOWS:
         tox_jobs = {name: text for name, text in _jobs(workflow).items() if _TOX_RUN_RE.search(text)}
         assert tox_jobs, f".github/workflows/{workflow} has no job that runs 'tox -e'"
         for name, text in tox_jobs.items():
             where = f".github/workflows/{workflow} job '{name}'"
             checkout = _CHECKOUT_RE.search(text)
+            python = _SETUP_PYTHON_RE.search(text)
             setup = _SETUP_TOX_RE.search(text)
             run = _TOX_RUN_RE.search(text)
             assert checkout is not None, f"{where} has no actions/checkout step"
+            assert python is not None, f"{where} has no actions/setup-python step, which the setup-tox action needs"
             assert setup is not None, f"{where} must have a step '{_ACTION_USES}' instead of an inline install"
             assert run is not None
-            assert checkout.start() < setup.start() < run.start(), (
-                f"{where} must order actions/checkout, '{_ACTION_USES}', first 'run: tox -e'"
+            assert checkout.start() < python.start() < setup.start() < run.start(), (
+                f"{where} must order actions/checkout, actions/setup-python, '{_ACTION_USES}', first 'run: tox -e'"
             )
 
 
