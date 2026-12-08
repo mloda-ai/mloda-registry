@@ -37,6 +37,9 @@ MD_LINK_RE = re.compile(r"\[.*?\]\((?!https?://|mailto:)([^)#\s]+\.md)(?:#([^)\s
 # Relative links to non-markdown files, e.g. source files cited by a guide.
 FILE_LINK_RE = re.compile(r"\[.*?\]\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
 
+# FILE_LINK_RE with link text that may wrap over lines; only the README check needs it.
+WRAPPED_FILE_LINK_RE = re.compile(r"\[[^\]]*\]\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
+
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 
 CODE_BLOCK_RE = re.compile(r"^```", re.MULTILINE)
@@ -199,12 +202,60 @@ def check_readme_plugin_table(readme_path: Path, packages_config: Path) -> list[
         return [f"{readme_path}: README not found for Plugins table check"]
     if not packages_config.is_file():
         return [f"{packages_config}: packages config not found for Plugins table check"]
-    names = _published_data_operation_packages(_load_packages_config(packages_config))
+    packages = _load_packages_config(packages_config)
     match = PLUGINS_SECTION_RE.search(readme_path.read_text(encoding="utf-8"))
     rows = _table_rows(match.group(1)) if match else ""
-    return [
-        f"{readme_path}: Plugins table missing published package `{name}`" for name in names if f"`{name}`" not in rows
-    ]
+    errors: list[str] = []
+    for name in _published_data_operation_packages(packages):
+        row = next((line for line in rows.splitlines() if f"`{name}`" in line), None)
+        guide = packages[name].get("guide")
+        if row is None:
+            errors.append(f"{readme_path}: Plugins table missing published package `{name}`")
+        elif guide and f"]({guide})" not in row:
+            errors.append(f"{readme_path}: Plugins table row of `{name}` does not link its guide {guide}")
+    return errors
+
+
+def check_package_guides(packages_config: Path) -> list[str]:
+    """Flag a package guide that is not a file inside the repo root, or whose anchor is not a heading of it."""
+    if not packages_config.is_file():
+        return []
+    root = packages_config.parent.parent.resolve()
+    errors: list[str] = []
+    for name, cfg in _load_packages_config(packages_config).items():
+        guide = cfg.get("guide")
+        if guide is None:
+            continue
+        path_part, _, anchor = guide.partition("#") if isinstance(guide, str) else ("", "", "")
+        target = (root / path_part).resolve()
+        if not isinstance(guide, str) or not target.is_relative_to(root) or not target.is_file():
+            errors.append(f"{packages_config}: package `{name}` guide {guide} is not a file inside the repo")
+        elif anchor and _slugify_heading(anchor) not in _heading_slugs(target):
+            errors.append(f"{packages_config}: package `{name}` guide {guide} has no such heading")
+    return errors
+
+
+def check_package_readme_links(packages_config: Path) -> list[str]:
+    """Flag relative links in published packages' READMEs, which PyPI resolves to nothing.
+
+    Blind spots: reference-style links and HTML href attributes.
+    """
+    if not packages_config.is_file():
+        return []
+    root = packages_config.parent.parent
+    errors: list[str] = []
+    for cfg in _load_packages_config(packages_config).values():
+        readme = root / cfg["path"] / "README.md"
+        if not cfg.get("published") or not readme.is_file():
+            continue
+        content = readme.read_text(encoding="utf-8")
+        fenced = _fenced_ranges(content)
+        for match in WRAPPED_FILE_LINK_RE.finditer(content):
+            if any(lo <= match.start() < hi for lo, hi in fenced):
+                continue
+            line_num = content[: match.start()].count("\n") + 1
+            errors.append(f"{readme}:{line_num}: relative link -> {match.group(1)}; use an absolute URL")
+    return errors
 
 
 def _collect_linked_md(md_file: Path, content: str) -> set[Path]:
@@ -463,6 +514,8 @@ def main() -> int:
         all_errors.extend(check_source_property_mapping(py_file, content))
 
     all_errors.extend(check_readme_plugin_table(README_PATH, PACKAGES_CONFIG))
+    all_errors.extend(check_package_guides(PACKAGES_CONFIG))
+    all_errors.extend(check_package_readme_links(PACKAGES_CONFIG))
     all_errors.extend(link_errors)
 
     # Only link errors inside guides can corrupt the reachability BFS.

@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "mloda-community-openlineage"
 version = "0.16.0"
 description = "OpenLineage RunEvents with schema, data-source and parent-run facets, for mloda pipelines"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tom Kaltofen", email = "info@mloda.ai" }]
@@ -22,7 +23,9 @@ dev = ["mloda-testing[openlineage]", "pytest>=9.0.3", "pyarrow>=14.0.1", "opente
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/12-export-telemetry.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.extenders"]
 mloda-community-openlineage = "mloda.community.extenders.openlineage.manifest:EXTENDERS"

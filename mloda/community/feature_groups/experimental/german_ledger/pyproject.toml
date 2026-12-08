@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "mloda-community-german-ledger"
 version = "0.16.0"
 description = "Cited, admissible totals from GDPdU dossiers and DATEV EXTF batches, for mloda"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tom Kaltofen", email = "info@mloda.ai" }, { name = "Martin Kaiser" }]
@@ -22,7 +23,9 @@ dev = ["mloda-testing[pyarrow]", "pytest>=9.0.3"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/index.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.feature_groups"]
 mloda-community-german-ledger = "mloda.community.feature_groups.experimental.german_ledger.manifest:FEATURE_GROUPS"

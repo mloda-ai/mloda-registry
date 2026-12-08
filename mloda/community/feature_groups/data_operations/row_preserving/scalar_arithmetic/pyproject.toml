@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "mloda-community-scalar-arithmetic"
 version = "0.16.0"
 description = "Scalar arithmetic feature group (element-wise column op constant: add, subtract, multiply, divide)"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tom Kaltofen", email = "info@mloda.ai" }]
@@ -29,7 +30,9 @@ all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/08-scalar-and-frame-aggregate.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.feature_groups"]
 mloda-community-scalar-arithmetic = "mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.manifest:FEATURE_GROUPS"
