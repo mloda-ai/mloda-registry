@@ -246,7 +246,7 @@ class LookupFeatureGroup(FeatureChainParserMixin, OperationFeatureGroup):
     }
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        # The mapping is set before super() so registration sees the final mapping.
+        # The check and mapping run before super() so the class registers valid and final.
         if not cls.MAPPING_FROM_OPTION and cls.PREFIX_PATTERN == LookupFeatureGroup.PREFIX_PATTERN:
             raise TypeError(f"{cls.__name__}: MAPPING_FROM_OPTION = False requires its own PREFIX_PATTERN")
         if cls.MAPPING_FROM_OPTION:
