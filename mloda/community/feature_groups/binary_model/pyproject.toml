@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "mloda-community-binary-model"
 version = "0.16.0"
 description = "Mixin running an external binary as a model over Arrow IPC, the base for binary-backed FeatureGroups"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tom Kaltofen", email = "info@mloda.ai" }]
@@ -23,7 +24,9 @@ pyarrow = ["pyarrow>=25"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/feature-group-patterns/29-binary-backed-features.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [tool.setuptools]
 package-dir = {"" = "../../../.."}

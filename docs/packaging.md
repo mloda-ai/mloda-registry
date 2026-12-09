@@ -21,6 +21,7 @@ config/
 scripts/generate_pyproject.py
          │
          ├──► mloda/*/pyproject.toml
+         ├──► mloda/*/README.md (published packages without has_readme)
          └──► pyproject.toml (workspace members + mloda core dependency)
 ```
 
@@ -61,6 +62,8 @@ optional_dependencies = { dev = ["mloda-testing[pyarrow]", "pytest>=9.0.3"] }
 
 Keywords are the shared base followed by each package's own, deduplicated. Classifiers are the shared ones, plus `Typing :: Typed` for `py_typed` packages and for packages whose path sits under a `py_typed` package they depend on (directly or transitively, extras excluded). There is no `License ::` classifier because the SPDX `license` is emitted. `tox -e check-classifiers` (run in CI) checks every generated classifier against `trove-classifiers`.
 
+`[project.urls]` reaches every package unchanged, except `Documentation`, which a package's `guide` replaces.
+
 ### packages.toml
 
 | Field | Required | Description |
@@ -72,7 +75,8 @@ Keywords are the shared base followed by each package's own, deduplicated. Class
 | `published` | No | `true` ships the distribution standalone on PyPI. Single source of the released set, read through `scripts/published_packages.py`. Must be a boolean. It governs the released set, and also wheel contents: a bundle must own (name in its own `dependencies` or a non-dev extra) every published package nested under its path, and ships only the unpublished rest |
 | `dependencies` | By convention | Runtime deps; use `"{core_dependency}"` for the mloda floor, `"<sibling>>={version}"` for a sibling package (`"<sibling>~={version}"` when built on its private seams), or, for a package nested under an `entry_point_bundle`'s own path, `"<sibling>=={version}"` to own it (see [Sibling dependency floors](#sibling-dependency-floors)). The generator defaults it to empty rather than failing, but every package declares it |
 | `optional_dependencies` | No | Merged with defaults. The entry `"{published_children}"` expands to every published package nested under this package's path, in config order; an `entry_point_bundle` cannot use it and names each package it owns instead, through a non-dev extra the same as through `dependencies`. A test-only third-party dependency goes in `dev` here; see [Add a test-only dependency](#add-a-test-only-dependency) |
-| `has_readme` | No | `true` points the package at its own `README.md` |
+| `has_readme` | No | `true` marks the package's `README.md` as hand-written: the generator leaves it alone and fails when it is missing or still the generated file. Its links must be absolute, because PyPI resolves no relative ones (`tox -e lint-docs` checks). Without it a published package's `README.md` is generated |
+| `guide` | No | Repo-relative path of the package's guide, with an optional `#anchor`. Becomes its `Documentation` URL (`<Repository>/blob/main/<guide>`), also in a generated README; without it the shared `Documentation` URL applies. `tox -e lint-docs` checks that the file and the anchor exist and, for a data-operation package, that the root README's Plugins table links the same guide |
 | `workspace_deps` | No | Marks a meta-package whose deps are workspace siblings. Mutually exclusive with `py_typed`; unused today |
 | `entry_point_groups` | No | List of mloda entry-point groups the package's `manifest.py` populates (`mloda.feature_groups`, `mloda.compute_frameworks`, `mloda.extenders`) |
 | `entry_point_bundle` | No | `true` on bundle packages (`mloda-community`, `mloda-enterprise`); aggregates the entry points of every nested plugin package under its path it does not own. An owned package declares its own entry points in its own generated pyproject instead. Mutually exclusive with `entry_point_groups` |
@@ -150,6 +154,11 @@ The generator rejects a config that breaks ownership:
   files (hand edits are overwritten) and are committed, because setuptools resolves `license-files` only
   inside the package directory (`package-dir` does not move it, a `..` pattern is refused at the floor);
   `--check` reports a missing or differing copy like a stale `pyproject.toml`
+- `README.md` for every published package without `has_readme`: name, description, install line, extras, the
+  bundle that also installs it and its project links. It is generated and committed like the license copies, and
+  `--check` reports a missing or stale one. It carries no version, because the release commit takes only the
+  `pyproject.toml` files. A hand-written `README.md` in its place fails generation until the package sets
+  `has_readme = true`, and so does a generated one left behind by a package that no longer generates it
 - `packages` from filesystem (scans for `__init__.py`, excludes `tests/`, `build/`, etc.)
 - wheel boundaries from the layout: a nested package stays out of its parent's wheel,
   published or not; an `entry_point_bundle` ships all nested code except the own wheel
@@ -329,7 +338,7 @@ python scripts/generate_pyproject.py    # Regenerate
    package also `entry_point_groups = ["mloda.feature_groups" | ...]`), above the
    `# --- Bundles ---` marker and after every published package it depends on:
    `scripts/published_packages.py` rejects a config that is not dependency-first.
-2. Create `<path>/__init__.py` before generating; for a plugin package, also create `<path>/manifest.py` listing the concrete classes. The generator also writes the package's license copies (`LICENSE`, plus `NOTICE` for Apache packages); commit them with the `pyproject.toml`.
+2. Create `<path>/__init__.py` before generating; for a plugin package, also create `<path>/manifest.py` listing the concrete classes. The generator also writes the package's license copies (`LICENSE`, plus `NOTICE` for Apache packages) and, for a published package without `has_readme`, its `README.md`; commit them with the `pyproject.toml`.
 3. If it should ship standalone on PyPI, set `published = true` and add the name to
    `_EXPECTED_PUBLISHED` in `tests/test_end2end/test_published_set_single_source.py`;
    otherwise add it to `_BUNDLE_ONLY` there. The gate checks both lists against config, in

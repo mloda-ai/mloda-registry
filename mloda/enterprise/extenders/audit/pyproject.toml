@@ -22,7 +22,9 @@ dev = ["mloda-testing[otel]", "pytest>=9.0.3", "cryptography>=42", "opentelemetr
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/index.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.extenders"]
 mloda-enterprise-audit = "mloda.enterprise.extenders.audit.manifest:EXTENDERS"

@@ -232,6 +232,244 @@ def test_generate_raises_when_package_authors_malformed(bad_authors: Any) -> Non
         gen.generate_pyproject("mloda-registry", pkg_config, shared, packages)
 
 
+def _readme_fixture(
+    *, published: bool, has_readme: bool, guide: Any = None
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]]]:
+    """Real shared config plus a leaf package config with published, has_readme and guide set explicitly."""
+    shared, pkg_config, packages = _authors_fixture()
+    pkg_config.pop("published", None)
+    pkg_config.pop("has_readme", None)
+    pkg_config.pop("guide", None)
+    if published:
+        pkg_config["published"] = True
+    if has_readme:
+        pkg_config["has_readme"] = True
+    if guide is not None:
+        pkg_config["guide"] = guide
+    return shared, pkg_config, packages
+
+
+@pytest.mark.parametrize(
+    ("published", "has_readme", "expected"),
+    [
+        pytest.param(True, False, True, id="published"),
+        pytest.param(False, True, True, id="unpublished-has-readme"),
+        pytest.param(False, False, False, id="unpublished"),
+    ],
+)
+def test_generate_emits_readme_for_published_or_has_readme(published: bool, has_readme: bool, expected: bool) -> None:
+    """The readme key appears for a published package or one with has_readme, and for no other."""
+    shared, pkg_config, packages = _readme_fixture(published=published, has_readme=has_readme)
+
+    generated = gen.generate_pyproject("mloda-registry", pkg_config, shared, packages)
+
+    project = loads_toml(generated)["project"]
+    assert project.get("readme") == ("README.md" if expected else None), generated
+
+
+_URLS_BASE = {"Homepage": "https://example.test", "Repository": "https://example.test/repo"}
+_URLS_WITH_DOCS = {
+    "Homepage": "https://example.test",
+    "Documentation": "https://example.test/docs",
+    "Repository": "https://example.test/repo",
+    "Issues": "https://example.test/repo/issues",
+}
+
+
+@pytest.mark.parametrize(
+    ("shared_urls", "guide", "expected"),
+    [
+        pytest.param(
+            _URLS_WITH_DOCS,
+            "docs/guides/g.md#part",
+            {
+                "Homepage": "https://example.test",
+                "Documentation": "https://example.test/repo/blob/main/docs/guides/g.md#part",
+                "Repository": "https://example.test/repo",
+                "Issues": "https://example.test/repo/issues",
+            },
+            id="replaces-documentation-in-place-keeps-anchor",
+        ),
+        pytest.param(
+            _URLS_BASE,
+            "docs/guides/g.md",
+            {**_URLS_BASE, "Documentation": "https://example.test/repo/blob/main/docs/guides/g.md"},
+            id="appends-documentation-when-shared-has-none",
+        ),
+        pytest.param(_URLS_WITH_DOCS, None, _URLS_WITH_DOCS, id="no-guide-leaves-shared-urls"),
+    ],
+)
+def test_generate_urls_apply_guide_as_documentation(
+    shared_urls: dict[str, str], guide: str | None, expected: dict[str, str]
+) -> None:
+    """A guide becomes the Documentation url under Repository/blob/main; without one the shared urls pass through."""
+    shared, pkg_config, packages = _readme_fixture(published=True, has_readme=False, guide=guide)
+    shared["project"]["urls"] = dict(shared_urls)
+
+    urls = loads_toml(gen.generate_pyproject("mloda-registry", pkg_config, shared, packages))["project"]["urls"]
+
+    assert list(urls.items()) == list(expected.items())
+
+
+@pytest.mark.parametrize(
+    ("guide", "shared_urls", "needle"),
+    [
+        pytest.param("docs/g.md", {"Homepage": "https://example.test"}, "Repository", id="no-shared-repository"),
+        pytest.param(5, _URLS_BASE, "guide", id="non-string"),
+        pytest.param("", _URLS_BASE, "guide", id="empty"),
+    ],
+)
+def test_generate_raises_when_guide_unusable(guide: Any, shared_urls: dict[str, str], needle: str) -> None:
+    """A malformed guide, or a guide with no shared Repository to build the url from, raises naming the package."""
+    shared, pkg_config, packages = _readme_fixture(published=True, has_readme=False, guide=guide)
+    shared["project"]["urls"] = dict(shared_urls)
+
+    with pytest.raises(ValueError, match=rf"(?s)(?=.*mloda-registry)(?=.*{needle})"):
+        gen.generate_pyproject("mloda-registry", pkg_config, shared, packages)
+
+
+def _readme_packages() -> dict[str, dict[str, Any]]:
+    """Synthetic bundle, a leaf it owns through dependencies, one through an extra, and a standalone package."""
+    return {
+        "mloda-bundle": {
+            "description": "Bundle",
+            "path": "mloda/bundle",
+            "entry_point_bundle": True,
+            "dependencies": ["mloda-dep-leaf=={version}"],
+            "optional_dependencies": {
+                "dev": ["pytest", "mloda-extra-leaf=={version}"],
+                "alpha": ["mloda-extra-leaf=={version}"],
+                "beta": ["mloda-extra-leaf=={version}"],
+            },
+        },
+        "mloda-dep-leaf": {
+            "description": "Leaf owned through dependencies",
+            "path": "mloda/bundle/dep",
+            "dependencies": [],
+            "optional_dependencies": {"sqlite": ["sqlite-lib"], "dev": ["pytest"], "duckdb": ["duckdb"]},
+        },
+        "mloda-extra-leaf": {
+            "description": "Leaf owned through an extra",
+            "path": "mloda/bundle/extra",
+            "dependencies": [],
+            "optional_dependencies": {"dev": ["pytest"]},
+        },
+        "mloda-solo": {"description": "Standalone", "path": "mloda/solo", "dependencies": []},
+        "mloda-defaulted": {"description": "Standalone", "path": "mloda/defaulted", "dependencies": []},
+        "mloda-guided": {
+            "description": "Standalone with a guide",
+            "path": "mloda/guided",
+            "dependencies": [],
+            "guide": "docs/guides/g.md#part",
+        },
+    }
+
+
+def _readme_shared(version: str = "1.0.0", default_extras: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    """Synthetic shared config for generate_readme: urls with a Documentation entry, optional shared default extras."""
+    defaults: dict[str, Any] = {"optional_dependencies": default_extras} if default_extras else {}
+    return {"project": {"version": version, "urls": dict(_URLS_WITH_DOCS)}, "defaults": defaults}
+
+
+_SOURCE_BASE = "https://example.test/repo/tree/main"
+_PLAIN_LINKS = [
+    "- [Homepage](https://example.test)",
+    "- [Documentation](https://example.test/docs)",
+    "- [Repository](https://example.test/repo)",
+    "- [Issues](https://example.test/repo/issues)",
+]
+
+
+@pytest.mark.parametrize(
+    ("pkg_name", "extras_line", "bundle_line", "links"),
+    [
+        pytest.param(
+            "mloda-bundle",
+            "Extras: `alpha`, `beta`.",
+            None,
+            [*_PLAIN_LINKS, f"- [Source]({_SOURCE_BASE}/mloda/bundle)"],
+            id="bundle-has-no-bundle-line",
+        ),
+        pytest.param(
+            "mloda-dep-leaf",
+            "Extras: `sqlite`, `duckdb`.",
+            "Also installed by the bundle: `pip install mloda-bundle`.",
+            [*_PLAIN_LINKS, f"- [Source]({_SOURCE_BASE}/mloda/bundle/dep)"],
+            id="owned-through-dependencies",
+        ),
+        pytest.param(
+            "mloda-extra-leaf",
+            None,
+            'Also installed by the bundle: `pip install "mloda-bundle[alpha]"`.',
+            [*_PLAIN_LINKS, f"- [Source]({_SOURCE_BASE}/mloda/bundle/extra)"],
+            id="owned-through-first-extra",
+        ),
+        pytest.param(
+            "mloda-solo",
+            None,
+            None,
+            [*_PLAIN_LINKS, f"- [Source]({_SOURCE_BASE}/mloda/solo)"],
+            id="standalone",
+        ),
+        pytest.param(
+            "mloda-defaulted",
+            "Extras: `docs`.",
+            None,
+            [*_PLAIN_LINKS, f"- [Source]({_SOURCE_BASE}/mloda/defaulted)"],
+            id="shared-default-extra-counts-dev-does-not",
+        ),
+        pytest.param(
+            "mloda-guided",
+            None,
+            None,
+            [
+                "- [Homepage](https://example.test)",
+                f"- [Documentation]({_SOURCE_BASE.replace('/tree/', '/blob/')}/docs/guides/g.md#part)",
+                "- [Repository](https://example.test/repo)",
+                "- [Issues](https://example.test/repo/issues)",
+                f"- [Source]({_SOURCE_BASE}/mloda/guided)",
+            ],
+            id="guide-replaces-documentation",
+        ),
+    ],
+)
+def test_generate_readme_content(
+    pkg_name: str, extras_line: str | None, bundle_line: str | None, links: list[str]
+) -> None:
+    """The README names the package, installs it, lists extras without dev, the owning bundle and the links."""
+    packages = _readme_packages()
+    pkg_config = packages[pkg_name]
+
+    default_extras = {"dev": ["pytest"], "docs": ["sphinx"]} if pkg_name == "mloda-defaulted" else None
+    text = gen.generate_readme(pkg_name, pkg_config, _readme_shared(default_extras=default_extras), packages)
+
+    lines = text.splitlines()
+    assert lines[0].startswith(gen.README_MARKER_PREFIX), text
+    assert lines[1] == f"# {pkg_name}"
+    assert pkg_config["description"] in lines
+    assert f"pip install {pkg_name}" in lines
+    assert [line for line in lines if line.startswith("Extras:")] == ([extras_line] if extras_line else [])
+    assert [line for line in lines if line.startswith("Also installed by the bundle:")] == (
+        [bundle_line] if bundle_line else []
+    )
+    assert [line for line in lines if line.startswith("- [")] == links
+    assert "```python" not in text
+    assert text.endswith("\n") and not text.endswith("\n\n")
+    assert "\n\n\n" not in text
+    other_version = _readme_shared("2.0.0", default_extras=default_extras)
+    assert text == gen.generate_readme(pkg_name, pkg_config, other_version, packages)
+
+
+def test_generate_readme_raises_without_shared_repository() -> None:
+    """The Source link needs the shared Repository url; without it generate_readme raises naming the package."""
+    packages = _readme_packages()
+    shared = _readme_shared()
+    shared["project"]["urls"] = {"Homepage": "https://example.test"}
+
+    with pytest.raises(ValueError, match=r"(?s)(?=.*mloda-solo)(?=.*Repository)"):
+        gen.generate_readme("mloda-solo", packages["mloda-solo"], shared, packages)
+
+
 def test_write_mode_exits_nonzero_when_root_entry_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Write mode must return non-zero when the root mloda-core entry is unsyncable.
 
@@ -257,6 +495,8 @@ def test_write_mode_exits_nonzero_when_root_entry_missing(tmp_path: Path, monkey
     for real_cfg in load_toml(_REPO_ROOT / "config" / "packages.toml")["packages"].values():
         (tmp_path / real_cfg["path"]).mkdir(parents=True, exist_ok=True)
         (tmp_path / real_cfg["path"] / "__init__.py").write_text("", encoding="utf-8")
+        if real_cfg.get("has_readme"):
+            (tmp_path / real_cfg["path"] / "README.md").write_text("# Hand written\n", encoding="utf-8")
     _write_license_sources(tmp_path)
 
     return_code = gen.main()
@@ -596,6 +836,8 @@ def _license_workspace(
     pkg_path: str = _LIC_PKG_PATH,
     description: str = "Lic",
     unmanaged_root: bool = False,
+    published: bool = False,
+    has_readme: bool = False,
 ) -> Path:
     """Sandbox with one package at ``pkg_path``; ``unmanaged_root`` gives a non-ASCII root with no core marker."""
     core = load_toml(_REPO_ROOT / "config" / "shared.toml")["defaults"]["core_dependency"]
@@ -605,7 +847,9 @@ def _license_workspace(
     _sandbox_workspace(
         tmp_path,
         monkeypatch,
-        f'[packages.mloda-lic]\ndescription = "{description}"\npath = "{pkg_path}"\ndependencies = []\n',
+        f'[packages.mloda-lic]\ndescription = "{description}"\npath = "{pkg_path}"\ndependencies = []\n'
+        + ("published = true\n" if published else "")
+        + ("has_readme = true\n" if has_readme else ""),
         root,
         *argv,
     )
@@ -625,7 +869,7 @@ def test_write_mode_keeps_non_ascii_text_as_utf8_and_check_then_passes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Root and package files are rewritten as UTF-8 with non-ASCII text intact, and --check then passes."""
-    pkg_dir = _license_workspace(tmp_path, monkeypatch, description="Ángel", unmanaged_root=True)
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, description="Ángel", unmanaged_root=True, published=True)
 
     assert gen.main() == 0
 
@@ -634,13 +878,16 @@ def test_write_mode_keeps_non_ascii_text_as_utf8_and_check_then_passes(
     assert gen.CORE_DEPENDENCY_MARKER in root_text
     assert "[tool.uv.workspace]" in root_text
     assert load_toml(pkg_dir / "pyproject.toml")["project"]["description"] == "Ángel"
+    readme_text = (pkg_dir / "README.md").read_bytes().decode("utf-8")
+    assert readme_text.startswith(gen.README_MARKER_PREFIX)
+    assert "Ángel" in readme_text
     monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", "--check"])
     assert gen.main() == 0
 
 
 @pytest.mark.parametrize("stale", [None, b"stale\n"], ids=["absent", "stale"])
 @pytest.mark.parametrize(("pkg_path", "copies"), _FORM_CASES)
-def test_write_mode_writes_license_copies_idempotently(
+def test_write_mode_writes_license_copies_and_readme_idempotently(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -650,13 +897,18 @@ def test_write_mode_writes_license_copies_idempotently(
 ) -> None:
     """Write mode makes byte-equal copies (replacing a stale one), reports each written copy and the count,
     is idempotent (then reporting zero copies written), and check then passes."""
-    pkg_dir = _license_workspace(tmp_path, monkeypatch, pkg_path=pkg_path)
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, pkg_path=pkg_path, published=True)
     if stale is not None:
         (pkg_dir / "LICENSE").write_bytes(stale)
+        (pkg_dir / "README.md").write_bytes(gen.README_MARKER_PREFIX.encode("utf-8") + b" -->\nstale body\n")
 
     assert gen.main() == 0
     out = capsys.readouterr().out
     assert f"  ✓ {pkg_path}/pyproject.toml" in out.splitlines(), out
+    readme_text = (pkg_dir / "README.md").read_text(encoding="utf-8")
+    assert readme_text.startswith(gen.README_MARKER_PREFIX)
+    assert "stale body" not in readme_text
+    assert f"  ✓ {pkg_path}/README.md" in out.splitlines(), out
     for name, source in copies.items():
         assert (pkg_dir / name).read_bytes() == _LICENSE_SOURCE_FILES[source]
         assert f"  ✓ {pkg_path}/{name}" in out.splitlines(), out
@@ -667,33 +919,59 @@ def test_write_mode_writes_license_copies_idempotently(
     out = capsys.readouterr().out
     assert "license copies written: 0" in out, out
     assert f"✓ {pkg_path}/LICENSE" not in out, out
+    assert f"✓ {pkg_path}/README.md" not in out, out
     assert {p.name: p.read_bytes() for p in pkg_dir.iterdir() if p.is_file()} == before
     monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", "--check"])
     assert gen.main() == 0
+    assert "READMEs are up-to-date" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(("stale", "reason"), [(None, "missing"), (b"stale\n", "out of date")])
-def test_check_mode_fails_on_missing_or_stale_license_copy(
+@pytest.mark.parametrize(
+    ("name", "published"),
+    [pytest.param("LICENSE", False, id="license"), pytest.param("README.md", True, id="readme")],
+)
+def test_check_mode_fails_on_missing_or_stale_generated_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     stale: bytes | None,
     reason: str,
+    name: str,
+    published: bool,
 ) -> None:
-    """--check reports the copy as missing or out of date and exits 1 without writing it."""
-    pkg_dir = _license_workspace(tmp_path, monkeypatch)
+    """--check reports the copy or generated README as missing or out of date and exits 1 without writing it."""
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, published=published)
     assert gen.main() == 0
-    (pkg_dir / "LICENSE").unlink()
-    if stale is not None:
-        (pkg_dir / "LICENSE").write_bytes(stale)
+    (pkg_dir / name).unlink()
+    stale_bytes = stale
+    if stale is not None and name == "README.md":
+        stale_bytes = gen.README_MARKER_PREFIX.encode("utf-8") + b" -->\n" + stale
+    if stale_bytes is not None:
+        (pkg_dir / name).write_bytes(stale_bytes)
     monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", "--check"])
     capsys.readouterr()
 
     assert gen.main() == 1
     out = capsys.readouterr().out
-    assert f"{_LIC_PKG_PATH}/LICENSE: {reason}" in out
+    assert f"{_LIC_PKG_PATH}/{name}: {reason}" in out
     assert "Files out of date" in out
-    assert (pkg_dir / "LICENSE").exists() == (stale is not None)
+    assert (pkg_dir / name).exists() == (stale_bytes is not None)
+    if stale_bytes is not None:
+        assert (pkg_dir / name).read_bytes() == stale_bytes
+
+
+def test_check_mode_accepts_generated_readme_with_windows_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Windows checkout may turn the generated README's line endings into CRLF; --check must not report drift."""
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, published=True)
+    assert gen.main() == 0
+    readme = pkg_dir / "README.md"
+    readme.write_bytes(readme.read_bytes().replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(sys, "argv", ["generate_pyproject.py", "--check"])
+
+    assert gen.main() == 0
 
 
 @pytest.mark.parametrize("argv", [(), ("--check",)], ids=["write", "check"])
@@ -708,3 +986,49 @@ def test_missing_license_source_raises_naming_it(
         gen.main()
     assert not (pkg_dir / "pyproject.toml").exists(), "pyproject.toml was written before the source check"
     assert not (pkg_dir / "LICENSE").exists(), "the LICENSE copy was written before the source check"
+
+
+@pytest.mark.parametrize("argv", [(), ("--check",)], ids=["write", "check"])
+@pytest.mark.parametrize(
+    ("published", "has_readme", "readme_body"),
+    [
+        pytest.param(True, False, "# Hand written\n", id="published-hand-written-readme"),
+        pytest.param(True, True, None, id="has-readme-without-file"),
+        pytest.param(True, True, "{marker} -->\n# Leftover\n", id="has-readme-with-generated-file"),
+        pytest.param(False, False, "{marker} -->\n# Leftover\n", id="unpublished-with-generated-file"),
+    ],
+)
+def test_readme_guard_raises_naming_package_and_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    argv: tuple[str, ...],
+    published: bool,
+    has_readme: bool,
+    readme_body: str | None,
+) -> None:
+    """A README the generator would overwrite or leave stale, or a has_readme package without one, raises first."""
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, *argv, published=published, has_readme=has_readme)
+    if readme_body is not None:
+        (pkg_dir / "README.md").write_text(readme_body.replace("{marker}", gen.README_MARKER_PREFIX), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="mloda-lic") as excinfo:
+        gen.main()
+    assert f"{_LIC_PKG_PATH}/README.md" in str(excinfo.value)
+    assert not (pkg_dir / "pyproject.toml").exists(), "pyproject.toml was written before the README check"
+    assert not (pkg_dir / "LICENSE").exists(), "the LICENSE copy was written before the README check"
+
+
+@pytest.mark.parametrize(
+    ("published", "has_readme"),
+    [pytest.param(True, True, id="has-readme"), pytest.param(False, False, id="unpublished")],
+)
+def test_write_mode_leaves_hand_written_readme_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, published: bool, has_readme: bool
+) -> None:
+    """A has_readme package, and an unpublished one, keep their hand-written README byte-identical."""
+    pkg_dir = _license_workspace(tmp_path, monkeypatch, published=published, has_readme=has_readme)
+    hand_written = "# Hand written \u00c4\n".encode("utf-8")
+    (pkg_dir / "README.md").write_bytes(hand_written)
+
+    assert gen.main() == 0
+    assert (pkg_dir / "README.md").read_bytes() == hand_written

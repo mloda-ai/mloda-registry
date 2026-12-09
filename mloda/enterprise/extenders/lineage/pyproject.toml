@@ -22,7 +22,9 @@ dev = ["mloda-testing[openlineage]", "pytest>=9.0.3", "mloda-community-openlinea
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/index.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.extenders"]
 mloda-enterprise-lineage = "mloda.enterprise.extenders.lineage.manifest:EXTENDERS"

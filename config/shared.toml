@@ -23,7 +23,9 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/index.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [build-system]
 # 77.0.1 is the first release accepting the PEP 639 SPDX license string the generator emits.

@@ -24,7 +24,9 @@ wheel = ["mloda-example-binary>=0.2.0,<0.3.0"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/index.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.feature_groups"]
 mloda-enterprise-binary-example = "mloda.enterprise.feature_groups.binary_example.manifest:FEATURE_GROUPS"

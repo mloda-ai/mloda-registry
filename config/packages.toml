@@ -8,6 +8,7 @@
 [packages.mloda-registry]
 description = "Plugin discovery and search for mloda"
 keywords = ["plugin-registry", "plugin-discovery"]
+guide = "docs/guides/02-discover-plugins.md"
 dependencies = ["{core_dependency}"]
 path = "mloda/registry"
 published = true
@@ -41,6 +42,7 @@ py_typed = true
 [packages.mloda-community-binary-model]
 description = "Mixin running an external binary as a model over Arrow IPC, the base for binary-backed FeatureGroups"
 keywords = ["binary-model", "arrow-ipc", "pyarrow"]
+guide = "docs/guides/feature-group-patterns/29-binary-backed-features.md"
 dependencies = ["{core_dependency}"]
 path = "mloda/community/feature_groups/binary_model"
 published = true
@@ -77,6 +79,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-otel]
 description = "OpenTelemetry spans and metrics, metadata-only by default, for mloda pipelines"
 keywords = ["opentelemetry", "tracing", "metrics", "observability"]
+guide = "docs/guides/12-export-telemetry.md"
 dependencies = ["{core_dependency}", "opentelemetry-api>=1.30,<2", "mloda-community-extenders-shared>={version}"]
 path = "mloda/community/extenders/otel"
 published = true
@@ -87,6 +90,7 @@ py_typed = true
 [packages.mloda-community-openlineage]
 description = "OpenLineage RunEvents with schema, data-source and parent-run facets, for mloda pipelines"
 keywords = ["openlineage", "lineage", "data-lineage"]
+guide = "docs/guides/12-export-telemetry.md"
 dependencies = ["{core_dependency}", "openlineage-python>=1.36,<2", "mloda-community-extenders-shared>={version}"]
 path = "mloda/community/extenders/openlineage"
 published = true
@@ -116,6 +120,7 @@ entry_point_groups = ["mloda.extenders"]
 [packages.mloda-community-data-operations]
 description = "Shared base classes for data operation feature groups"
 keywords = ["feature-engineering", "data-operations"]
+guide = "docs/guides/data-operation-patterns/index.md"
 dependencies = ["{core_dependency}"]
 path = "mloda/community/feature_groups/data_operations"
 published = true
@@ -125,6 +130,7 @@ py_typed = true
 [packages.mloda-community-aggregation]
 description = "Aggregation feature group (reduce, partition_by, one row per group)"
 keywords = ["aggregation", "group-by"]
+guide = "docs/guides/data-operation-patterns/framework-support-matrix.md#aggregation"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/aggregation"
 published = true
@@ -134,6 +140,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-rank]
 description = "Rank feature group (row_number, rank, dense_rank, percent_rank, ntile, row-preserving)"
 keywords = ["rank", "window-functions"]
+guide = "docs/guides/data-operation-patterns/07-percentile-rank-offset.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/rank"
 published = true
@@ -143,6 +150,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-offset]
 description = "Offset feature group (lag, lead, diff, pct_change, first_value, last_value, row-preserving)"
 keywords = ["lag", "lead", "window-functions"]
+guide = "docs/guides/data-operation-patterns/07-percentile-rank-offset.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/offset"
 published = true
@@ -152,6 +160,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-window-aggregation]
 description = "Window aggregation feature group (broadcast, partition_by, row-preserving)"
 keywords = ["window-functions", "aggregation"]
+guide = "docs/guides/data-operation-patterns/06-window-aggregation.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/window_aggregation"
 published = true
@@ -161,6 +170,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-frame-aggregate]
 description = "Frame aggregate feature group (rolling, cumulative, expanding, time window, row-preserving)"
 keywords = ["rolling-window", "window-functions"]
+guide = "docs/guides/data-operation-patterns/08-scalar-and-frame-aggregate.md"
 dependencies = ["mloda-community-data-operations>={version}", "tzdata; sys_platform == 'win32'"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate"
 published = true
@@ -170,6 +180,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-scalar-aggregate]
 description = "Scalar aggregate feature group (single-column global aggregate broadcast)"
 keywords = ["aggregation"]
+guide = "docs/guides/data-operation-patterns/08-scalar-and-frame-aggregate.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate"
 published = true
@@ -179,6 +190,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-scalar-arithmetic]
 description = "Scalar arithmetic feature group (element-wise column op constant: add, subtract, multiply, divide)"
 keywords = ["arithmetic"]
+guide = "docs/guides/data-operation-patterns/08-scalar-and-frame-aggregate.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/scalar_arithmetic"
 published = true
@@ -188,6 +200,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-point-arithmetic]
 description = "Point arithmetic feature group (element-wise two-column op: add, subtract, multiply, divide; PyArrow-reference null/IEEE-754 semantics on divide-by-zero; SQLite returns NULL)"
 keywords = ["arithmetic"]
+guide = "docs/guides/data-operation-patterns/08-scalar-and-frame-aggregate.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic"
 published = true
@@ -197,6 +210,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-datetime]
 description = "Datetime extraction feature group (element-wise, row-preserving)"
 keywords = ["datetime", "time-series"]
+guide = "docs/guides/data-operation-patterns/framework-support-matrix.md#datetime"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/datetime"
 published = true
@@ -206,6 +220,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-string]
 description = "String operation feature group (element-wise, row-preserving)"
 keywords = ["string-operations", "text"]
+guide = "docs/guides/data-operation-patterns/09-string-operations.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/string"
 published = true
@@ -215,6 +230,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-binning]
 description = "Binning feature group (equal-width, quantile, row-preserving)"
 keywords = ["binning", "discretization"]
+guide = "docs/guides/data-operation-patterns/05-binning.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/binning"
 published = true
@@ -224,6 +240,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-percentile]
 description = "Percentile feature group (PERCENTILE_CONT, partition_by, row-preserving)"
 keywords = ["percentile", "quantile"]
+guide = "docs/guides/data-operation-patterns/07-percentile-rank-offset.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/percentile"
 published = true
@@ -233,6 +250,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-time-bucketization]
 description = "Time bucketization feature group (floor, ceil, round a timestamp to a bucket interval, row-preserving)"
 keywords = ["time-bucketing", "time-series"]
+guide = "docs/guides/data-operation-patterns/11-time-bucketization.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/time_bucketization"
 published = true
@@ -242,6 +260,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-ffill]
 description = "Forward-fill feature group (ffill a value column across time gaps, per partition, ordered by time, row-preserving)"
 keywords = ["forward-fill", "imputation", "time-series"]
+guide = "docs/guides/data-operation-patterns/12-ffill-by-time.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/ffill"
 published = true
@@ -251,6 +270,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-ema]
 description = "EMA feature group (exponential moving average, adjust=False, null-skipping recurrence, per partition, row-preserving; pandas/polars/python_dict only, no pyarrow/duckdb/sqlite backend)"
 keywords = ["exponential-moving-average", "time-series"]
+guide = "docs/guides/data-operation-patterns/13-ema.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/ema"
 published = true
@@ -260,6 +280,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-sessionization]
 description = "Sessionization feature group (gap-threshold session id on an ordered timestamp, per partition, row-preserving)"
 keywords = ["sessionization", "time-series"]
+guide = "docs/guides/data-operation-patterns/15-sessionization.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/sessionization"
 published = true
@@ -269,6 +290,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-resample]
 description = "Resample feature group (collapse events onto a regular time grid: floor to bucket, group, aggregate; one row per non-empty bucket, row-changing)"
 keywords = ["resampling", "time-series"]
+guide = "docs/guides/data-operation-patterns/14-resample.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_changing/resample"
 published = true
@@ -278,6 +300,7 @@ entry_point_groups = ["mloda.feature_groups"]
 [packages.mloda-community-lookup]
 description = "Key-lookup feature group (replace each key with its mapped value, on_unmatched raise/null/keep, row-preserving)"
 keywords = ["lookup", "mapping", "code-lists"]
+guide = "docs/guides/data-operation-patterns/17-lookup.md"
 dependencies = ["mloda-community-data-operations>={version}"]
 path = "mloda/community/feature_groups/data_operations/row_preserving/lookup"
 published = true
@@ -296,6 +319,7 @@ dependencies = ["{core_dependency}", "pyarrow>=14.0.1"]
 path = "mloda/community/feature_groups/experimental/german_ledger"
 entry_point_groups = ["mloda.feature_groups"]
 published = true
+has_readme = true
 py_typed = true
 
 # --- Bundles ---
@@ -307,6 +331,7 @@ py_typed = true
 [packages.mloda-community]
 description = "All community plugins for mloda"
 keywords = ["feature-engineering", "data-operations", "opentelemetry", "openlineage", "gdpdu", "datev"]
+guide = "docs/guides/01-use-existing-plugin.md"
 dependencies = [
     "{core_dependency}",
     "mloda-community-extenders-shared=={version}",
@@ -360,6 +385,7 @@ py_typed = true
 [packages.mloda-testing]
 description = "Test utilities for mloda plugin development"
 keywords = ["testing", "pytest"]
+guide = "docs/guides/feature-group-patterns/10-testing-guide.md"
 dependencies = ["{core_dependency}", "pytest>=9.0.3", "packaging>=22", "tzdata; sys_platform == 'win32'"]
 path = "mloda/testing"
 published = true
