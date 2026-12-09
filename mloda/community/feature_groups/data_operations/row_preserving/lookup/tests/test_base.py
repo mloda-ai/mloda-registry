@@ -295,12 +295,6 @@ class TestRejectionReason:
 
 
 class TestSubclassGuard:
-    def test_hook_subclass_keeping_base_pattern_raises_type_error(self) -> None:
-        with pytest.raises(TypeError):
-
-            class _KeepsBasePattern(LookupFeatureGroup):
-                MAPPING_FROM_OPTION = False
-
     def test_hook_subclass_with_own_pattern_is_accepted(self) -> None:
         assert _HookLookup.PREFIX_PATTERN != LookupFeatureGroup.PREFIX_PATTERN
 
@@ -354,7 +348,7 @@ class TestSubclassGuard:
                 seen.append((cls.__name__, cls.PROPERTY_MAPPING))
 
         try:
-            with pytest.raises(TypeError):
+            with pytest.raises(TypeError, match="requires its own PREFIX_PATTERN"):
 
                 class _KeepsBasePatternSpy(LookupFeatureGroup, _Spy):
                     MAPPING_FROM_OPTION = False
