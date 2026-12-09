@@ -304,6 +304,68 @@ class TestSubclassGuard:
     def test_hook_subclass_with_own_pattern_is_accepted(self) -> None:
         assert _HookLookup.PREFIX_PATTERN != LookupFeatureGroup.PREFIX_PATTERN
 
+    def test_property_mapping_is_final_at_registration(self) -> None:
+        import gc
+
+        from mloda.provider import get_all_subclasses
+
+        seen: list[tuple[str, Any]] = []
+
+        class _Spy(FeatureGroup):
+            def __init_subclass__(cls, **kwargs: Any) -> None:
+                super().__init_subclass__(**kwargs)
+                seen.append((cls.__name__, cls.PROPERTY_MAPPING))
+
+        class _SpyHook(NutsMappingHook, LookupFeatureGroup, _Spy):
+            pass
+
+        class _SpyFlipBack(_SpyHook):
+            MAPPING_FROM_OPTION = True  # type: ignore[misc]
+            PREFIX_PATTERN = r".*__lookup$"
+
+        class _SpyOption(LookupFeatureGroup, _Spy):
+            pass
+
+        try:
+            recorded = dict(seen)
+            assert set(recorded) == {"_SpyHook", "_SpyFlipBack", "_SpyOption"}
+            assert recorded["_SpyHook"] is _SpyHook.PROPERTY_MAPPING
+            assert LookupFeatureGroup.LOOKUP_MAPPING not in recorded["_SpyHook"]
+            assert recorded["_SpyFlipBack"] is _SpyFlipBack.PROPERTY_MAPPING
+            assert LookupFeatureGroup.LOOKUP_MAPPING in recorded["_SpyFlipBack"]
+            assert recorded["_SpyOption"] is _SpyOption.PROPERTY_MAPPING
+            assert LookupFeatureGroup.LOOKUP_MAPPING in recorded["_SpyOption"]
+        finally:
+            del _SpyOption, _SpyFlipBack, _SpyHook, _Spy
+            gc.collect()
+        names = {"_Spy", "_SpyHook", "_SpyFlipBack", "_SpyOption"}
+        assert not [c for c in get_all_subclasses(FeatureGroup) if c.__name__ in names]
+
+    def test_rejected_hook_subclass_is_never_registered(self) -> None:
+        import gc
+
+        from mloda.provider import get_all_subclasses
+
+        seen: list[tuple[str, Any]] = []
+
+        class _Spy(FeatureGroup):
+            def __init_subclass__(cls, **kwargs: Any) -> None:
+                super().__init_subclass__(**kwargs)
+                seen.append((cls.__name__, cls.PROPERTY_MAPPING))
+
+        try:
+            with pytest.raises(TypeError):
+
+                class _KeepsBasePatternSpy(LookupFeatureGroup, _Spy):
+                    MAPPING_FROM_OPTION = False
+
+            assert seen == []
+        finally:
+            del _Spy
+            gc.collect()
+        names = {"_Spy", "_KeepsBasePatternSpy"}
+        assert not [c for c in get_all_subclasses(FeatureGroup) if c.__name__ in names]
+
 
 class TestHooks:
     def test_default_resolve_mapping_unwraps_option(self) -> None:
