@@ -25,6 +25,9 @@ README_PATH = REPO_ROOT / "README.md"
 
 PACKAGES_CONFIG = REPO_ROOT / "config" / "packages.toml"
 
+# Holds [project.urls].Repository, the prefix of the links published package READMEs make into this repo.
+SHARED_CONFIG_NAME = "shared.toml"
+
 # Trailing slash excludes the shared base package itself, whose path has no nested segment.
 DATA_OPERATIONS_PATH_PREFIX = "mloda/community/feature_groups/data_operations/"
 
@@ -32,13 +35,13 @@ PLUGINS_SECTION_RE = re.compile(r"^## Plugins\n(.*?)(?=^## |\Z)", re.MULTILINE |
 
 INTERNAL_IMPORT_RE = re.compile(r"from mloda\.core\.")
 
-MD_LINK_RE = re.compile(r"\[.*?\]\((?!https?://|mailto:)([^)#\s]+\.md)(?:#([^)\s]+))?\)")
+# Link text: may wrap over lines and may hold one level of nested brackets, e.g. ``[a [b] c]``.
+LINK_TEXT = r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]"
+
+MD_LINK_RE = re.compile(LINK_TEXT + r"\((?!https?://|mailto:)([^)#\s]+\.md)(?:#([^)\s]+))?\)")
 
 # Relative links to non-markdown files, e.g. source files cited by a guide.
-FILE_LINK_RE = re.compile(r"\[.*?\]\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
-
-# FILE_LINK_RE with link text that may wrap over lines; only the README check needs it.
-WRAPPED_FILE_LINK_RE = re.compile(r"\[[^\]]*\]\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
+FILE_LINK_RE = re.compile(LINK_TEXT + r"\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 
@@ -216,6 +219,17 @@ def check_readme_plugin_table(readme_path: Path, packages_config: Path) -> list[
     return errors
 
 
+def _repo_target_problem(root: Path, path_and_anchor: str) -> str | None:
+    """Why ``<path>#<anchor>`` does not resolve in the repo at root: not a file inside it, or no such heading."""
+    path_part, _, anchor = path_and_anchor.partition("#")
+    target = (root / path_part).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        return "is not a file inside the repo"
+    if anchor and _slugify_heading(anchor) not in _heading_slugs(target):
+        return "has no such heading"
+    return None
+
+
 def check_package_guides(packages_config: Path) -> list[str]:
     """Flag a package guide that is not a file inside the repo root, or whose anchor is not a heading of it."""
     if not packages_config.is_file():
@@ -226,23 +240,39 @@ def check_package_guides(packages_config: Path) -> list[str]:
         guide = cfg.get("guide")
         if guide is None:
             continue
-        path_part, _, anchor = guide.partition("#") if isinstance(guide, str) else ("", "", "")
-        target = (root / path_part).resolve()
-        if not isinstance(guide, str) or not target.is_relative_to(root) or not target.is_file():
-            errors.append(f"{packages_config}: package `{name}` guide {guide} is not a file inside the repo")
-        elif anchor and _slugify_heading(anchor) not in _heading_slugs(target):
-            errors.append(f"{packages_config}: package `{name}` guide {guide} has no such heading")
+        problem = _repo_target_problem(root, guide) if isinstance(guide, str) else "is not a file inside the repo"
+        if problem:
+            errors.append(f"{packages_config}: package `{name}` guide {guide} {problem}")
     return errors
 
 
+def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
+    """Links to ``<Repository>/blob/main/<path>``, with Repository from the shared config next to packages_config.
+
+    Group 1 is the URL, group 2 its ``<path>#<anchor>`` part.
+    """
+    shared_config = packages_config.parent / SHARED_CONFIG_NAME
+    if not shared_config.is_file():
+        return None
+    with open(shared_config, "rb") as f:
+        repository = tomllib.load(f).get("project", {}).get("urls", {}).get("Repository")
+    if not isinstance(repository, str) or not repository:
+        return None
+    prefix = re.escape(repository.rstrip("/") + "/blob/main/")
+    return re.compile(LINK_TEXT + r"\((" + prefix + r"([^)#\s]*(?:#[^)\s]*)?))\)")
+
+
 def check_package_readme_links(packages_config: Path) -> list[str]:
-    """Flag relative links in published packages' READMEs, which PyPI resolves to nothing.
+    """Flag relative links in published packages' READMEs, which PyPI resolves to nothing, and
+    ``<Repository>/blob/main/<path>#<anchor>`` links whose path or anchor does not resolve in the repo.
 
     Blind spots: reference-style links and HTML href attributes.
     """
     if not packages_config.is_file():
         return []
     root = packages_config.parent.parent
+    resolved_root = root.resolve()
+    blob_link_re = _repository_blob_link_re(packages_config)
     errors: list[str] = []
     for cfg in _load_packages_config(packages_config).values():
         readme = root / cfg["path"] / "README.md"
@@ -250,11 +280,19 @@ def check_package_readme_links(packages_config: Path) -> list[str]:
             continue
         content = readme.read_text(encoding="utf-8")
         fenced = _fenced_ranges(content)
-        for match in WRAPPED_FILE_LINK_RE.finditer(content):
+        for match in FILE_LINK_RE.finditer(content):
             if any(lo <= match.start() < hi for lo, hi in fenced):
                 continue
             line_num = content[: match.start()].count("\n") + 1
             errors.append(f"{readme}:{line_num}: relative link -> {match.group(1)}; use an absolute URL")
+        repository_links = list(blob_link_re.finditer(content)) if blob_link_re else []
+        for match in repository_links:
+            if any(lo <= match.start() < hi for lo, hi in fenced):
+                continue
+            problem = _repo_target_problem(resolved_root, match.group(2))
+            if problem:
+                line_num = content[: match.start()].count("\n") + 1
+                errors.append(f"{readme}:{line_num}: repository link -> {match.group(1)}: {match.group(2)} {problem}")
     return errors
 
 
