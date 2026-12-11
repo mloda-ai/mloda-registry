@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any
 
 import pytest
@@ -53,18 +53,40 @@ class TestSqliteTimeBucketization(ReservedColumnsTestMixin, SqliteTestMixin, Tim
         return False
 
     @pytest.mark.parametrize(
-        ("bucket_op", "value", "expected"),
+        ("bucket_op", "value", "data_type", "arrow_type", "expected"),
         [
-            pytest.param("ceil_1_day", datetime(2262, 4, 11, 23), "2262-04-12 00:00:00", id="ceil_1_day_high"),
-            pytest.param("floor_1_year", datetime(1677, 9, 22), "1677-01-01 00:00:00", id="floor_1_year_low"),
+            pytest.param(
+                "ceil_1_day",
+                datetime(2262, 4, 11, 23),
+                DataType.TIMESTAMP_MICROS,
+                pa.timestamp("ns"),
+                "2262-04-12 00:00:00",
+                id="ceil_1_day_high",
+            ),
+            pytest.param(
+                "floor_1_year",
+                datetime(1677, 9, 22),
+                DataType.TIMESTAMP_MICROS,
+                pa.timestamp("ns"),
+                "1677-01-01 00:00:00",
+                id="floor_1_year_low",
+            ),
+            pytest.param(
+                "ceil_1_day",
+                datetime(2262, 4, 11, 23, tzinfo=timezone.utc),
+                DataType.TIMESTAMP_MICROS_TZ,
+                pa.timestamp("ns", tz="UTC"),
+                "2262-04-12 00:00:00+00:00",
+                id="ceil_1_day_high_utc",
+            ),
         ],
     )
     def test_buckets_values_outside_the_nanosecond_safe_margin(
-        self, bucket_op: str, value: datetime, expected: str
+        self, bucket_op: str, value: datetime, data_type: DataType, arrow_type: pa.DataType, expected: str
     ) -> None:
         """SQLite holds these values, so it computes them instead of rejecting the nanosecond range edge."""
-        typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS, [value, None])})
-        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns")})
+        typed = TypedTestData({"ts": (data_type, [value, None])})
+        data = self.create_test_data(typed, arrow_types={"ts": arrow_type})
         result = calculate_with(self.implementation_class(), data, make_feature_set(f"ts__{bucket_op}"))
         assert result.to_arrow_table().column(f"ts__{bucket_op}").to_pylist() == [expected, None]
 

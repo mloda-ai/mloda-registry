@@ -579,6 +579,7 @@ class LookupTestBase(
         except OverflowError:
             pytest.skip("framework cannot hold uint64 values above int64")
         except ValueError as exc:
+            # A framework that cannot store the value (SQLite) rejects it at ingestion, before the lookup runs.
             # A framework may reject the column while the fixture is built, before the lookup runs.
             assert not isinstance(exc, self.unmatched_error())
             assert "'v'" in str(exc)

@@ -3308,7 +3308,9 @@ class TestOpenLineageExtenderInputDataLoadCorrelation:
         assert aggregated
         for step in aggregated:
             assert step.get("contractVersion") == 1
-            assert all(d.get("source") == "compute_framework" for d in step.get("divergences", []))
+            divergences = step.get("divergences", [])
+            assert divergences
+            assert all(d.get("source") == "compute_framework" for d in divergences)
             assert "allowedVariants" not in step
 
     @pytest.mark.parametrize(

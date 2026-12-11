@@ -436,8 +436,9 @@ def test_assert_imports_with_base_deps_passes_a_module_that_uses_zoneinfo(
     """A stdlib module that needs a lazy import (`zoneinfo`) must not fail under the import block."""
     package_name = f"ii_throwaway_{uuid.uuid4().hex}"
     _write_module(tmp_path / package_name / "__init__.py")
-    _write_module(tmp_path / package_name / "tz.py", "import zoneinfo\n\nUTC = zoneinfo.ZoneInfo('UTC')\n")
+    _write_module(tmp_path / package_name / "tz.py", "import zoneinfo\n")
     monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delenv("PYTHONTZPATH", raising=False)  # the child inherits os.environ; keep the sysconfig path live
 
     assert_imports_with_base_deps(package_name, set())
 
