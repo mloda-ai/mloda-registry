@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import pytest
@@ -12,6 +12,7 @@ import pytest
 pytest.importorskip("pyarrow")
 
 import pyarrow as pa
+from mloda.user import DataType
 from mloda.user.sqlite import SqliteRelation
 
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.sqlite_time_bucketization import (
@@ -27,6 +28,7 @@ from mloda.testing.feature_groups.data_operations.mixins.reserved_columns import
 from mloda.testing.feature_groups.data_operations.row_preserving.time_bucketization.time_bucketization import (
     TimeBucketizationTestBase,
 )
+from mloda.testing.typed_data import TypedTestData
 
 
 class TestSqliteTimeBucketization(ReservedColumnsTestMixin, SqliteTestMixin, TimeBucketizationTestBase):
@@ -47,20 +49,24 @@ class TestSqliteTimeBucketization(ReservedColumnsTestMixin, SqliteTestMixin, Tim
         return True
 
     @classmethod
-    def holds_nanosecond_timestamps(cls) -> bool:
+    def rejects_nanosecond_range_edge(cls) -> bool:
         return False
 
-    def test_nanosecond_source_still_unsupported(self) -> None:
-        """Pins core's ingest failure for an ns column; flags when SQLite can hold it, so the skip can go."""
-        from datetime import datetime
-
-        from mloda.user import DataType
-
-        from mloda.testing.typed_data import TypedTestData
-
-        typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS, [datetime(2023, 1, 1)])})
-        with pytest.raises(sqlite3.ProgrammingError, match=r"Timestamp"):
-            self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns")})
+    @pytest.mark.parametrize(
+        ("bucket_op", "value", "expected"),
+        [
+            pytest.param("ceil_1_day", datetime(2262, 4, 11, 23), "2262-04-12 00:00:00", id="ceil_1_day_high"),
+            pytest.param("floor_1_year", datetime(1677, 9, 22), "1677-01-01 00:00:00", id="floor_1_year_low"),
+        ],
+    )
+    def test_buckets_values_outside_the_nanosecond_safe_margin(
+        self, bucket_op: str, value: datetime, expected: str
+    ) -> None:
+        """SQLite holds these values, so it computes them instead of rejecting the nanosecond range edge."""
+        typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS, [value, None])})
+        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns")})
+        result = calculate_with(self.implementation_class(), data, make_feature_set(f"ts__{bucket_op}"))
+        assert result.to_arrow_table().column(f"ts__{bucket_op}").to_pylist() == [expected, None]
 
     @classmethod
     def reserved_columns_feature_name(cls) -> str:

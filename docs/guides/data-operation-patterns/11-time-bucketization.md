@@ -90,7 +90,7 @@ SQLite minute / hour / day buckets use integer epoch microseconds of the wall cl
 
 ## Range edge
 
-On a nanosecond source (PyArrow, Pandas, Polars, DuckDB `TIMESTAMP_NS`, PythonDict `pd.Timestamp` values) a row is rejected when its value (UTC instant, a naive value read as UTC) lies within the bucket width plus 7 days of the representable range (1677-09-21 to 2262-04-11); the width is `n * unit` for minute/hour/day and 7, 31 and 366 days for week, month and year. The `ValueError` names the column and the first offending value, so no kernel can return a wrapped boundary; millisecond and microsecond sources are unaffected.
+On a nanosecond source (PyArrow, Pandas, Polars, DuckDB `TIMESTAMP_NS`, PythonDict `pd.Timestamp` values) a row is rejected when its value (UTC instant, a naive value read as UTC) lies within the bucket width plus 7 days of the representable range (1677-09-21 to 2262-04-11); the width is `n * unit` for minute/hour/day and 7, 31 and 366 days for week, month and year. The `ValueError` names the column and the first offending value, so no kernel can return a wrapped boundary; millisecond and microsecond sources are unaffected. SQLite buckets ISO text and has no nanosecond range, so on SQLite these values are computed, not rejected.
 
 ---
 

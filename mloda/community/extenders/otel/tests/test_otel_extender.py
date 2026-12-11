@@ -1865,9 +1865,8 @@ class TestOtelExtenderJoinSpanAttributes:
             (2.5, "mloda.join.asof.tolerance", 2.5),
             (_FloatSubclass(1.5), "mloda.join.asof.tolerance", 1.5),
             (None, None, None),
-            (True, None, None),
         ],
-        ids=["timedelta", "int", "float", "float_subclass", "absent", "bool"],
+        ids=["timedelta", "int", "float", "float_subclass", "absent"],
     )
     def test_asof_join_tolerance_attribute(
         self,

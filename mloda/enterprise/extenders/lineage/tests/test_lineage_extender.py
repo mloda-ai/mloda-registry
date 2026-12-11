@@ -301,9 +301,9 @@ class _DescribingReader(SourceFeatureGroup):
         return "loaded"
 
     @classmethod
-    def describe_columns(cls, data_access: Any) -> Any:
+    def describe_columns(cls, match: Any, *, options: Options | None = None) -> Any:
         cls.describe_calls += 1
-        cls.received_data_access.append(data_access)
+        cls.received_data_access.append(match)
         return cls.described
 
 
@@ -327,7 +327,7 @@ class _RaisingReader(SourceFeatureGroup):
         return "loaded"
 
     @classmethod
-    def describe_columns(cls, data_access: Any) -> dict[str, DataType | None]:
+    def describe_columns(cls, match: Any, *, options: Options | None = None) -> dict[str, DataType | None]:
         cls.describe_calls += 1
         raise cls.exception("cannot describe columns")
 

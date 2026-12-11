@@ -677,10 +677,13 @@ wheels = [
 
 [[package]]
 name = "mloda"
-version = "0.22.0"
+version = "0.23.0"
 source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
+]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f3/2a/277996946fa371163d6c3e2087c18d16856bf2bb355f662f37fd2172ffc0/mloda-0.22.0-py3-none-any.whl", hash = "sha256:b41ed39178e749f348a69fbf2e90766d898a13c0aa6b429273b34987aa5012f3", size = 1009112, upload-time = "2026-11-25T19:33:25.024Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/78/22e900a40cdc563ece8d5ff7b9e0d3f0661a2dbcf221baab817770609cb1/mloda-0.23.0-py3-none-any.whl", hash = "sha256:4ffccc500a1e8e9d3b633bfba69c80e1133ca5fc568a1fd88c83f75513020435", size = 1111928, upload-time = "2026-12-11T20:30:48.802Z" },
 ]
 
 [[package]]
@@ -744,7 +747,7 @@ otel = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-aggregation", editable = "mloda/community/feature_groups/data_operations/aggregation" },
     { name = "mloda-community-binary-model", editable = "mloda/community/feature_groups/binary_model" },
     { name = "mloda-community-binning", editable = "mloda/community/feature_groups/data_operations/row_preserving/binning" },
@@ -850,7 +853,7 @@ pyarrow = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-testing", extras = ["binary-model"], marker = "extra == 'dev'" },
     { name = "pyarrow", marker = "extra == 'pyarrow'", specifier = ">=25" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
@@ -947,7 +950,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-aggregation", marker = "extra == 'all'" },
     { name = "mloda-community-binning", marker = "extra == 'all'" },
     { name = "mloda-community-datetime", marker = "extra == 'all'" },
@@ -1080,7 +1083,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-example-a", marker = "extra == 'all'" },
     { name = "mloda-testing", extras = ["pyarrow"], marker = "extra == 'dev'" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
@@ -1125,7 +1128,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-testing", extras = ["pyarrow"], marker = "extra == 'dev'" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
 ]
@@ -1254,7 +1257,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-testing", extras = ["pyarrow"], marker = "extra == 'dev'" },
     { name = "pyarrow", specifier = ">=14.0.1" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
@@ -1385,7 +1388,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-extenders-shared", specifier = ">=0.16.0" },
     { name = "mloda-testing", extras = ["openlineage"], marker = "extra == 'dev'" },
     { name = "openlineage-python", specifier = ">=1.36,<2" },
@@ -1414,7 +1417,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-extenders-shared", specifier = ">=0.16.0" },
     { name = "mloda-testing", extras = ["otel"], marker = "extra == 'dev'" },
     { name = "opentelemetry-api", specifier = ">=1.30,<2" },
@@ -1983,7 +1986,7 @@ otel = [
 requires-dist = [
     { name = "cryptography", marker = "extra == 'dev'", specifier = ">=42" },
     { name = "cryptography", marker = "extra == 'ed25519'", specifier = ">=42" },
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-anonymizer-binary", marker = "extra == 'anonymizer'", specifier = ">=0.2.0,<0.3.0" },
     { name = "mloda-community-binary-model", editable = "mloda/community/feature_groups/binary_model" },
     { name = "mloda-community-extenders-shared", editable = "mloda/community/extenders/shared" },
@@ -2045,7 +2048,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", marker = "extra == 'dev'", specifier = ">=42" },
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-extenders-shared", specifier = ">=0.16.0" },
     { name = "mloda-testing", extras = ["otel"], marker = "extra == 'dev'" },
     { name = "opentelemetry-api", marker = "extra == 'dev'", specifier = ">=1.37,<2" },
@@ -2102,7 +2105,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-extenders-shared", specifier = ">=0.16.0" },
     { name = "mloda-community-openlineage", marker = "extra == 'dev'", specifier = "~=0.16.0" },
     { name = "mloda-testing", extras = ["openlineage"], marker = "extra == 'dev'" },
@@ -2139,7 +2142,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-testing", extras = ["pyarrow"], marker = "extra == 'dev'", editable = "mloda/testing" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
 ]
@@ -2175,7 +2178,7 @@ requires-dist = [
     { name = "bandit", marker = "extra == 'dev'" },
     { name = "duckdb", marker = "extra == 'dev'", specifier = "<3" },
     { name = "mktestdocs", marker = "extra == 'dev'" },
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "pandas", marker = "extra == 'dev'" },
     { name = "polars", marker = "extra == 'dev'" },
@@ -2223,7 +2226,7 @@ pyarrow = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mloda", specifier = ">=0.22.0,<0.23.0" },
+    { name = "mloda", specifier = ">=0.23.0,<0.24.0" },
     { name = "mloda-community-binary-model", marker = "extra == 'binary-model'", editable = "mloda/community/feature_groups/binary_model" },
     { name = "openlineage-python", marker = "extra == 'openlineage'", specifier = ">=1.36,<2" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.30,<2" },

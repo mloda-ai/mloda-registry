@@ -1,6 +1,7 @@
 """Re-export of mloda._testing.time_rule."""
 
 from mloda._testing.time_rule import (
+    EDGE_WINDOW_CASES,
     SHIFT_CASES,
     WINDOW_CASES,
     WINDOW_FUNCTIONS,
@@ -12,6 +13,7 @@ from mloda._testing.time_rule import (
 )
 
 __all__ = [
+    "EDGE_WINDOW_CASES",
     "SHIFT_CASES",
     "Shift",
     "ShiftCase",

@@ -229,6 +229,7 @@ import json
 import os
 import pkgutil
 import sys
+import sysconfig
 import traceback
 
 package = sys.argv[1]
@@ -258,6 +259,8 @@ class Guard:
         return getattr(self._finder, attr)
 
 
+# zoneinfo lazily imports the generated _sysconfigdata module; load it before the Guard.
+sysconfig.get_config_vars()
 sys.meta_path[:] = [Guard(finder) for finder in sys.meta_path]
 failures = {}
 
