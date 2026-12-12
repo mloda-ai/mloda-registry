@@ -46,7 +46,11 @@ class TestPythonDictDateTimeExtraction(PythonDictTestMixin, DateTimeTestBase):
         with pytest.raises(ValueError, match=r"(?i)date|datetime|timestamp"):
             self.implementation_class()._compute_datetime(data, "d__hour", "d", "hour")
 
-    @pytest.mark.parametrize("op", ["hour", "minute", "second"])
+    # -- All-null or empty source (accepted divergence) ----------------------
+    #
+    # Rows carry no dtype, so these pass where the reference rejects.
+
+    @pytest.mark.parametrize("op", ["year", "hour", "minute", "second"])
     @pytest.mark.parametrize(
         "dtype, values",
         [
