@@ -100,16 +100,16 @@ assert sorted(sorted(c) for c in calls) == [["guide12_cols"], ["guide12_label", 
 
 A step writes into a working frame, the compute framework instance holding its data; one working frame can give several result frames, the frames `run_all` returns. A working frame starts at a root call, at a `replaces_rows()` step with inputs, at a change of compute framework, at a private copy made for a join and at a forked twin (below). Every other step appends to the working frame that holds its inputs, so an appending group's calls under differing group options share the working frame that holds their inputs, unless the differing key forwards to the root and splits it there (see [Forwarding and Frames](26-input-feature-forwarding.md#forwarding-and-frames)).
 
-Twins are two requests of one feature name that differ in group options or data type (not the per-framework test classes the data-operations guides call twins). Twins of an appending group whose differing group option does not forward fork: on a framework that implements `ComputeFramework.seed_frame` (every shipped framework does), each twin gets its own working frame, seeded from the frame holding its input, and the source is read once. The plan forks direct twins, a consumer of one twin, a change of compute framework and a join on the twin group. Every other collision raises `ColumnCollisionError` (a `ValueError`, from `mloda.user`) at `explain`, `prepare` and `run_all`, before any read; its `reason` names the case:
+Twins are two requests of one feature name that differ in group options or data type (not the per-framework test classes the data-operations guides call twins). Twins of an appending group whose difference does not reach their input (a group option that does not forward, a split context key, or the compute framework) fork: on a framework that implements `ComputeFramework.seed_frame` (every shipped framework does), each twin gets its own working frame, seeded from the frame holding its input, and the source is read once. The plan forks direct twins, a consumer of one twin, a change of compute framework and a join on the twin group. Every other collision raises `ColumnCollisionError` (a `ValueError`, from `mloda.user`) at `explain`, `prepare` and `run_all`, before any read; its `reason` names the case:
 
 | `reason` | Collision | Remedy |
 |----------|-----------|--------|
-| `options` | a feature reads both twins, another unforked shape, or a framework without `seed_frame` | let the key forward, or request the twins in separate runs |
-| `data_types` | one name requested under two explicit data types | request one type |
+| `options` | a feature reads both twins, another unforked shape, or a framework without `seed_frame` | let the key forward, use one compute framework, implement `seed_frame`, or request the twins in separate runs |
+| `data_types` | an appending group's name requested under two explicit data types | request one type |
 | `artifact` | both twins would save one artifact | pass the artifact through each request's options |
-| `context` | twins differ only in plain context and read the same inputs | equal values, a split key, or group options |
+| `context` | twins differ only in plain context | equal values, a split key, `cascade_context_keys`, or group options |
 
-Twins come back in request order in the result list and in `frames()`.
+Twins come back in request order in the result list and in `frames()`. Root twins under two data types read the source twice and give two frames that `frame_for` cannot tell apart.
 
 ```python
 from typing import Any, ClassVar

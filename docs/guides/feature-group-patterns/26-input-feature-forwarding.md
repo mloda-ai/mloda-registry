@@ -253,7 +253,7 @@ def test_consumer_hands_its_handle_to_the_input() -> None:
     assert result.frame_for("signature_ok")["signature_ok"] == [True]
 ```
 
-The same holds for `connection_handle`: when a directive keeps it off an input whose compute framework requires a connection, and the `DataAccessCollection` holds more than one connection that framework accepts, the input's connection is ambiguous and planning raises `ValueError`. Set the handle on the input in `input_features()` and keep the directive.
+A directive that keeps the consumer's `connection_handle` (or `data_access_handle`) off an input works the same way: if every compute framework the input may run on requires a connection and the `DataAccessCollection` holds more than one that fits, the input's connection is ambiguous and planning raises `ValueError`. Set the handle on the input in `input_features()` and keep the directive.
 
 ## Conflicts Raise, Equal Values Are a No-Op
 
