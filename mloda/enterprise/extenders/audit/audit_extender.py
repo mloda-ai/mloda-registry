@@ -198,8 +198,8 @@ class AuditExtender(Extender):
     Records carry policy_version (the given value, else a fingerprint of the constructor-supplied gate, which does
     not track code changes).
     record_version 2 (compliant also needs a non-blank principal; enforced marks a fail_closed refusal); an absent
-    key means not recorded. record_option_hashes (default False) adds twin_key and content_hash to every record. With audit_path,
-    manifest_path and signer all given (previous_signers optional), on_run_complete auto-seals the run
+    key means not recorded. record_option_hashes (default False) adds twin_key and content_hash to every record.
+    With audit_path, manifest_path and signer all given (previous_signers optional), on_run_complete auto-seals the run
     that just finished, whatever its outcome. Each run() of a prepared session gets a fresh run_id, so a rerun
     is audited and sealed as its own run; a calculation under an already-sealed run_id (only possible by hand)
     is audited, and when the sink writes to audit_path, on_run_complete counts its record outside the seal as a
