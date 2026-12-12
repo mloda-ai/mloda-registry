@@ -1060,13 +1060,13 @@ def test_check_package_guides(
 
 
 @pytest.mark.parametrize(
-    ("published", "readme_body", "flagged_line"),
+    ("published", "readme_body", "flagged"),
     [
-        pytest.param(True, "# T\n\n[doc](docs/g.md)\n", 3, id="relative-link"),
+        pytest.param(True, "# T\n\n[doc](docs/g.md)\n", (3, "use an absolute URL"), id="relative-link"),
         pytest.param(
             True,
             "# T\n\nsee [Names Claimed by an\nInstalled Package](../../docs/x.md)\n",
-            3,
+            (3, "use an absolute URL"),
             id="relative-link-wrapped-text",
         ),
         pytest.param(True, "# T\n\n[web](https://example.test/g.md)\n", None, id="absolute-link"),
@@ -1078,13 +1078,28 @@ def test_check_package_guides(
         pytest.param(
             True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md#real)\n", None, id="repo-link-resolving-anchor"
         ),
-        pytest.param(True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n", 3, id="repo-link-missing-file"),
-        pytest.param(True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md#nope)\n", 3, id="repo-link-dead-anchor"),
-        pytest.param(True, f"# T\n\n[g]({REPOSITORY}/blob/main/../outside.md)\n", 3, id="repo-link-escapes-repo-root"),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n",
+            (3, "is not a file inside the repo"),
+            id="repo-link-missing-file",
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md#nope)\n",
+            (3, "has no such heading"),
+            id="repo-link-dead-anchor",
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/../outside.md)\n",
+            (3, "is not a file inside the repo"),
+            id="repo-link-escapes-repo-root",
+        ),
         pytest.param(
             True,
             f"# T\n\nsee [Names Claimed by an\nInstalled Package]({REPOSITORY}/blob/main/docs/g.md#nope)\n",
-            3,
+            (3, "has no such heading"),
             id="repo-link-dead-anchor-wrapped-text",
         ),
         pytest.param(
@@ -1099,20 +1114,33 @@ def test_check_package_guides(
         pytest.param(True, "# T\n\n[g](https://example.test/blob/main/docs/missing.md)\n", None, id="other-host"),
         pytest.param(True, f"# T\n\n[g]({REPOSITORY}/tree/main/docs/missing)\n", None, id="repo-link-not-blob-main"),
         pytest.param(False, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n", None, id="repo-link-unpublished"),
-        pytest.param(True, f"# T\n\nSee: {REPOSITORY}/blob/main/docs/missing.md\n", 3, id="bare-url-dead"),
+        pytest.param(
+            True,
+            f"# T\n\nSee: {REPOSITORY}/blob/main/docs/missing.md\n",
+            (3, "is not a file inside the repo"),
+            id="bare-url-dead",
+        ),
         pytest.param(True, f"# T\n\nSee {REPOSITORY}/blob/main/docs/g.md#real.\n", None, id="bare-url-resolving-punct"),
-        pytest.param(True, f"# T\n\n<{REPOSITORY}/blob/main/docs/missing.md>\n", 3, id="autolink-dead"),
+        pytest.param(
+            True,
+            f"# T\n\n<{REPOSITORY}/blob/main/docs/missing.md>\n",
+            (3, "is not a file inside the repo"),
+            id="autolink-dead",
+        ),
         pytest.param(True, f"# T\n\n[src]({REPOSITORY}/blob/main/src/x.py#L10)\n", None, id="line-anchor-non-markdown"),
         pytest.param(
             True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1)\n", None, id="repo-link-query-string"
         ),
         pytest.param(
-            True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1#nope)\n", 3, id="repo-link-query-dead-anchor"
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1#nope)\n",
+            (3, "has no such heading"),
+            id="repo-link-query-dead-anchor",
         ),
     ],
 )
 def test_check_package_readme_links(
-    tmp_path: Path, published: bool, readme_body: str | None, flagged_line: int | None
+    tmp_path: Path, published: bool, readme_body: str | None, flagged: tuple[int, str] | None
 ) -> None:
     """A published README carries no relative link outside a fence, and its repo links resolve."""
     root = tmp_path / "repo"
@@ -1125,11 +1153,13 @@ def test_check_package_readme_links(
 
     errors = lint_docs.check_package_readme_links(config)
 
-    if flagged_line is None:
+    if flagged is None:
         assert errors == []
         return
     assert len(errors) == 1
+    flagged_line, reason = flagged
     assert f"README.md:{flagged_line}:" in errors[0]
+    assert reason in errors[0]
     assert readme_body is not None
     if "](" in readme_body:
         assert readme_body.split("](")[1].split(")")[0] in errors[0]
