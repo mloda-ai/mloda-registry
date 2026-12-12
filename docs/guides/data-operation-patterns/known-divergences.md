@@ -1123,8 +1123,8 @@ regression_test:
 - **Reference behavior**: `hour`, `minute` and `second` raise on a DATE source, and every op raises on a non-temporal source.
 - **Native Python dict behavior**: Rows carry no dtype, so an all-null DATE column looks like an all-null timestamp column, for which nulls are correct.
 - **Mitigation kind**: Rejection where the values show it, accepted divergence otherwise.
-- **How**: A non-null bare date or non-date value is rejected; an all-null or empty column has no value to judge and passes. Rejecting it would break all-null timestamp columns. Not declared in `divergences`, since a `gap` record would flag every Python dict datetime plan ([When to add](#when-to-add-to-this-page)).
-- **Regression signal**: `test_all_null_or_empty_source_yields_nulls` fails if an all-null or empty column starts being rejected, and `test_mixed_datetime_and_date_source_hour_raises_value_error` fails if a non-null bare date stops being rejected.
+- **How**: A non-null bare date or non-date value is rejected; an all-null or empty column yields nulls. Not declared in `divergences`, since a `gap` record would flag every Python dict datetime plan ([When to add](#when-to-add-to-this-page)).
+- **Regression signal**: `test_all_null_or_empty_source_yields_nulls` fails if such a column starts being rejected, and `test_mixed_datetime_and_date_source_hour_raises_value_error` fails if a non-null bare date stops being rejected.
 
 ### Pandas offset rejects a uint64 diff or pct_change source of 2**63 or more
 
