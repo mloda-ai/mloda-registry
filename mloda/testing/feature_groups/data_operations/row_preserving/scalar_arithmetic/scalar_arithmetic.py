@@ -61,7 +61,9 @@ class ScalarArithmeticTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"value_int__{op}_constant", constant=5) for op in sorted(cls.ALL_OPS)}
+        cases = {op: make_feature_set(f"value_int__{op}_constant", constant=5) for op in sorted(cls.ALL_OPS)}
+        cases["options"] = make_feature_set("shifted", arithmetic_op="add", in_features="value_int", constant=5)
+        return cases
 
     # -- ArithmeticPinningTestMixin configuration -------------------------------
 

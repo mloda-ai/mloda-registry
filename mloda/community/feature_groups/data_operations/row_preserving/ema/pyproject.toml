@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "mloda-community-ema"
 version = "0.16.0"
 description = "EMA feature group (exponential moving average, adjust=False, null-skipping recurrence, per partition, row-preserving; pandas/polars/python_dict only, no pyarrow/duckdb/sqlite backend)"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tom Kaltofen", email = "info@mloda.ai" }]
@@ -26,7 +27,9 @@ all = ["polars>=1.21", "pandas>=3"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/13-ema.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.feature_groups"]
 mloda-community-ema = "mloda.community.feature_groups.data_operations.row_preserving.ema.manifest:FEATURE_GROUPS"

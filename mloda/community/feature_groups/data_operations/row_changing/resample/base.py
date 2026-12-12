@@ -12,7 +12,7 @@ NON-EMPTY ``(partition, bucket)`` pair. Empty gap buckets are NOT emitted. A
 bucket that has rows but whose source values are ALL null still emits a row,
 with ``count = 0`` and ``mean / sum / min / max = None`` (the reference contract).
 A source column equal to ``time_column`` aggregates the bucket start.
-``mean`` / ``sum`` over a timestamp source column raise ValueError (use min, max or count).
+``mean`` / ``sum`` over a temporal source column and a non-timestamp ``time_column`` raise ValueError.
 
 Pattern: ``{src}__resample_{n}_{unit}_{agg}``
 
@@ -32,8 +32,8 @@ Output columns are the ``partition_by`` columns, the bucketed ``time_column``
 (SAME NAME, bucket-start value) and one aggregate column per feature named exactly
 ``{src}__resample_{n}_{unit}_{agg}``. Output row order is not guaranteed.
 
-Features sharing one bucket grid are aggregated
-together; a different grid needs a separate run_all call or its own Options(group=...).
+Features sharing one bucket grid are aggregated together; a different ``partition_by`` or ``time_column``
+computes in its own call, a different bucket size needs its own run or Options(group=...).
 Each backend is an ``Implementation`` supplying the floor + group + aggregate to ``resample``;
 presence guards are shared via ``assert_source_columns_present``.
 """
@@ -44,6 +44,8 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 
 from mloda.provider import (
+    ColumnKind,
+    ColumnSemantics,
     DefaultOptionKeys,
     FeatureChainParser,
     FeatureChainParserMixin,
@@ -178,13 +180,16 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
         PARTITION_BY: property_spec(
             "List of columns to partition by (default: whole table as one partition)",
             default=None,
+            split_key=True,
         ),
         TIME_COLUMN: property_spec(
             "Column to floor into fixed-freq buckets",
             match_guard=is_column_ref,
             expected=COLUMN_REF_EXPECTED,
             required_when=always_required,
+            split_key=True,
         ),
+        # Not a split key: it carries the aggregation, so declaring it would split aggregations of one grid.
         RESAMPLE_OP: property_spec(
             "Resample token '{n}_{unit}_{agg}' (e.g. '1_hour_mean') when the op is not encoded in the feature name.",
             match_guard=_is_valid_resample_op,
@@ -252,13 +257,14 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
         features: FeatureSet,
         *,
         compute_resample: Callable[[Any, list[ResampleAgg], str, list[str], int, str], Any],
-        timestamp_type: Callable[[Any, str], object | None],
+        column_semantics: Callable[[Any, str], ColumnSemantics | None],
     ) -> Any:
         """Compute all resample aggregates of ``features`` in one group-by.
 
         Raises:
             ValueError: if the features use more than one bucket grid (partition_by, time_column, n, unit),
-                or take ``mean`` / ``sum`` of a timestamp source column.
+                take ``mean`` / ``sum`` of a temporal source column,
+                or use a ``time_column`` that is not a timestamp.
         """
         aggs: list[ResampleAgg] = []
         grids: dict[tuple[tuple[str, ...], str, int, str], list[str]] = {}
@@ -271,11 +277,13 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
 
             assert_key_columns_present(data, partition_by, time_column, order_label="time_column")
             assert_source_columns_present(data, [source_col])
-            if agg in ("mean", "sum") and (got := timestamp_type(data, source_col)) is not None:
-                raise ValueError(
-                    f"Resample {agg!r} is not defined for timestamp source column {source_col!r} ({got}); "
-                    "use min, max or count."
-                )
+            if agg in ("mean", "sum") and (semantics := column_semantics(data, source_col)) is not None:
+                if semantics.is_temporal:
+                    hint = "count" if semantics.kind is ColumnKind.DURATION else "min, max or count"
+                    raise ValueError(
+                        f"Resample {agg!r} is not defined for temporal source column {source_col!r} "
+                        f"({semantics.kind.value}); use {hint}."
+                    )
 
             aggs.append(ResampleAgg(feature.name, source_col, agg))
             grids.setdefault((tuple(partition_by), time_column, n, unit), []).append(str(feature.name))
@@ -290,4 +298,9 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
         )
 
         ((partition_key, time_column, n, unit),) = grids
+        time_semantics = column_semantics(data, time_column)
+        if time_semantics is not None and time_semantics.kind not in (ColumnKind.INSTANT, ColumnKind.WALL_TIME):
+            raise ValueError(
+                f"Resample time_column {time_column!r} must be a timestamp; got {time_semantics.kind.value}."
+            )
         return compute_resample(data, aggs, time_column, list(partition_key), n, unit)

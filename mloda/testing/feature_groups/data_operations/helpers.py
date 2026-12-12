@@ -21,6 +21,8 @@ Provides:
 - ``assert_pyarrow_groups_rows_together``: Assert PyArrow's ``group_by`` puts the given rows in one group.
 - ``append_typed_columns``: Typed test data plus extra typed columns.
 - ``masked_column``: A table column with rows failing any mask condition set to null.
+- ``sqlite_string_source``: A builder of a SQLite relation with one string ``timestamp`` column.
+- ``sqlite_julian_integer_source``: A SQLite relation whose ``timestamp`` column holds a Julian day integer.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
     import pyarrow as pa
+    from mloda.user.sqlite import SqliteRelation
 
 
 def feature_group_of(plugin: Any) -> Any:
@@ -324,3 +327,30 @@ def feature_set_for(feature_name: str, options: Options) -> FeatureSet:
 def untyped_agg_types(group: Any) -> set[str]:
     """Aggregation types of ``group`` that are not counting types, so the group leaves their output untyped."""
     return set(group.AGGREGATION_TYPES) - set(group._COUNTING_AGG_TYPES)
+
+
+def sqlite_string_source(*values: str) -> Callable[[], SqliteRelation]:
+    """A builder of a SQLite relation whose ``timestamp`` column holds the given strings."""
+
+    def build() -> SqliteRelation:
+        import sqlite3
+
+        import pyarrow as pa
+        from mloda.user.sqlite import SqliteRelation
+
+        tbl = pa.table({"timestamp": pa.array(list(values), type=pa.string())})
+        return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
+
+    return build
+
+
+def sqlite_julian_integer_source() -> SqliteRelation:
+    """A SQLite relation whose DATETIME ``timestamp`` column holds the Julian day integer 2460000."""
+    import sqlite3
+
+    from mloda.user.sqlite import SqliteRelation
+
+    con = sqlite3.connect(":memory:")
+    con.execute('CREATE TABLE t ("timestamp" DATETIME)')
+    con.execute("INSERT INTO t VALUES (2460000)")
+    return SqliteRelation(con, "t")

@@ -11,7 +11,7 @@ from mloda.user.sqlite import SqliteFramework, SqliteRelation, quote_ident
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.base import (
     DateTimeFeatureGroup,
 )
-from mloda.community.feature_groups.data_operations.sqlite_helpers import wall_clock_expr
+from mloda.community.feature_groups.data_operations.sqlite_helpers import has_time_of_day_expr, wall_clock_expr
 
 # SQLite strftime-based expressions for datetime extraction.
 # dayofweek: SQLite %w returns 0=Sunday, 6=Saturday. Convert to 0=Monday:
@@ -45,7 +45,17 @@ class SqliteDateTimeExtraction(Implementation[DateTimeFeatureGroup]):
     def _is_date_source(data: Any, source_col: str) -> bool:
         hints = data.type_hints
         hint = None if hints is None else dict(zip(data.columns, hints)).get(source_col)
-        return hint is not None and pa.types.is_date(hint)
+        if hint is not None and (pa.types.is_date(hint) or pa.types.is_null(hint)):
+            return True
+        if hint is not None and pa.types.is_timestamp(hint):
+            return False
+        # An all-null hint-less column has no value to judge, so it is not rejected.
+        quoted_source = quote_ident(source_col)
+        probe_sql = (
+            f"SELECT 1 FROM {quote_ident(data.table_name)} "  # nosec
+            f"WHERE {quoted_source} IS NOT NULL AND NOT ({has_time_of_day_expr(quoted_source)}) LIMIT 1"
+        )
+        return data.connection.execute(probe_sql).fetchone() is not None
 
     @classmethod
     def _compute_datetime(

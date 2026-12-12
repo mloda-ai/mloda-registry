@@ -175,6 +175,9 @@ class OffsetTestBase(
                 for op, name in cls._UNTYPED_OFFSET_NAMES.items()
             }
         )
+        cases["options"] = make_feature_set(
+            "shifted", ["region"], "value_int", offset_type="pct_change_1", in_features="value_float"
+        )
         return cases
 
     _UNTYPED_OFFSET_NAMES = {

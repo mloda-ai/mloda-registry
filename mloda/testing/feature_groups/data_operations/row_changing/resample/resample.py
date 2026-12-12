@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -81,7 +81,7 @@ from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPo
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.tz_aware import TzAwareSourceTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH, TzAwareSourceTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import (
     RESAMPLE_OVERFLOW,
@@ -136,18 +136,40 @@ _RESAMPLE_VALUES: list[float | None] = [
 
 
 def _resample_columns() -> dict[str, tuple[DataType, list[Any]]]:
-    """The four typed resample columns (id, region, ts, value)."""
+    """The five typed resample columns (id, region, ts, value, d), d being a DATE."""
     return {
         "id": (DataType.INT64, _RESAMPLE_IDS),
         "region": (DataType.STRING, _RESAMPLE_REGIONS),
         "ts": (DataType.TIMESTAMP_MICROS_TZ, _RESAMPLE_TIMESTAMPS),
         "value": (DataType.DOUBLE, _RESAMPLE_VALUES),
+        "d": (DataType.DATE, [date(2023, 1, 1 + i % 3) for i in _RESAMPLE_IDS]),
     }
 
 
 def _create_resample_data(*, drop: str | None = None) -> TypedTestData:
     """Create the typed data used by every resample test, optionally without one column."""
     return TypedTestData({n: c for n, c in _resample_columns().items() if n != drop})
+
+
+# Extra temporal source columns: name -> (DataType, values, pyarrow type name or None). Duration and
+# time-of-day columns hold INT64 microseconds and get their Arrow type through ``arrow_types``.
+_TEMPORAL_SOURCES: dict[str, tuple[DataType, list[Any], str | None]] = {
+    "ts_copy": (DataType.TIMESTAMP_MILLIS, [t.replace(tzinfo=None) for t in _RESAMPLE_TIMESTAMPS], None),
+    "t": (DataType.INT64, [3_600_000_000 * (i % 5) + 1_000_000 * i for i in _RESAMPLE_IDS], "time64"),
+    "dur": (DataType.INT64, [1_000_000 * (i + 1) for i in _RESAMPLE_IDS], "duration"),
+}
+
+
+def _temporal_source_data(base: DataOpsTestBase, names: list[str]) -> Any:
+    """Test data with the named extra temporal columns added to the base resample columns."""
+    extra = {n: (_TEMPORAL_SOURCES[n][0], _TEMPORAL_SOURCES[n][1]) for n in names}
+    typed = TypedTestData({**_resample_columns(), **extra})
+    arrow_types: dict[str, Any] = {}
+    kinds = {n: _TEMPORAL_SOURCES[n][2] for n in names if _TEMPORAL_SOURCES[n][2]}
+    if kinds:
+        pa = pytest.importorskip("pyarrow")
+        arrow_types = {n: (pa.time64("us") if k == "time64" else pa.duration("us")) for n, k in kinds.items()}
+    return base.create_test_data(typed, arrow_types=arrow_types or None)
 
 
 # Convenience bucket-start constructors.
@@ -456,10 +478,19 @@ class ResampleTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {
+        cases = {
             agg: make_feature_set(f"value__resample_1_hour_{agg}", ["region"], time_column="ts")
             for agg in ("count", *cls._UNTYPED_RESAMPLE_AGGS)
         }
+        cases["options"] = make_feature_set(
+            "resampled", ["region"], time_column="ts", resample_op="1_hour_count", in_features="value"
+        )
+        return cases
+
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The options case reruns under a second count op on a wider bucket."""
+        return {"options": Options(context={"resample_op": "2_hour_count"})}
 
     _UNTYPED_RESAMPLE_AGGS = ("max", "mean", "min", "sum")
 
@@ -525,7 +556,7 @@ class ResampleTestBase(
             )
 
         if self.rejects_numeric_offset_source() and has_numeric_fixed_offset(rows):
-            with pytest.raises(ValueError, match=r"(?i)fixed.offset"):
+            with pytest.raises(ValueError, match=FIXED_OFFSET_MATCH):
                 calculate_with(self.implementation_class(), self.create_test_data(typed(rows)), fs)
             return
 
@@ -783,21 +814,27 @@ class ResampleTestBase(
             raise AssertionError("no callback may run for an empty FeatureSet")
 
         result = self.feature_group_class().resample(
-            self.test_data, FeatureSet(), compute_resample=fail, timestamp_type=fail
+            self.test_data, FeatureSet(), compute_resample=fail, column_semantics=fail
         )
         assert result is self.test_data
 
-    @pytest.mark.parametrize("source", ["ts", "ts_copy"])
+    @pytest.mark.parametrize(
+        "source", ["ts", "ts_copy", "d", "t", "dur"], ids=["tz_ts", "naive_ts", "date", "time", "duration"]
+    )
     @pytest.mark.parametrize("agg", ["mean", "sum"])
-    def test_mean_sum_over_timestamp_source_rejected(self, source: str, agg: str) -> None:
-        """Mean and sum over a timestamp source (tz-aware micros or naive millis) raise ValueError naming it."""
-        naive = [t.replace(tzinfo=None) for t in _RESAMPLE_TIMESTAMPS]
-        columns = {**_resample_columns(), "ts_copy": (DataType.TIMESTAMP_MILLIS, naive)}
-        data = self.create_test_data(TypedTestData(columns))
+    def test_mean_sum_over_temporal_source_rejected(self, source: str, agg: str) -> None:
+        """Mean and sum over a timestamp, date, time-of-day or duration source raise ValueError naming it."""
+        data = _temporal_source_data(self, [] if source in ("ts", "d") else [source])
         fs = self._resample_fs(f"{source}__resample_1_hour_{agg}", ["region"])
-        with pytest.raises(ValueError, match="timestamp source column") as exc_info:
+        with pytest.raises(ValueError, match="temporal source column") as exc_info:
             calculate_with(self.implementation_class(), data, fs)
-        assert repr(source) in str(exc_info.value)
+        message = str(exc_info.value)
+        assert repr(source) in message
+        if source == "dur":
+            assert "use count." in message
+            assert "min" not in message
+        else:
+            assert "use min, max or count." in message
 
     @pytest.mark.parametrize(
         "names, partition_by",
@@ -842,6 +879,9 @@ class ResampleTestBase(
             pytest.param("value__resample_1_hour_count", ["region"], False, id="1_hour_count"),
             pytest.param("value__resample_15_minute_mean", ["region"], True, id="15_minute_mean"),
             pytest.param("value__resample_1_hour_mean", [], True, id="whole_table"),
+            pytest.param("d__resample_1_hour_min", ["region"], False, id="date_min"),
+            pytest.param("d__resample_1_hour_max", ["region"], False, id="date_max"),
+            pytest.param("d__resample_1_hour_count", ["region"], False, id="date_count"),
         ],
     )
     def test_cross_framework(self, feature_name: str, partition_by: list[str], use_approx: bool) -> None:
@@ -884,19 +924,25 @@ class ResampleTestBase(
     # -- Error / validation --------------------------------------------------
 
     @pytest.mark.parametrize(
-        ("feature_name", "match"),
+        ("feature_name", "match", "time_column"),
         [
-            pytest.param("value__resample_1_century_mean", r"(?i)unit|unsupported|century", id="bad_unit"),
+            pytest.param("value__resample_1_century_mean", r"(?i)unit|unsupported|century", "ts", id="bad_unit"),
             # ``median`` is not in the v1 agg set.
-            pytest.param("value__resample_1_hour_median", r"(?i)agg|unsupported|median", id="bad_agg_median"),
+            pytest.param("value__resample_1_hour_median", r"(?i)agg|unsupported|median", "ts", id="bad_agg_median"),
             # Order-DEPENDENT ``last`` is deliberately excluded in v1.
-            pytest.param("value__resample_1_hour_last", r"(?i)agg|unsupported|last", id="bad_agg_last"),
+            pytest.param("value__resample_1_hour_last", r"(?i)agg|unsupported|last", "ts", id="bad_agg_last"),
             # ``n=0`` is not a valid bucket size.
-            pytest.param("value__resample_0_hour_mean", r"(?i)positive|n|0", id="n_zero"),
+            pytest.param("value__resample_0_hour_mean", r"(?i)positive|n|0", "ts", id="n_zero"),
+            pytest.param(
+                "value__resample_1_hour_count", "time_column 'd' must be a timestamp", "d", id="date_time_column"
+            ),
+            pytest.param(
+                "value__resample_1_hour_count", "time_column 'id' must be a timestamp", "id", id="int64_time_column"
+            ),
         ],
     )
-    def test_bad_spec_rejected(self, feature_name: str, match: str) -> None:
-        fs = self._resample_fs(feature_name, ["region"])
+    def test_bad_spec_rejected(self, feature_name: str, match: str, time_column: str) -> None:
+        fs = make_feature_set(feature_name, partition_by=["region"], time_column=time_column)
         with pytest.raises(ValueError, match=match):
             calculate_with(self.implementation_class(), self.test_data, fs)
 

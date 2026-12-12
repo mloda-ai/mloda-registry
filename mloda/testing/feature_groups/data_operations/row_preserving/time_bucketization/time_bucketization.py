@@ -248,6 +248,11 @@ class TimeBucketizationTestBase(
         return True
 
     @classmethod
+    def rejects_nanosecond_range_edge(cls) -> bool:
+        """False when the framework buckets values near the nanosecond range edge instead of rejecting them."""
+        return True
+
+    @classmethod
     def holds_wall_clock_past_nanosecond_range(cls) -> bool:
         """False when the transfer cannot hold a tz-aware ns value whose local wall clock lies outside the ns range."""
         return True
@@ -268,7 +273,14 @@ class TimeBucketizationTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"timestamp__{op}_1_day") for op in sorted(cls.ALL_OPS)}
+        cases = {op: make_feature_set(f"timestamp__{op}_1_day") for op in sorted(cls.ALL_OPS)}
+        cases["options"] = make_feature_set("bucketed", bucket_op="floor_1_day", in_features="timestamp")
+        return cases
+
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The options case reruns under a second floor size."""
+        return {"options": Options(context={"bucket_op": "floor_2_day"})}
 
     @classmethod
     def supported_ops(cls) -> set[str]:
@@ -421,6 +433,8 @@ class TimeBucketizationTestBase(
     )
     def test_nanosecond_boundary_out_of_range_rejected(self, tz: str | None, bucket_op: str, value: datetime) -> None:
         """A value within the margin of the nanosecond range edge raises a ValueError naming the column."""
+        if not self.rejects_nanosecond_range_edge():
+            pytest.skip("framework buckets values near the nanosecond range edge instead of rejecting them")
         pa = pytest.importorskip("pyarrow")
         if not self.holds_nanosecond_timestamps():
             pytest.skip("framework cannot hold a nanosecond timestamp column")

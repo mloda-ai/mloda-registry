@@ -182,6 +182,12 @@ class TestResampleOpConfig:
     def test_resample_op_in_property_mapping(self) -> None:
         assert ResampleFeatureGroup.RESAMPLE_OP in ResampleFeatureGroup.PROPERTY_MAPPING
 
+    def test_split_keys_are_exactly_partition_by_and_time_column(self) -> None:
+        """resample_op carries the aggregation, so it must not split mean and sum of one grid."""
+        split_keys = {str(key) for key, spec in ResampleFeatureGroup.PROPERTY_MAPPING.items() if spec.split_key}
+
+        assert split_keys == {"partition_by", "time_column"}
+
 
 class TestOptionsPathInFeatureCount:
     """The options-based fallback in ``input_features`` must validate in_feature count like the name path."""

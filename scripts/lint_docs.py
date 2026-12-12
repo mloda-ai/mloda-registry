@@ -25,6 +25,10 @@ README_PATH = REPO_ROOT / "README.md"
 
 PACKAGES_CONFIG = REPO_ROOT / "config" / "packages.toml"
 
+SHARED_CONFIG_NAME = "shared.toml"
+# Trailing characters GFM autolinking leaves out of a URL.
+GFM_TRAILING_PUNCTUATION = ".,;:!?*_~"
+
 # Trailing slash excludes the shared base package itself, whose path has no nested segment.
 DATA_OPERATIONS_PATH_PREFIX = "mloda/community/feature_groups/data_operations/"
 
@@ -32,10 +36,14 @@ PLUGINS_SECTION_RE = re.compile(r"^## Plugins\n(.*?)(?=^## |\Z)", re.MULTILINE |
 
 INTERNAL_IMPORT_RE = re.compile(r"from mloda\.core\.")
 
-MD_LINK_RE = re.compile(r"\[.*?\]\((?!https?://|mailto:)([^)#\s]+\.md)(?:#([^)\s]+))?\)")
+# Link text may wrap over lines (not a blank line) and hold one level of nested brackets.
+_TEXT_UNIT = r"(?:[^\[\]\n]|\n(?![ \t\r]*\n))"
+LINK_TEXT = r"\[(?:" + _TEXT_UNIT + r"|\[" + _TEXT_UNIT + r"*\])*\]"
+
+MD_LINK_RE = re.compile(LINK_TEXT + r"\((?!https?://|mailto:)([^)#\s]+\.md)(?:#([^)\s]+))?\)")
 
 # Relative links to non-markdown files, e.g. source files cited by a guide.
-FILE_LINK_RE = re.compile(r"\[.*?\]\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
+FILE_LINK_RE = re.compile(LINK_TEXT + r"\((?!https?://|mailto:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 
@@ -199,12 +207,96 @@ def check_readme_plugin_table(readme_path: Path, packages_config: Path) -> list[
         return [f"{readme_path}: README not found for Plugins table check"]
     if not packages_config.is_file():
         return [f"{packages_config}: packages config not found for Plugins table check"]
-    names = _published_data_operation_packages(_load_packages_config(packages_config))
+    packages = _load_packages_config(packages_config)
     match = PLUGINS_SECTION_RE.search(readme_path.read_text(encoding="utf-8"))
     rows = _table_rows(match.group(1)) if match else ""
-    return [
-        f"{readme_path}: Plugins table missing published package `{name}`" for name in names if f"`{name}`" not in rows
-    ]
+    errors: list[str] = []
+    for name in _published_data_operation_packages(packages):
+        row = next((line for line in rows.splitlines() if f"`{name}`" in line), None)
+        guide = packages[name].get("guide")
+        if row is None:
+            errors.append(f"{readme_path}: Plugins table missing published package `{name}`")
+        elif guide and f"]({guide})" not in row:
+            errors.append(f"{readme_path}: Plugins table row of `{name}` does not link its guide {guide}")
+    return errors
+
+
+def _repo_target_problem(root: Path, path_and_anchor: str) -> str | None:
+    """Why ``<path>#<anchor>`` does not resolve in the repo at root: not a file inside it, or no such heading."""
+    path_part, _, anchor = path_and_anchor.partition("#")
+    target = (root / path_part).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        return "is not a file inside the repo"
+    if anchor and target.suffix == ".md" and _slugify_heading(anchor) not in _heading_slugs(target):
+        return "has no such heading"
+    return None
+
+
+def check_package_guides(packages_config: Path) -> list[str]:
+    """Flag a package guide that is not a file inside the repo root, or whose anchor is not a heading of it."""
+    if not packages_config.is_file():
+        return []
+    root = packages_config.parent.parent.resolve()
+    errors: list[str] = []
+    for name, cfg in _load_packages_config(packages_config).items():
+        guide = cfg.get("guide")
+        if guide is None:
+            continue
+        problem = _repo_target_problem(root, guide) if isinstance(guide, str) else "is not a file inside the repo"
+        if problem:
+            errors.append(f"{packages_config}: package `{name}` guide {guide} {problem}")
+    return errors
+
+
+def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
+    """Match ``<Repository>/blob/main/<tail>`` (group 1; group 2 is the tail); an enclosing ``[text](`` sets the line."""
+    shared_config = packages_config.parent / SHARED_CONFIG_NAME
+    if not shared_config.is_file():
+        return None
+    with open(shared_config, "rb") as f:
+        repository = tomllib.load(f).get("project", {}).get("urls", {}).get("Repository")
+    if not isinstance(repository, str) or not repository:
+        return None
+    prefix = re.escape(repository.rstrip("/") + "/blob/main/")
+    return re.compile(r"(?:" + LINK_TEXT + r"\()?(" + prefix + r"""([^\s)<>\]"'`]*))""")
+
+
+def check_package_readme_links(packages_config: Path) -> list[str]:
+    """Flag relative links in published packages' READMEs, and repository blob links that do not resolve.
+
+    Blind spots of the relative-link check: reference-style links and HTML href attributes.
+    """
+    if not packages_config.is_file():
+        return []
+    root = packages_config.parent.parent
+    resolved_root = root.resolve()
+    blob_link_re = _repository_blob_link_re(packages_config)
+    errors: list[str] = []
+    for cfg in _load_packages_config(packages_config).values():
+        readme = root / cfg["path"] / "README.md"
+        if not cfg.get("published") or not readme.is_file():
+            continue
+        content = readme.read_text(encoding="utf-8")
+        fenced = _fenced_ranges(content)
+        for match in FILE_LINK_RE.finditer(content):
+            if any(lo <= match.start() < hi for lo, hi in fenced):
+                continue
+            line_num = content[: match.start()].count("\n") + 1
+            errors.append(f"{readme}:{line_num}: relative link -> {match.group(1)}; use an absolute URL")
+        repository_links = list(blob_link_re.finditer(content)) if blob_link_re else []
+        for match in repository_links:
+            if any(lo <= match.start() < hi for lo, hi in fenced):
+                continue
+            url, tail = match.group(1), match.group(2)
+            if not content.startswith("[", match.start()) and content[match.start(1) - 1 : match.start(1)] != "<":
+                url, tail = url.rstrip(GFM_TRAILING_PUNCTUATION), tail.rstrip(GFM_TRAILING_PUNCTUATION)
+            path_query, _, anchor = tail.partition("#")
+            target = path_query.partition("?")[0] + (f"#{anchor}" if anchor else "")
+            problem = _repo_target_problem(resolved_root, target)
+            if problem:
+                line_num = content[: match.start()].count("\n") + 1
+                errors.append(f"{readme}:{line_num}: repository link -> {url}: {target} {problem}")
+    return errors
 
 
 def _collect_linked_md(md_file: Path, content: str) -> set[Path]:
@@ -463,6 +555,8 @@ def main() -> int:
         all_errors.extend(check_source_property_mapping(py_file, content))
 
     all_errors.extend(check_readme_plugin_table(README_PATH, PACKAGES_CONFIG))
+    all_errors.extend(check_package_guides(PACKAGES_CONFIG))
+    all_errors.extend(check_package_readme_links(PACKAGES_CONFIG))
     all_errors.extend(link_errors)
 
     # Only link errors inside guides can corrupt the reachability BFS.

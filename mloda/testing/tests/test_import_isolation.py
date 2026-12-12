@@ -430,6 +430,19 @@ def test_assert_imports_with_base_deps_passes_a_clean_package(tmp_path: Path, mo
     assert_imports_with_base_deps(package_name, {allowed_dep})
 
 
+def test_assert_imports_with_base_deps_passes_a_module_that_uses_zoneinfo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stdlib module that needs a lazy import (`zoneinfo`) must not fail under the import block."""
+    package_name = f"ii_throwaway_{uuid.uuid4().hex}"
+    _write_module(tmp_path / package_name / "__init__.py")
+    _write_module(tmp_path / package_name / "tz.py", "import zoneinfo\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delenv("PYTHONTZPATH", raising=False)  # the child inherits os.environ; keep the sysconfig path live
+
+    assert_imports_with_base_deps(package_name, set())
+
+
 def test_assert_imports_with_base_deps_reports_every_failing_module_with_its_traceback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -813,6 +826,30 @@ def test_base_import_names_resolves_a_path_pth_editable_dist_next_to_a_wheel_dis
     else:
         expected |= {f"ii_edown_{s}", f"own_mod_{s}"}
     assert base_import_names(f"ii-edroot-{s}") == frozenset(expected)
+
+
+def test_base_import_names_prefers_the_installed_dist_info_over_a_stale_egg_info_earlier_on_sys_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A leftover ``<name>.egg-info`` (no RECORD) earlier on sys.path must not shadow the installed dist-info."""
+    s = uuid.uuid4().hex
+    ns = f"ii_ns_{s}"
+    site = tmp_path / "site"
+    stale = tmp_path / "stale"
+    site.mkdir()
+    stale.mkdir()
+    _write_dist_info(site, f"ii-egg-root-{s}", requires=[f"ii-egg-dep-{s}"], top_level=[ns])
+    _write_dist_info(site, f"ii-egg-dep-{s}", top_level=[ns], files=[f"{ns}/shipped/__init__.py"])
+    egg_info = stale / f"ii_egg_dep_{s}.egg-info"
+    egg_info.mkdir()
+    (egg_info / "PKG-INFO").write_text(
+        f"Metadata-Version: 2.1\nName: ii-egg-dep-{s}\nVersion: 0.0.0\n", encoding="utf-8"
+    )
+    (egg_info / "top_level.txt").write_text(f"{ns}\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(site))
+    monkeypatch.syspath_prepend(str(stale))
+
+    assert base_import_names(f"ii-egg-root-{s}") == frozenset({f"{ns}.shipped"})
 
 
 def test_base_import_names_resolves_a_symlinked_package_and_survives_a_symlink_cycle(

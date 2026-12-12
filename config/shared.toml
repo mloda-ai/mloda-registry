@@ -23,7 +23,9 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/index.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [build-system]
 # 77.0.1 is the first release accepting the PEP 639 SPDX license string the generator emits.
@@ -32,5 +34,5 @@ build-backend = "setuptools.build_meta"
 
 [defaults]
 license = "Apache-2.0"
-core_dependency = "mloda>=0.22.0,<0.23.0"
+core_dependency = "mloda>=0.23.0,<0.24.0"
 optional_dependencies = { dev = ["mloda-testing[pyarrow]", "pytest>=9.0.3"] }

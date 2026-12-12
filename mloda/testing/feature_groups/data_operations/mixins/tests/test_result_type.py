@@ -137,6 +137,8 @@ def _run(
     untyped: bool = False,
     extra_untyped_ids: frozenset[str] = frozenset(),
     known_findings: dict[str, KnownFinding] | None = None,
+    in_features: bool = False,
+    twin_options: dict[str, Options] | None = None,
 ) -> _Outcome:
     """Run ``test_mixin_result_type`` on a stub host over stub plugins, then remove every trace of them."""
     seen: list[Options] = []
@@ -187,16 +189,25 @@ def _run(
     _Impl.__name__ = _IMPL_NAME
     if supported is not None:
         _Impl.supported = supported
+    extra: dict[str, Any] = {"in_features": [input_name]} if in_features else {}
     namespace: dict[str, Any] = {
         "implementation_class": classmethod(lambda cls, impl=_Impl: impl),
         "result_type_cases": classmethod(
             lambda cls: (
                 {}
                 if empty_cases
-                else {_CASE: make_feature_set(_CASE, partition_by=[partition_input] if partition_input else None)}
+                else {
+                    _CASE: make_feature_set(
+                        _CASE,
+                        partition_by=[partition_input] if partition_input else None,
+                        **extra,
+                    )
+                }
             )
         ),
     }
+    if twin_options is not None:
+        namespace["result_type_twin_options"] = classmethod(lambda cls: dict(twin_options))
     marked = frozenset({_CASE} if untyped else ()) | extra_untyped_ids
     namespace["untyped_result_type_ids"] = classmethod(lambda cls: marked)
     namespace["result_type_known_findings"] = classmethod(lambda cls: dict(known_findings or {}))
@@ -469,6 +480,25 @@ class TestHookContract:
         outcome = _run("pyarrow", partition_input="grp", data=_NULL_ONLY_IN_PARTITION)
         assert outcome.state == "failed"
         assert "value_int" in outcome.message
+
+    def test_option_based_case_whose_in_features_source_holds_no_null_fails_naming_the_source(self) -> None:
+        outcome = _run("pyarrow", in_features=True, data=_NO_NULL_INPUT)
+        assert outcome.state == "failed"
+        assert "value_int" in outcome.message
+
+    def test_option_based_case_whose_in_features_source_holds_a_null_passes(self) -> None:
+        assert _run("pyarrow", in_features=True).state == "passed"
+
+    def test_twin_options_entry_reaches_the_run(self) -> None:
+        twin = Options(group={"twin_key": "second"})
+        outcome = _run("pyarrow", twin_options={_CASE: twin})
+        assert outcome.state == "passed"
+        assert any(options.get("twin_key") == "second" for options in outcome.seen_options)
+
+    def test_twin_options_id_outside_the_cases_fails(self) -> None:
+        outcome = _run("pyarrow", twin_options={"out_ghost": Options(group={"twin_key": "second"})})
+        assert outcome.state == "failed"
+        assert "out_ghost" in outcome.message
 
 
 class TestSupportAndVariants:

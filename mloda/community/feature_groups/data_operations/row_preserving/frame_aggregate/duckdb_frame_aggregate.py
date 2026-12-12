@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import tzinfo
 from typing import Any
 
 from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
-from mloda.user import Options
 from mloda.user.duckdb import (
     CurrentRow,
     DuckDBFramework,
@@ -30,9 +30,8 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
-    time_rule_knob_in_effect,
+    raised_time_rule_error,
     time_rule_zone,
-    unsupported_time_rule_error,
 )
 
 _DUCKDB_AGG_FUNCS: dict[str, str] = {
@@ -45,6 +44,11 @@ _DUCKDB_AGG_FUNCS: dict[str, str] = {
     "var": "VAR_POP",
     "median": "MEDIAN",
 }
+
+
+def _quote_zone(zone_name: str) -> str:
+    """A zone name as a SQL string literal; the name was validated by ZoneInfo and is escaped."""
+    return "'" + zone_name.replace("'", "''") + "'"
 
 
 class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
@@ -60,10 +64,6 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         framework: ComputeFramework | None,
     ) -> Any:
         return group.aggregate(data, features, compute_frame=cls._compute_frame)
-
-    @classmethod
-    def accepts(cls, feature_name: str, options: Options, *, part: str | None = None) -> bool:
-        return FrameAggregateFeatureGroup.frame_accepts(feature_name, options, month_end_raise=False)
 
     @classmethod
     def _compute_frame(
@@ -148,15 +148,84 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             ),
         )
 
+    @staticmethod
+    def _wall_sql(zone_name: str | None, zone: tzinfo | None, ts: str) -> str:
+        """``ts`` as a naive wall time on the order column's zone."""
+        if zone_name is None:
+            return ts
+        offset = zone.utcoffset(None) if zone is not None else None
+        if offset is None:
+            return f"timezone({_quote_zone(zone_name)}, {ts})"
+        return f"(timezone('UTC', {ts}) + INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE)"
+
+    @staticmethod
+    def _candidates(zone_name: str, wall: str) -> tuple[str, str, str, str, str, str]:
+        """Core's ``localize`` candidates for a wall time: (before, after, before_valid, after_valid, before_off, after_off).
+
+        Each candidate is the wall time minus the offset in effect a day before or after it, read as UTC;
+        it is valid when the zone maps it back to the wall time.
+        """
+        z = _quote_zone(zone_name)
+        guess = f"timezone('UTC', {wall})"
+        day = "INTERVAL '86400' SECOND"
+        before_off = f"(timezone({z}, {guess} - {day}) - timezone('UTC', {guess} - {day}))"
+        after_off = f"(timezone({z}, {guess} + {day}) - timezone('UTC', {guess} + {day}))"
+        before = f"timezone('UTC', {wall} - {before_off})"
+        after = f"timezone('UTC', {wall} - {after_off})"
+        return (
+            before,
+            after,
+            f"(timezone({z}, {before}) = {wall})",
+            f"(timezone({z}, {after}) = {wall})",
+            before_off,
+            after_off,
+        )
+
+    @classmethod
+    def _assert_no_raise_hit(
+        cls,
+        data: DuckdbRelation,
+        zone_name: str | None,
+        quoted_order: str,
+        size: int,
+        unit: str,
+        time_rule: TimeRule,
+        order_by: str,
+    ) -> None:
+        """Raise the reference's error when a raise knob fires on a non-null order value; one aggregate query."""
+        unit = unit.lower()
+        if time_rule.clock(unit) != "calendar":
+            return
+        zone = None if zone_name is None else time_rule_zone(zone_name)
+        named = zone is not None and zone.utcoffset(None) is None
+        interval = f"INTERVAL '{size}' {unit.upper()}"
+        checks: dict[str, str] = {}
+        if named and zone_name is not None and (time_rule.gap == "raise" or time_rule.repeated == "raise"):
+            wall = f"(timezone({_quote_zone(zone_name)}, {quoted_order}) - {interval})"
+            _, _, before_valid, after_valid, before_off, after_off = cls._candidates(zone_name, wall)
+            if time_rule.gap == "raise":
+                checks["gap"] = f"(NOT {before_valid} AND NOT {after_valid})"
+            if time_rule.repeated == "raise":
+                checks["repeated"] = f"({before_valid} AND {after_valid} AND {before_off} <> {after_off})"
+        if unit in ("month", "year") and time_rule.month_end == "raise":
+            wall = cls._wall_sql(zone_name, zone, quoted_order)
+            checks["month_end"] = f"(day({wall} - {interval}) <> day({wall}))"
+        if not checks:
+            return
+        columns = ", ".join(f"bool_or({cond}) AS {quote_ident(knob)}" for knob, cond in checks.items())
+        # Safety: identifiers via quote_ident(); conditions built from the validated zone name and an int/whitelisted unit.
+        sql = f"SELECT {columns} FROM tagged WHERE {quoted_order} IS NOT NULL"  # nosec
+        hits = data.query("tagged", sql).to_arrow_table().to_pylist()[0]
+        for knob in checks:
+            if hits[knob]:
+                raise raised_time_rule_error("DuckDB", order_by, zone, unit, knob, getattr(time_rule, knob))
+
     @classmethod
     def _lower_bound_sql(
-        cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule, order_by: str
+        cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule
     ) -> str:
         """The window's exclusive lower bound for row ``t`` under the time rule."""
         zone = None if zone_name is None or time_rule.clock(unit.lower()) != "calendar" else time_rule_zone(zone_name)
-        knob = time_rule_knob_in_effect(time_rule, unit.lower(), zone)
-        if knob is not None:
-            raise unsupported_time_rule_error("DuckDB", order_by, zone, unit.lower(), knob, getattr(time_rule, knob))
         interval = f"INTERVAL '{size}' {unit}"
         elapsed = f"t.{quoted_order} - {interval}"
         fixed_ns = time_rule.fixed_ns(size, unit.lower(), None)
@@ -169,17 +238,23 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         offset = zone.utcoffset(None) if zone is not None else None
         if offset is None:
             # Named zone: shift on the zone's wall clock; the name was validated by ZoneInfo and is escaped.
-            # A repeated wall time resolves to the row's own offset (as core does), not DuckDB's later one;
-            # a gap has no such instant, so timezone(z, wall) moves it forward.
-            z = "'" + zone_name.replace("'", "''") + "'"
+            # A repeated wall time resolves per the repeated knob (source: the row's own offset, as core does;
+            # earlier/later: core's candidates); a gap has no such instant, so timezone(z, wall) moves it forward.
+            z = _quote_zone(zone_name)
             ts = f"t.{quoted_order}"
             wall = f"(timezone({z}, {ts}) - {interval})"
+            if time_rule.repeated in ("earlier", "later"):
+                before, after, before_valid, after_valid, _, _ = cls._candidates(zone_name, wall)
+                pick = "LEAST" if time_rule.repeated == "earlier" else "GREATEST"
+                valid = f"{pick}(CASE WHEN {before_valid} THEN {before} END, CASE WHEN {after_valid} THEN {after} END)"
+                return f"COALESCE({valid}, timezone({z}, {wall}))"
             row_offset = f"(timezone({z}, {ts}) - timezone('UTC', {ts}))"
             cand = f"timezone('UTC', {wall} - {row_offset})"
             return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
         # Fixed offset: take the month on the offset's wall clock, not the session's.
         minutes = f"INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE"
-        return f"timezone('UTC', timezone('UTC', t.{quoted_order}) + {minutes} - {interval} - {minutes})"
+        wall = cls._wall_sql(zone_name, zone, f"t.{quoted_order}")
+        return f"timezone('UTC', {wall} - {interval} - {minutes})"
 
     @classmethod
     def _compute_time_frame(
@@ -210,7 +285,8 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day").upper()
-        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
+        cls._assert_no_raise_hit(data, data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
+        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule)
 
         if partition_by:
             partition_eq = " AND ".join(

@@ -63,6 +63,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.time_bucketiz
 from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     column_affinities,
     first_storage_class_outside,
+    has_time_of_day_expr,
     offset_suffix_expr,
     wall_clock_expr,
 )
@@ -184,12 +185,11 @@ class SqliteTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
         # Full-column scan: julianday returns NULL (not an error) for unparsable text.
         quoted_source = quote_ident(source_col)
         quoted_table = quote_ident(data.table_name)
-        wall = wall_clock_expr(quoted_source)
         probe_sql = (
             f"SELECT {quoted_source} "  # nosec
             f"FROM {quoted_table} "
             f"WHERE {quoted_source} IS NOT NULL AND (julianday({quoted_source}) IS NULL "
-            f"OR NOT (substr({wall}, 11, 1) IN (' ', 'T') AND substr({wall}, 14, 1) = ':' "
+            f"OR NOT ({has_time_of_day_expr(quoted_source)} "
             f"AND substr({quoted_source}, -1) GLOB '[0-9Zz]')) "
             f"LIMIT 1"
         )

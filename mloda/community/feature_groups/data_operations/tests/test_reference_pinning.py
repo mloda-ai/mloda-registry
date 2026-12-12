@@ -705,7 +705,7 @@ _REJECTION_PARAMS = [
         _RESAMPLE_MEAN,
         _RESAMPLE_CTX,
         {"ts": (pa.timestamp("us", tz="UTC"), [_RESAMPLE_TS]), "v": (pa.timestamp("us", tz="UTC"), [_RESAMPLE_TS])},
-        "timestamp source column",
+        "temporal source column",
         id="resample-mean-timestamp-source",
     ),
 ]

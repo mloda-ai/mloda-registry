@@ -52,6 +52,8 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
         return (
             ("value_time_frame", time_frame_options("day")),
+            ("value_time_frame", time_frame_options("month", {"calendar_units": "fixed_length"})),
+            ("value_time_frame", time_frame_options("year", {"calendar_units": "fixed_length"})),
             ("value__sum_rolling_3", Options()),
             ("value__median_rolling_3", Options()),
         )
@@ -89,12 +91,17 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     # -- Regression tests for PR #202 review bugs -----------------------------
 
     def test_pandas_rejects_month_time_window_at_match_time(self) -> None:
-        """Pandas rejects month/year time windows because they would require a Python loop."""
+        """Pandas rejects calendar month/year time windows (a Python loop); fixed_length runs them."""
         options = Options(context={"partition_by": ["region"], "order_by": "ts"})
         group = self.feature_group_class()
         framework = self.compute_framework_class()
         assert not group.supports_compute_framework("value__sum_1_month_window", options, framework)
         assert not group.supports_compute_framework("value__sum_1_year_window", options, framework)
+        fixed = Options(
+            group={"time_rule": {"calendar_units": "fixed_length"}},
+            context={"partition_by": ["region"], "order_by": "ts"},
+        )
+        assert group.supports_compute_framework("value__sum_1_month_window", fixed, framework)
         # day/week still match
         assert group.supports_compute_framework("value__sum_3_day_window", options, framework)
         assert group.supports_compute_framework("value__sum_1_week_window", options, framework)

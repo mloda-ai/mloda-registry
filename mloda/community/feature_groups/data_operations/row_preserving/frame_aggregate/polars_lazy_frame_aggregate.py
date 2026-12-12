@@ -24,7 +24,7 @@ from mloda.community.feature_groups.data_operations.polars_helpers import (
 )
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
-    time_rule_knob_in_effect,
+    raised_time_rule_error,
     time_rule_zone,
     unfixed_window_error,
     unsupported_time_rule_error,
@@ -62,7 +62,6 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             feature_name,
             options,
             agg_types_by_frame={"cumulative": cumulative, "expanding": cumulative},
-            month_end_raise=False,
         )
 
     @classmethod
@@ -204,10 +203,8 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             ts_dtype = schema[order_by]
             tz = getattr(ts_dtype, "time_zone", None)
             named_zone = time_rule_zone(tz) if time_rule.clock(unit) == "calendar" else None
-            knob = time_rule_knob_in_effect(time_rule, unit, named_zone)
-            if knob is not None:
-                raise unsupported_time_rule_error("Polars", order_by, named_zone, unit, knob, getattr(time_rule, knob))
             zone = named_zone
+            on_named_zone = zone is not None and zone.utcoffset(None) is None
             target_dtype = pl.Datetime("ns", time_zone=tz)
             stamp_ns = pl.col(order_by).cast(target_dtype).dt.timestamp("ns")
             # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
@@ -220,6 +217,19 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             if zone is not None and time_rule.fixed_ns(size, unit, zone) is None:
                 start = pl.col(order_by).dt.offset_by(f"-{size}{unit_code}")
                 checks.append((start < _over(start.shift(1), partition_by)).any().alias("steps_back"))
+            # Knob checks run on the wall clock (zone dropped, shifted, re-localized) and only when the knob applies.
+            wall = pl.col(order_by) if tz is None else pl.col(order_by).dt.replace_time_zone(None)
+            bound = wall.dt.offset_by(f"-{size}{unit_code}")
+
+            def localized(ambiguous: str) -> pl.Expr:
+                return bound.dt.replace_time_zone(tz, ambiguous=ambiguous, non_existent="null")  # type: ignore[arg-type]
+
+            if on_named_zone and time_rule.gap == "raise":
+                checks.append((localized("earliest").is_null() & wall.is_not_null()).any().alias("gap_hit"))
+            if on_named_zone and time_rule.repeated != "source":
+                checks.append((localized("earliest") != localized("latest")).any().alias("repeated_hit"))
+            if unit in ("month", "year") and time_rule.clock(unit) == "calendar" and time_rule.month_end == "raise":
+                checks.append((bound.dt.day() != wall.dt.day()).any().alias("month_end_hit"))
             stats = sorted_data.select(checks).collect().row(0, named=True)
             # polars rolling_*_by(ts) panics on null order_by values: raise a clean ValueError instead.
             if stats["nulls"]:
@@ -228,6 +238,12 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     "contains null values, which polars rolling_*_by() does not support. "
                     "See known-divergences.md."
                 )
+            for knob in ("gap", "repeated", "month_end"):
+                if stats.get(f"{knob}_hit"):
+                    value = getattr(time_rule, knob)
+                    if value == "raise":
+                        raise raised_time_rule_error("Polars", order_by, zone, unit, knob, value)
+                    raise unsupported_time_rule_error("Polars", order_by, zone, unit, knob, value)
             if stats.get("steps_back"):
                 raise unfixed_window_error("Polars", order_by, str(tz), unit)
             # Peer handling: polars ``rolling_*_by`` is value-based and includes every row whose ``by`` value

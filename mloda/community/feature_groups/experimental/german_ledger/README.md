@@ -3,7 +3,7 @@
 Totals from German ledger exports that carry the ledger lines behind them, or a refusal
 that names the reason.
 
-**Status: experimental**, see [Experimental packages](../../../../../docs/packaging.md#experimental-packages)
+**Status: experimental**, see [Experimental packages](https://github.com/mloda-ai/mloda-registry/blob/main/docs/packaging.md#experimental-packages)
 for what that guarantees. Install with `pip install "mloda-community[german-ledger]"`.
 
 - **Reads:** GDPdU/GoBD dossiers (`index.xml` + data file) and DATEV-Format EXTF 700
@@ -55,7 +55,7 @@ Three rules keep it predictable:
    their input chain, so a plain CSV `revenue` column resolves as usual. Scope a request with
    `feature_group=` only when the same collection also holds another source that answers the
    name, see
-   [Names Claimed by an Installed Package](../../../../../docs/guides/01-use-existing-plugin.md#names-claimed-by-an-installed-package).
+   [Names Claimed by an Installed Package](https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/01-use-existing-plugin.md#names-claimed-by-an-installed-package).
    A collection holding both formats (GDPdU and DATEV), or several dossiers of one format, must
    point at one source with a reader option key, e.g. `options={"GdpduReader": <folder>}`;
    unpointed, it is refused and the message names that fix.

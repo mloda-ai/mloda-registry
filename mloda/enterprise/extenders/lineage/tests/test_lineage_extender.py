@@ -301,9 +301,9 @@ class _DescribingReader(SourceFeatureGroup):
         return "loaded"
 
     @classmethod
-    def describe_columns(cls, data_access: Any) -> Any:
+    def describe_columns(cls, match: Any, *, options: Options | None = None) -> Any:
         cls.describe_calls += 1
-        cls.received_data_access.append(data_access)
+        cls.received_data_access.append(match)
         return cls.described
 
 
@@ -327,7 +327,7 @@ class _RaisingReader(SourceFeatureGroup):
         return "loaded"
 
     @classmethod
-    def describe_columns(cls, data_access: Any) -> dict[str, DataType | None]:
+    def describe_columns(cls, match: Any, *, options: Options | None = None) -> dict[str, DataType | None]:
         cls.describe_calls += 1
         raise cls.exception("cannot describe columns")
 
@@ -1519,6 +1519,44 @@ class TestLineageFacetsRootSourceColumns:
         assert "src" in message
         assert _LOADED not in message
 
+    def test_describe_columns_receives_the_load_options_so_an_option_dependent_reader_is_checked(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def describe_columns(cls: type[_DescribingReader], match: Any, *, options: Options | None = None) -> Any:
+            if options is not None and options.get("columns_key") is not None:
+                return {options.get("columns_key"): None}
+            return {"other": None}
+
+        reader = type(
+            "_OptionDescribingReaderCase",
+            (_DescribingReader,),
+            {"describe_columns": classmethod(describe_columns)},
+        )
+
+        with caplog.at_level(logging.WARNING):
+            event = _calculate_loading_step(
+                ol_capture, _SourceByDict, {"out": Options(group={"columns_key": "src"})}, reader=reader
+            )
+
+        assert _column_lineage(event, "out").fields == {"out": _root_edge(_LOADED, "src")}
+        assert _module_warnings(caplog) == []
+
+    def test_a_describe_columns_override_without_the_options_keyword_keeps_the_edge_unverified(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The extender passes options=; a pre-0.23 override raises TypeError, which counts as undescribable."""
+        reader = type(
+            "_LegacyDescribingReaderCase",
+            (_DescribingReader,),
+            {"describe_columns": classmethod(lambda cls, match: {"other": None})},
+        )
+
+        with caplog.at_level(logging.WARNING):
+            event = _calculate_loading_step(ol_capture, _SourceByDict, {"out": Options()}, reader=reader)
+
+        assert _column_lineage(event, "out").fields == {"out": _root_edge(_LOADED, "src")}
+        assert _module_warnings(caplog) == []
+
     def test_a_load_wrapped_without_self_is_still_described_from_the_reader_class(
         self, ol_capture: tuple[OpenLineageClient, RecordingTransport], caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -1914,6 +1952,33 @@ class TestLineageFacetsValidationRuns:
             assert principal not in Serde.to_json(event)
 
     @pytest.mark.parametrize(
+        ("hook", "feature_group"),
+        [
+            (ExtenderHook.VALIDATE_INPUT_FEATURE, _PassingValidators.validate_input_features),
+            (ExtenderHook.VALIDATE_OUTPUT_FEATURE, _PassingValidators.validate_output_features),
+        ],
+        ids=["input", "output"],
+    )
+    def test_record_option_hashes_puts_the_twin_facet_on_validator_runs(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport], hook: ExtenderHook, feature_group: Any
+    ) -> None:
+        client, transport = ol_capture
+        context = make_hook_context(
+            hook=hook,
+            feature_group_class=_job(_PassingValidators),
+            feature_names=("x",),
+            input_features=None,
+            twin_key="0123456789ab",
+        )
+
+        with context.activate():
+            LineageFacetsExtender(client=client, record_option_hashes=True)(feature_group, None, FeatureSet())
+
+        assert [event.eventType for event in transport.events] == [RunState.START, RunState.COMPLETE]
+        for event in transport.events:
+            assert json.loads(Serde.to_json(event))["run"]["facets"]["mlodaTwin"]["twinKey"] == "0123456789ab"
+
+    @pytest.mark.parametrize(
         ("feature_group", "method"),
         [(_FailingInputValidator, _VALIDATE_INPUT), (_FailingOutputValidator, _VALIDATE_OUTPUT)],
         ids=["input", "output"],
@@ -1974,6 +2039,18 @@ class TestLineageFacetsValidationRuns:
 
 class TestLineageFacetsRunFacet:
     """The custom `mloda` run facet: declared masking plus a deterministic structure hash."""
+
+    def test_record_option_hashes_puts_the_twin_facet_on_calculate_runs(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+    ) -> None:
+        client, transport = ol_capture
+
+        with make_hook_context(twin_key="0123456789ab").activate():
+            LineageFacetsExtender(client=client, record_option_hashes=True)(lambda: None)
+
+        assert [event.eventType for event in transport.events] == [RunState.START, RunState.COMPLETE]
+        for event in transport.events:
+            assert json.loads(Serde.to_json(event))["run"]["facets"]["mlodaTwin"]["twinKey"] == "0123456789ab"
 
     @pytest.mark.parametrize("plugin_version", ["2.5.0", None])
     def test_present_on_start_and_terminal_events_with_the_context_values_on_mloda_step(

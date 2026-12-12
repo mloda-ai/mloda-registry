@@ -9,6 +9,7 @@ build-backend = "setuptools.build_meta"
 name = "mloda-community-window-aggregation"
 version = "0.16.0"
 description = "Window aggregation feature group (broadcast, partition_by, row-preserving)"
+readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Tom Kaltofen", email = "info@mloda.ai" }]
@@ -29,7 +30,9 @@ all = ["pyarrow>=14.0.1", "polars>=1.21", "pandas>=3", "duckdb<3"]
 
 [project.urls]
 Homepage = "https://mloda.ai"
+Documentation = "https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/06-window-aggregation.md"
 Repository = "https://github.com/mloda-ai/mloda-registry"
+Issues = "https://github.com/mloda-ai/mloda-registry/issues"
 
 [project.entry-points."mloda.feature_groups"]
 mloda-community-window-aggregation = "mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.manifest:FEATURE_GROUPS"

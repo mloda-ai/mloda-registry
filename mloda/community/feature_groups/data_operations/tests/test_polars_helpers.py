@@ -11,6 +11,7 @@ pl = pytest.importorskip("polars")
 
 from mloda.community.feature_groups.data_operations.polars_helpers import (
     float_source,
+    group_by_first_seen_keys,
     nan_skipping_extreme,
     nan_to_null,
     sum_source,
@@ -124,3 +125,52 @@ class TestSumSource:
         summed = df.select(sum_source(pl.col("val"), dtype).sum().alias("total"))
         assert summed.schema["total"] == expected
         assert summed.to_series().to_list() == [sum(values)]
+
+
+class TestGroupByFirstSeenKeys:
+    """Result is keys then aggregates in the given order, key dtypes kept; helper columns never leak."""
+
+    @pytest.mark.parametrize("dtype", [pl.Float16(), pl.Float32(), pl.Float64()], ids=["float16", "float32", "float64"])
+    def test_float_key_keeps_dtype_and_columns_are_keys_then_aggregates(self, dtype: Any) -> None:
+        lf = pl.LazyFrame({"k": pl.Series([-0.0, 0.0, 1.5], dtype=dtype), "v": [1, 2, 3]})
+        out = group_by_first_seen_keys(lf, ["k"], [pl.col("v").sum().alias("total"), pl.col("v").count().alias("n")])
+        assert out.collect_schema().names() == ["k", "total", "n"]
+        collected = out.collect()
+        assert collected.schema["k"] == dtype
+        assert collected["total"].to_list() == [3, 3]
+        assert collected["n"].to_list() == [2, 1]
+        assert collected["k"].to_list() == [0.0, 1.5]
+
+    def test_string_and_float_keys_keep_order_and_dtypes(self) -> None:
+        lf = pl.LazyFrame({"s": ["a", "a", "b"], "k": [-0.0, 0.0, 0.0], "v": [1, 2, 3]})
+        out = group_by_first_seen_keys(lf, ["s", "k"], [pl.col("v").sum().alias("total")])
+        assert out.collect_schema().names() == ["s", "k", "total"]
+        collected = out.collect()
+        assert collected.schema["s"] == pl.String()
+        assert collected.schema["k"] == pl.Float64()
+        assert collected["s"].to_list() == ["a", "b"]
+        assert collected["total"].to_list() == [3, 3]
+
+    def test_helper_name_collisions_are_avoided(self) -> None:
+        """An input column and an aggregate already named like the temp column leave values and names intact."""
+        lf = pl.LazyFrame({"k": [-0.0, 0.0, 1.0], "__mloda_key_norm__": [10, 20, 30]})
+        out = group_by_first_seen_keys(
+            lf,
+            ["k"],
+            [pl.col("__mloda_key_norm__").sum().alias("__mloda_key_norm___1")],
+        )
+        assert out.collect_schema().names() == ["k", "__mloda_key_norm___1"]
+        collected = out.collect()
+        assert collected["k"].to_list() == [0.0, 1.0]
+        assert collected["__mloda_key_norm___1"].to_list() == [30, 30]
+
+    def test_null_keys_stay_a_group_and_nan_keys_merge(self) -> None:
+        nan = float("nan")
+        lf = pl.LazyFrame({"k": [None, nan, 1.0, None, nan], "v": [1, 2, 3, 4, 5]})
+        collected = group_by_first_seen_keys(lf, ["k"], [pl.col("v").sum().alias("total")]).collect()
+        keys = collected["k"].to_list()
+        assert len(keys) == 3
+        assert keys[0] is None
+        assert math.isnan(keys[1])
+        assert keys[2] == 1.0
+        assert collected["total"].to_list() == [5, 7, 3]

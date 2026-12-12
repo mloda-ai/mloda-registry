@@ -34,6 +34,7 @@ REACHING_LINK_FORMS = [
     ),
     # A link with nested brackets in its text must still resolve to the target.
     pytest.param("# Root\n\n[a [nested] label](foo.md)\n", "foo.md", "# Foo\n", id="nested_bracket_link_text"),
+    pytest.param("# Root\n\nsee [the wrapped\nguide](guide.md)\n", "guide.md", "# Guide\n", id="wrapped_link_text"),
 ]
 
 
@@ -253,25 +254,37 @@ def test_fenced_broken_link_is_ignored_by_link_check(tmp_path: Path) -> None:
     assert lint_docs.check_relative_links_and_anchors(md_file, content) == []
 
 
-def test_check_relative_links_flags_broken_link(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("check", "target", "message"),
+    [
+        pytest.param("check_relative_links_and_anchors", "missing.md", "broken link", id="markdown-link"),
+        pytest.param("check_relative_links_and_anchors", "b.md#nope", "broken anchor", id="markdown-anchor"),
+        pytest.param("check_relative_file_links", "../missing.py", "broken file link", id="file-link"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        pytest.param("link text", True, id="single-line"),
+        pytest.param("the wrapped\nlink text", True, id="wrapped"),
+        pytest.param("the wrapped\n\nlink text", False, id="blank-line"),
+        pytest.param("the wrapped\r\n\r\nlink text", False, id="blank-line-crlf"),
+    ],
+)
+def test_relative_link_checks_flag_broken_targets(
+    tmp_path: Path, check: str, target: str, message: str, text: str, flagged: bool
+) -> None:
+    """A broken target is flagged on the line the link starts; link text spanning a blank line is no link."""
     md_file = tmp_path / "a.md"
-    content = "# A\n\n[x](missing.md)\n"
+    content = f"# A\n\nsee [{text}]({target})\n"
     _write(md_file, content)
-    errors = lint_docs.check_relative_links_and_anchors(md_file, content)
-    assert len(errors) == 1
-    assert "broken link" in errors[0]
-    assert "missing.md" in errors[0]
-
-
-def test_check_relative_links_flags_broken_anchor(tmp_path: Path) -> None:
-    a_file = tmp_path / "a.md"
-    content = "# A\n\n[link](b.md#nope)\n"
-    _write(a_file, content)
     _write(tmp_path / "b.md", "# B\n\n## real\n")
-    errors = lint_docs.check_relative_links_and_anchors(a_file, content)
+    errors = getattr(lint_docs, check)(md_file, content)
+    if not flagged:
+        assert errors == []
+        return
     assert len(errors) == 1
-    assert "broken anchor" in errors[0]
-    assert "#nope" in errors[0]
+    assert f"a.md:3: {message} -> {target}" in errors[0]
 
 
 def test_check_relative_links_accepts_valid_anchor(tmp_path: Path) -> None:
@@ -939,6 +952,277 @@ def test_check_readme_plugin_table_real_repo_readme_is_complete() -> None:
     assert lint_docs.check_readme_plugin_table(lint_docs.README_PATH, lint_docs.PACKAGES_CONFIG) == []
 
 
+_GUIDE = "docs/guides/data-operation-patterns/07-percentile-rank-offset.md"
+_RANK_WITH_GUIDE_TOML = _DATA_OP_PACKAGES_TOML.replace(
+    'row_preserving/rank"\npublished = true\n',
+    f'row_preserving/rank"\npublished = true\nguide = "{_GUIDE}"\n',
+)
+_SHARED_GUIDE_TOML = _RANK_WITH_GUIDE_TOML.replace(
+    'aggregation"\npublished = true\n',
+    f'aggregation"\npublished = true\nguide = "{_GUIDE}"\n',
+)
+_AGG_PLAIN = "| `mloda-community-aggregation` | ... |"
+_RANK_PLAIN = "| `mloda-community-rank` | ... |"
+
+
+@pytest.mark.parametrize(
+    ("packages_toml", "rows", "expected"),
+    [
+        pytest.param(
+            _RANK_WITH_GUIDE_TOML,
+            f"{_AGG_PLAIN}\n| [`mloda-community-rank`]({_GUIDE}) | ... |",
+            [],
+            id="guide-linked",
+        ),
+        pytest.param(
+            _RANK_WITH_GUIDE_TOML,
+            f"{_AGG_PLAIN}\n{_RANK_PLAIN}",
+            [("mloda-community-rank", _GUIDE)],
+            id="guide-not-linked",
+        ),
+        pytest.param(_DATA_OP_PACKAGES_TOML, f"{_AGG_PLAIN}\n{_RANK_PLAIN}", [], id="no-guide"),
+        pytest.param(
+            _SHARED_GUIDE_TOML,
+            f"| [`mloda-community-aggregation`]({_GUIDE}) | ... |\n{_RANK_PLAIN}",
+            [("mloda-community-rank", _GUIDE)],
+            id="shared-guide-only-own-row-counts",
+        ),
+        pytest.param(
+            _RANK_WITH_GUIDE_TOML,
+            _AGG_PLAIN,
+            [("mloda-community-rank", "missing")],
+            id="guide-package-absent-from-table-reports-only-missing",
+        ),
+    ],
+)
+def test_check_readme_plugin_table_requires_guide_link_in_row(
+    tmp_path: Path, packages_toml: str, rows: str, expected: list[tuple[str, str]]
+) -> None:
+    """A published data-operation package with a guide must link that guide in its own Plugins table row."""
+    readme = tmp_path / "README.md"
+    _write(readme, f"## Plugins\n\n{rows}\n\n## PyPI packages\n")
+    packages_config = tmp_path / "packages.toml"
+    _write(packages_config, packages_toml)
+    errors = lint_docs.check_readme_plugin_table(readme, packages_config)
+    assert len(errors) == len(expected), errors
+    for error, (name, needle) in zip(errors, expected):
+        assert name in error
+        assert needle in error
+
+
+REPOSITORY = "https://github.com/o/r"
+
+
+def _guide_config(root: Path, guide_line: str) -> Path:
+    """Write a one-package config at root/config/packages.toml, plus a shared.toml with ``REPOSITORY``."""
+    config = root / "config" / "packages.toml"
+    _write(config, f'[packages.mloda-x]\npath = "mloda/x"\n{guide_line}')
+    _write(root / "config" / "shared.toml", f'[project.urls]\nRepository = "{REPOSITORY}"\n')
+    return config
+
+
+@pytest.mark.parametrize(
+    ("guide", "guide_files", "flagged"),
+    [
+        pytest.param("docs/missing.md", {}, True, id="missing-file"),
+        pytest.param("../outside.md", {}, True, id="escapes-repo-root"),
+        pytest.param("{outside}", {}, True, id="absolute-path"),
+        pytest.param("docs/g.md#nope", {"docs/g.md": "# Real\n"}, True, id="anchor-not-a-heading"),
+        pytest.param("docs/g.md", {"docs/g.md": "# Real\n"}, False, id="existing-path"),
+        pytest.param("docs/g.md#real", {"docs/g.md": "# Real\n"}, False, id="resolving-anchor"),
+        pytest.param(None, {}, False, id="no-guide"),
+        pytest.param(5, {}, True, id="non-string-guide"),
+    ],
+)
+def test_check_package_guides(
+    tmp_path: Path, guide: str | int | None, guide_files: dict[str, str], flagged: bool
+) -> None:
+    """A guide must be a file inside the repo root and its anchor a heading of it; each finding names the package."""
+    root = tmp_path / "repo"
+    outside = tmp_path / "outside.md"
+    _write(outside, "# Outside\n")
+    for rel, body in guide_files.items():
+        _write(root / rel, body)
+    if isinstance(guide, str):
+        guide = guide.replace("{outside}", outside.as_posix())
+    guide_toml = f'"{guide}"' if isinstance(guide, str) else guide
+    config = _guide_config(root, "" if guide is None else f"guide = {guide_toml}\n")
+
+    errors = lint_docs.check_package_guides(config)
+
+    if not flagged:
+        assert errors == []
+        return
+    assert len(errors) == 1
+    assert "mloda-x" in errors[0]
+    if isinstance(guide, str):
+        assert guide in errors[0]
+
+
+@pytest.mark.parametrize(
+    ("published", "readme_body", "flagged"),
+    [
+        pytest.param(True, "# T\n\n[doc](docs/g.md)\n", (3, "use an absolute URL"), id="relative-link"),
+        pytest.param(
+            True,
+            "# T\n\nsee [Names Claimed by an\nInstalled Package](../../docs/x.md)\n",
+            (3, "use an absolute URL"),
+            id="relative-link-wrapped-text",
+        ),
+        pytest.param(True, "# T\n\n[web](https://example.test/g.md)\n", None, id="absolute-link"),
+        pytest.param(True, "# T\n\n[here](#install)\n", None, id="anchor-only-link"),
+        pytest.param(True, "# T\n\n```markdown\n[doc](docs/g.md)\n```\n", None, id="fenced-link"),
+        pytest.param(False, "# T\n\n[doc](docs/g.md)\n", None, id="unpublished-skipped"),
+        pytest.param(True, None, None, id="published-without-readme-skipped"),
+        pytest.param(True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md)\n", None, id="repo-link-existing-path"),
+        pytest.param(
+            True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md#real)\n", None, id="repo-link-resolving-anchor"
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n",
+            (3, "is not a file inside the repo"),
+            id="repo-link-missing-file",
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md#nope)\n",
+            (3, "has no such heading"),
+            id="repo-link-dead-anchor",
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/../outside.md)\n",
+            (3, "is not a file inside the repo"),
+            id="repo-link-escapes-repo-root",
+        ),
+        pytest.param(
+            True,
+            f"# T\n\nsee [Names Claimed by an\nInstalled Package]({REPOSITORY}/blob/main/docs/g.md#nope)\n",
+            (3, "has no such heading"),
+            id="repo-link-dead-anchor-wrapped-text",
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n```markdown\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n```\n",
+            None,
+            id="repo-link-fenced",
+        ),
+        pytest.param(
+            True, "# T\n\n[g](https://github.com/o/other/blob/main/docs/missing.md)\n", None, id="other-repo-link"
+        ),
+        pytest.param(True, "# T\n\n[g](https://example.test/blob/main/docs/missing.md)\n", None, id="other-host"),
+        pytest.param(True, f"# T\n\n[g]({REPOSITORY}/tree/main/docs/missing)\n", None, id="repo-link-not-blob-main"),
+        pytest.param(False, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n", None, id="repo-link-unpublished"),
+        pytest.param(
+            True,
+            f"# T\n\nSee: {REPOSITORY}/blob/main/docs/missing.md\n",
+            (3, "is not a file inside the repo"),
+            id="bare-url-dead",
+        ),
+        pytest.param(True, f"# T\n\nSee {REPOSITORY}/blob/main/docs/g.md#real.\n", None, id="bare-url-resolving-punct"),
+        pytest.param(
+            True,
+            f"# T\n\n<{REPOSITORY}/blob/main/docs/missing.md>\n",
+            (3, "is not a file inside the repo"),
+            id="autolink-dead",
+        ),
+        pytest.param(True, f"# T\n\n[src]({REPOSITORY}/blob/main/src/x.py#L10)\n", None, id="line-anchor-non-markdown"),
+        pytest.param(
+            True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1)\n", None, id="repo-link-query-string"
+        ),
+        pytest.param(
+            True,
+            f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1#nope)\n",
+            (3, "has no such heading"),
+            id="repo-link-query-dead-anchor",
+        ),
+        pytest.param(True, f"# T\n\nRun `{REPOSITORY}/blob/main/docs/g.md` here.\n", None, id="inline-code-url"),
+        pytest.param(
+            True,
+            f"# T\n\n[i]({REPOSITORY}/blob/main/docs/g.md#__init__)\n",
+            None,
+            id="inline-link-keeps-trailing-underscores",
+        ),
+        pytest.param(True, f"# T\n\n<{REPOSITORY}/blob/main/docs/g.md>\n", None, id="autolink-resolving"),
+    ],
+)
+def test_check_package_readme_links(
+    tmp_path: Path, published: bool, readme_body: str | None, flagged: tuple[int, str] | None
+) -> None:
+    """A published README carries no relative link outside a fence, and its repo links resolve."""
+    root = tmp_path / "repo"
+    config = _guide_config(root, f"published = {'true' if published else 'false'}\n")
+    _write(root / "docs" / "g.md", "# Real\n\n## `__init__`\n")
+    _write(root / "src" / "x.py", "# a comment\nvalue = 1\n")
+    _write(tmp_path / "outside.md", "# Outside\n")
+    if readme_body is not None:
+        _write(root / "mloda" / "x" / "README.md", readme_body)
+
+    errors = lint_docs.check_package_readme_links(config)
+
+    if flagged is None:
+        assert errors == []
+        return
+    assert len(errors) == 1
+    flagged_line, reason = flagged
+    assert f"README.md:{flagged_line}:" in errors[0]
+    assert reason in errors[0]
+    assert readme_body is not None
+    if "](" in readme_body:
+        assert readme_body.split("](")[1].split(")")[0] in errors[0]
+    else:
+        assert readme_body.split("/blob/main/")[1].rstrip(">\n.") in errors[0]
+    assert "mloda/x/README.md" in errors[0].replace("\\", "/")
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        pytest.param("check_package_guides", id="guides"),
+        pytest.param("check_package_readme_links", id="readme-links"),
+    ],
+)
+def test_package_checks_missing_config_return_empty(tmp_path: Path, check: str) -> None:
+    """A missing packages config is reported by the Plugins table check, not by these."""
+    assert getattr(lint_docs, check)(tmp_path / "config" / "packages.toml") == []
+
+
+def test_package_guide_and_readme_link_checks_real_repo_is_clean() -> None:
+    """Regression guard: every guide resolves and published READMEs carry no relative or dead repo link."""
+    assert lint_docs._repository_blob_link_re(lint_docs.PACKAGES_CONFIG) is not None
+    assert lint_docs.check_package_guides(lint_docs.PACKAGES_CONFIG) == []
+    assert lint_docs.check_package_readme_links(lint_docs.PACKAGES_CONFIG) == []
+
+
+def test_main_runs_package_guide_and_readme_link_checks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write(tmp_path / "guides" / "index.md", "# Guides\n")
+    _write(tmp_path / "README.md", "## Plugins\n\n## PyPI packages\n")
+    config = _guide_config(tmp_path, 'published = true\nguide = "docs/missing-guide.md"\n')
+    _write(
+        tmp_path / "mloda" / "x" / "README.md",
+        f"# T\n\n[doc](docs/g.md)\n\n[dead]({REPOSITORY}/blob/main/docs/dead.md)\n",
+    )
+    monkeypatch.setattr(lint_docs, "DOCS_DIR", tmp_path / "guides")
+    monkeypatch.setattr(lint_docs, "GUIDES_DIR", tmp_path / "guides")
+    monkeypatch.setattr(lint_docs, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(lint_docs, "README_PATH", tmp_path / "README.md")
+    monkeypatch.setattr(lint_docs, "PACKAGES_CONFIG", config)
+    empty_plugin_source = tmp_path / "empty_plugin_source"
+    empty_plugin_source.mkdir()
+    monkeypatch.setattr(lint_docs, "PLUGIN_SOURCE_DIR", empty_plugin_source)
+    rc = lint_docs.main()
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "docs/missing-guide.md" in out
+    assert "mloda/x/README.md:3:" in out.replace("\\", "/")
+    assert f"mloda/x/README.md:5: repository link -> {REPOSITORY}/blob/main/docs/dead.md" in out.replace("\\", "/")
+
+
 def test_main_flags_readme_missing_published_package(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -975,14 +1259,6 @@ def test_main_reports_missing_plugin_source_dir(
     out = capsys.readouterr().out
     assert rc == 1
     assert "Plugin source directory not found" in out
-
-
-def test_broken_non_markdown_link_is_flagged(tmp_path: Path) -> None:
-    guide = tmp_path / "guide.md"
-    _write(guide, "# Guide\n\n[Source](../../mloda/missing.py)\n")
-    errors = lint_docs.check_relative_file_links(guide, guide.read_text(encoding="utf-8"))
-    assert len(errors) == 1
-    assert "missing.py" in errors[0]
 
 
 def test_existing_non_markdown_link_is_allowed(tmp_path: Path) -> None:

@@ -39,6 +39,11 @@ def recorded() -> Events:
     return _record()
 
 
+@pytest.fixture(scope="module")
+def recorded_hashed() -> Events:
+    return _record(record_option_hashes=True)
+
+
 def _variant(
     events: Events, edit: Edit, *, job: str | None = None, kind: str | None = None, run_id: str | None = None
 ) -> Events:
@@ -147,6 +152,29 @@ class TestRunDiffRunLevelChanges:
         assert found["structureHash"].step is None
         assert found["structureHash"].after == "f" * 64
 
+    def test_content_hash_change_is_reported_when_both_sides_recorded_it(self, recorded_hashed: Events) -> None:
+        other = _variant(recorded_hashed, lambda e: _facets(e)["mlodaPlan"].update(contentHash="f" * 64), job=_ROOT)
+
+        found = _changes(diff_run_events(recorded_hashed, other).changes)
+
+        assert set(found) == {"contentHash"}
+        assert found["contentHash"].step is None
+        assert found["contentHash"].after == "f" * 64
+
+    def test_an_equal_content_hash_reports_nothing(self, recorded_hashed: Events) -> None:
+        other = _variant(recorded_hashed, lambda e: None)
+
+        assert any("contentHash" in _facets(e)["mlodaPlan"] for e in recorded_hashed if e["job"]["name"] == _ROOT)
+        assert diff_run_events(recorded_hashed, other).changes == ()
+
+    @pytest.mark.parametrize("recorded_side", ["before", "after"])
+    def test_a_one_sided_content_hash_reports_nothing(
+        self, recorded: Events, recorded_hashed: Events, recorded_side: str
+    ) -> None:
+        before, after = (recorded_hashed, recorded) if recorded_side == "before" else (recorded, recorded_hashed)
+
+        assert diff_run_events(before, after).changes == ()
+
     def test_mloda_version_change(self, recorded: Events) -> None:
         other = _variant(recorded, lambda e: _facets(e)["processingEngine"].update(version="99.0.0"), job=_ROOT)
 
@@ -167,6 +195,7 @@ class TestRunDiffRunLevelChanges:
 
 
 _RECORDED = object()
+_RECORDED_TUPLE = object()
 _PLUS_ONE_SCHEMA = (("MlodaTestingValueIntPlusOne", "int"),)
 _DIVERGENCE: dict[str, Any] = {
     "kind": "variant",
@@ -198,7 +227,7 @@ _STEP_CHANGES: list[Any] = [
     pytest.param(
         None,
         lambda e: _facets(e)["mlodaStep"].update(divergences=[_DIVERGENCE]),
-        {"divergences": ((), (_DIVERGENCE,))},
+        {"divergences": (_RECORDED_TUPLE, (_DIVERGENCE,))},
         id="divergences",
     ),
     pytest.param(
@@ -261,7 +290,11 @@ class TestRunDiffStepChanges:
             change = found[field]
             assert change.step is not None
             assert _PLUS_ONE in str(change.step)
-            assert (change.before, change.after) == (recorded_step.get(field) if before is _RECORDED else before, after)
+            if before is _RECORDED:
+                before = recorded_step.get(field)
+            elif before is _RECORDED_TUPLE:
+                before = tuple(recorded_step.get(field) or ())
+            assert (change.before, change.after) == (before, after)
 
     @pytest.mark.parametrize(
         ("edit", "expected"),

@@ -16,7 +16,11 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.polars import PolarsLazyDataFrame
 
 from mloda.community.feature_groups.data_operations.base import SUM_OVERFLOW_WRAPS
-from mloda.community.feature_groups.data_operations.polars_helpers import duration_token, sum_source
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    duration_token,
+    group_by_first_seen_keys,
+    sum_source,
+)
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
     ResampleAgg,
@@ -45,13 +49,11 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
         cls, group: type[ResampleFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
         return group.resample(
-            data, features, compute_resample=cls._compute_resample, timestamp_type=cls._timestamp_type
+            data,
+            features,
+            compute_resample=cls._compute_resample,
+            column_semantics=cls.compute_framework.column_semantics,
         )
-
-    @classmethod
-    def _timestamp_type(cls, data: pl.LazyFrame, col: str) -> object | None:
-        dtype = data.collect_schema()[col]
-        return dtype if isinstance(dtype, pl.Datetime) else None
 
     @classmethod
     def _compute_resample(
@@ -89,7 +91,8 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
             exprs.append(expr)
 
         keys = [*partition_by, time_column]
-        # maintain_order=True so repeated ``.collect()`` calls (the test extracts
-        # each column separately) return a stable row order, keeping bucket keys
-        # aligned with their aggregate values.
-        return data.group_by(keys, maintain_order=True).agg(*exprs)
+        # The helper groups in first-seen order (it keeps maintain_order=True), so
+        # repeated ``.collect()`` calls (the test extracts each column separately)
+        # return a stable row order, keeping bucket keys aligned with their
+        # aggregate values.
+        return group_by_first_seen_keys(data, keys, exprs)

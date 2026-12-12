@@ -236,6 +236,9 @@ class LookupTestBase(
         cases["STRING_raise"] = make_feature_set(
             "product_code__lookup", lookup_mapping=FULL_STR_MAP, on_unmatched="raise"
         )
+        cases["options"] = make_feature_set(
+            "looked_up", lookup_mapping=PARTIAL_STR_MAP, on_unmatched="null", in_features="product_code"
+        )
         return cases
 
     # -- ReservedColumnsTestMixin configuration --------------------------------
@@ -578,6 +581,12 @@ class LookupTestBase(
             table = self.create_test_data(_single(DataType.UINT64, [1, big, None]))
         except OverflowError:
             pytest.skip("framework cannot hold uint64 values above int64")
+        except ValueError as exc:
+            # A framework that cannot store the value (SQLite) rejects it at ingestion, before the lookup runs.
+            # A framework may reject the column while the fixture is built, before the lookup runs.
+            assert not isinstance(exc, self.unmatched_error())
+            assert "'v'" in str(exc)
+            return
         with pytest.raises(ValueError) as excinfo:
             self._run("v__lookup", {1: 10}, policy, data=table)
         assert not isinstance(excinfo.value, self.unmatched_error())

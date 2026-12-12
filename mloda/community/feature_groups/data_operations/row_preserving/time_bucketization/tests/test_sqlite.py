@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
 
 import pytest
@@ -12,12 +12,18 @@ import pytest
 pytest.importorskip("pyarrow")
 
 import pyarrow as pa
+from mloda.user import DataType
 from mloda.user.sqlite import SqliteRelation
 
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.sqlite_time_bucketization import (
     SqliteTimeBucketization,
 )
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.helpers import (
+    calculate_with,
+    make_feature_set,
+    sqlite_julian_integer_source,
+    sqlite_string_source,
+)
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     SqliteComputedColumnTestMixin,
     SqliteTestMixin,
@@ -27,6 +33,7 @@ from mloda.testing.feature_groups.data_operations.mixins.reserved_columns import
 from mloda.testing.feature_groups.data_operations.row_preserving.time_bucketization.time_bucketization import (
     TimeBucketizationTestBase,
 )
+from mloda.testing.typed_data import TypedTestData
 
 
 class TestSqliteTimeBucketization(ReservedColumnsTestMixin, SqliteTestMixin, TimeBucketizationTestBase):
@@ -47,20 +54,46 @@ class TestSqliteTimeBucketization(ReservedColumnsTestMixin, SqliteTestMixin, Tim
         return True
 
     @classmethod
-    def holds_nanosecond_timestamps(cls) -> bool:
+    def rejects_nanosecond_range_edge(cls) -> bool:
         return False
 
-    def test_nanosecond_source_still_unsupported(self) -> None:
-        """Pins core's ingest failure for an ns column; flags when SQLite can hold it, so the skip can go."""
-        from datetime import datetime
-
-        from mloda.user import DataType
-
-        from mloda.testing.typed_data import TypedTestData
-
-        typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS, [datetime(2023, 1, 1)])})
-        with pytest.raises(sqlite3.ProgrammingError, match=r"Timestamp"):
-            self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns")})
+    @pytest.mark.parametrize(
+        ("bucket_op", "value", "data_type", "arrow_type", "expected"),
+        [
+            pytest.param(
+                "ceil_1_day",
+                datetime(2262, 4, 11, 23),
+                DataType.TIMESTAMP_MICROS,
+                pa.timestamp("ns"),
+                "2262-04-12 00:00:00",
+                id="ceil_1_day_high",
+            ),
+            pytest.param(
+                "floor_1_year",
+                datetime(1677, 9, 22),
+                DataType.TIMESTAMP_MICROS,
+                pa.timestamp("ns"),
+                "1677-01-01 00:00:00",
+                id="floor_1_year_low",
+            ),
+            pytest.param(
+                "ceil_1_day",
+                datetime(2262, 4, 11, 23, tzinfo=timezone.utc),
+                DataType.TIMESTAMP_MICROS_TZ,
+                pa.timestamp("ns", tz="UTC"),
+                "2262-04-12 00:00:00+00:00",
+                id="ceil_1_day_high_utc",
+            ),
+        ],
+    )
+    def test_buckets_values_outside_the_nanosecond_safe_margin(
+        self, bucket_op: str, value: datetime, data_type: DataType, arrow_type: pa.DataType, expected: str
+    ) -> None:
+        """SQLite holds these values, so it computes them instead of rejecting the nanosecond range edge."""
+        typed = TypedTestData({"ts": (data_type, [value, None])})
+        data = self.create_test_data(typed, arrow_types={"ts": arrow_type})
+        result = calculate_with(self.implementation_class(), data, make_feature_set(f"ts__{bucket_op}"))
+        assert result.to_arrow_table().column(f"ts__{bucket_op}").to_pylist() == [expected, None]
 
     @classmethod
     def reserved_columns_feature_name(cls) -> str:
@@ -91,24 +124,9 @@ def _date32_source() -> SqliteRelation:
     return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
 
 
-def _string_source(*values: str) -> Callable[[], SqliteRelation]:
-    def build() -> SqliteRelation:
-        tbl = pa.table({"timestamp": pa.array(list(values), type=pa.string())})
-        return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
-
-    return build
-
-
 def _blob_source() -> SqliteRelation:
     tbl = pa.table({"timestamp": pa.array([b"2024-01-01 14:00:00+01:00"], type=pa.binary())})
     return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
-
-
-def _julian_integer_source() -> SqliteRelation:
-    con = sqlite3.connect(":memory:")
-    con.execute('CREATE TABLE t ("timestamp" DATETIME)')
-    con.execute("INSERT INTO t VALUES (2460000)")
-    return SqliteRelation(con, "t")
 
 
 class TestSqliteSourceShapes:
@@ -117,21 +135,21 @@ class TestSqliteSourceShapes:
     @pytest.mark.parametrize(
         "build_source, match",
         [
-            pytest.param(_string_source("2024-01-01"), r"value '2024-01-01'", id="date-text"),
+            pytest.param(sqlite_string_source("2024-01-01"), r"value '2024-01-01'", id="date-text"),
             pytest.param(_date_affinity_source, r"value '2024-01-01'", id="date-affinity"),
             pytest.param(_date32_source, r"value '2024-01-01'", id="date32"),
             pytest.param(
-                _string_source("2024-01-01T14:00:00", "2024-01-01"), r"value '2024-01-01'", id="date-later-row"
+                sqlite_string_source("2024-01-01T14:00:00", "2024-01-01"), r"value '2024-01-01'", id="date-later-row"
             ),
-            pytest.param(_string_source("14:00"), r"value '14:00'", id="time-only"),
-            pytest.param(_string_source("now"), r"value 'now'", id="now"),
+            pytest.param(sqlite_string_source("14:00"), r"value '14:00'", id="time-only"),
+            pytest.param(sqlite_string_source("now"), r"value 'now'", id="now"),
             pytest.param(
-                _string_source("2024-01-01 14:00:00+01:00 "),
+                sqlite_string_source("2024-01-01 14:00:00+01:00 "),
                 r"value '2024-01-01 14:00:00\+01:00 '",
                 id="trailing-space",
             ),
             pytest.param(_blob_source, r"storage class 'blob'", id="blob"),
-            pytest.param(_julian_integer_source, r"storage class 'integer'", id="julian-integer"),
+            pytest.param(sqlite_julian_integer_source, r"storage class 'integer'", id="julian-integer"),
         ],
     )
     def test_non_timestamp_value_rejected(self, build_source: Callable[[], SqliteRelation], match: str) -> None:
@@ -149,5 +167,5 @@ class TestSqliteSourceShapes:
         ],
     )
     def test_accepted_value_bucketed(self, value: str, feature: str, expected: str) -> None:
-        result = calculate_with(SqliteTimeBucketization, _string_source(value)(), make_feature_set(feature))
+        result = calculate_with(SqliteTimeBucketization, sqlite_string_source(value)(), make_feature_set(feature))
         assert result.to_arrow_table().column(feature).to_pylist() == [expected]

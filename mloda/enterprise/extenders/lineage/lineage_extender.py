@@ -266,7 +266,8 @@ def _pending_describe(context: HookContext, args: tuple[Any, ...]) -> _PendingDe
     if describe is None or not args:
         return None
     data_access = args[0]
-    return lambda: describe(data_access)
+    options = Extender.feature_options(args)
+    return lambda: describe(data_access, options=options)
 
 
 def _resolve_pending(pending: _PendingDescribe) -> frozenset[str] | None:
