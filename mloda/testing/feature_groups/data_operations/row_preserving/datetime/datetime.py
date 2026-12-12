@@ -377,14 +377,15 @@ class DateTimeTestBase(
 
     # -- All-null column tests -----------------------------------------------
 
-    def test_all_null_timestamp_column(self) -> None:
-        """An all-null timestamp column should produce all None for year extraction."""
+    @pytest.mark.parametrize("op", ["year", "hour"])
+    def test_all_null_timestamp_column(self, op: str) -> None:
+        """An all-null typed timestamp column yields all None for year and hour extraction."""
         all_null_data = TypedTestData({"timestamp": (DataType.TIMESTAMP_MICROS_TZ, [None, None, None])})
         data = self.create_test_data(all_null_data)
-        fs = make_feature_set("timestamp__year")
+        fs = make_feature_set(f"timestamp__{op}")
         result = calculate_with(self.implementation_class(), data, fs)
 
-        result_col = self.extract_column(result, "timestamp__year")
+        result_col = self.extract_column(result, f"timestamp__{op}")
         assert all(v is None for v in result_col), f"expected all None, got {result_col}"
 
     # -- Option-based config tests -------------------------------------------

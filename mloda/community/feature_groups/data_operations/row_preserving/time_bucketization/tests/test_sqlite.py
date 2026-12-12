@@ -18,7 +18,12 @@ from mloda.user.sqlite import SqliteRelation
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.sqlite_time_bucketization import (
     SqliteTimeBucketization,
 )
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.helpers import (
+    calculate_with,
+    make_feature_set,
+    sqlite_julian_integer_source,
+    sqlite_string_source,
+)
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     SqliteComputedColumnTestMixin,
     SqliteTestMixin,
@@ -119,24 +124,9 @@ def _date32_source() -> SqliteRelation:
     return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
 
 
-def _string_source(*values: str) -> Callable[[], SqliteRelation]:
-    def build() -> SqliteRelation:
-        tbl = pa.table({"timestamp": pa.array(list(values), type=pa.string())})
-        return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
-
-    return build
-
-
 def _blob_source() -> SqliteRelation:
     tbl = pa.table({"timestamp": pa.array([b"2024-01-01 14:00:00+01:00"], type=pa.binary())})
     return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), tbl)
-
-
-def _julian_integer_source() -> SqliteRelation:
-    con = sqlite3.connect(":memory:")
-    con.execute('CREATE TABLE t ("timestamp" DATETIME)')
-    con.execute("INSERT INTO t VALUES (2460000)")
-    return SqliteRelation(con, "t")
 
 
 class TestSqliteSourceShapes:
@@ -145,21 +135,21 @@ class TestSqliteSourceShapes:
     @pytest.mark.parametrize(
         "build_source, match",
         [
-            pytest.param(_string_source("2024-01-01"), r"value '2024-01-01'", id="date-text"),
+            pytest.param(sqlite_string_source("2024-01-01"), r"value '2024-01-01'", id="date-text"),
             pytest.param(_date_affinity_source, r"value '2024-01-01'", id="date-affinity"),
             pytest.param(_date32_source, r"value '2024-01-01'", id="date32"),
             pytest.param(
-                _string_source("2024-01-01T14:00:00", "2024-01-01"), r"value '2024-01-01'", id="date-later-row"
+                sqlite_string_source("2024-01-01T14:00:00", "2024-01-01"), r"value '2024-01-01'", id="date-later-row"
             ),
-            pytest.param(_string_source("14:00"), r"value '14:00'", id="time-only"),
-            pytest.param(_string_source("now"), r"value 'now'", id="now"),
+            pytest.param(sqlite_string_source("14:00"), r"value '14:00'", id="time-only"),
+            pytest.param(sqlite_string_source("now"), r"value 'now'", id="now"),
             pytest.param(
-                _string_source("2024-01-01 14:00:00+01:00 "),
+                sqlite_string_source("2024-01-01 14:00:00+01:00 "),
                 r"value '2024-01-01 14:00:00\+01:00 '",
                 id="trailing-space",
             ),
             pytest.param(_blob_source, r"storage class 'blob'", id="blob"),
-            pytest.param(_julian_integer_source, r"storage class 'integer'", id="julian-integer"),
+            pytest.param(sqlite_julian_integer_source, r"storage class 'integer'", id="julian-integer"),
         ],
     )
     def test_non_timestamp_value_rejected(self, build_source: Callable[[], SqliteRelation], match: str) -> None:
@@ -177,5 +167,5 @@ class TestSqliteSourceShapes:
         ],
     )
     def test_accepted_value_bucketed(self, value: str, feature: str, expected: str) -> None:
-        result = calculate_with(SqliteTimeBucketization, _string_source(value)(), make_feature_set(feature))
+        result = calculate_with(SqliteTimeBucketization, sqlite_string_source(value)(), make_feature_set(feature))
         assert result.to_arrow_table().column(feature).to_pylist() == [expected]

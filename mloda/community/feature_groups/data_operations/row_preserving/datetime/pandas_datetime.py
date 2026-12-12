@@ -33,7 +33,8 @@ class PandasDateTimeExtraction(Implementation[DateTimeFeatureGroup]):
 
     @staticmethod
     def _is_date_source(data: Any, source_col: str) -> bool:
-        return bool(pd.api.types.infer_dtype(data[source_col], skipna=True) == "date")
+        # After Arrow, timestamps stay datetime64, so an all-null or empty object column was a DATE or non-temporal.
+        return bool(pd.api.types.infer_dtype(data[source_col], skipna=True) in ("date", "empty"))
 
     @classmethod
     def _compute_datetime(
