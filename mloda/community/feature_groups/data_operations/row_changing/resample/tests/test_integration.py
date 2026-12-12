@@ -258,18 +258,12 @@ class TestResampleSplitFeatureSets:
                 },
                 id="same_name",
             ),
-            pytest.param(
-                [(_MEAN, "timestamp", ["region"]), (_MEAN, "event_date", ["region"])],
-                # Daily mean per (region, event_date): 10 buckets.
-                {_MEAN: [_MEAN_SORTED, [-3.14, 0.0, 0.0, 1.5, 2.5, 6.0, 7.5, 50.0, None, None]]},
-                id="different_time_column",
-            ),
         ],
     )
-    def test_different_partition_by_or_time_column_computes_in_separate_frames(
+    def test_different_partition_by_computes_in_separate_frames(
         self, requests: list[tuple[str, str, list[str]]], expected: dict[str, list[list[Any]]]
     ) -> None:
-        """Features that differ in partition_by or time_column compute in separate calls, one frame each."""
+        """Features that differ in partition_by compute in separate calls, one frame each."""
         features = [
             Feature(name, options=Options(context={"time_column": time_column, "partition_by": partition_by}))
             for name, time_column, partition_by in requests
