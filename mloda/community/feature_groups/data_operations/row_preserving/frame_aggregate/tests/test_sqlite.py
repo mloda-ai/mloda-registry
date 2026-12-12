@@ -24,6 +24,7 @@ from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate
     FrameAggregateTestBase,
     calendar_zone_case_ids,
     config_frame_options,
+    time_frame_options,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -38,6 +39,8 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
     @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
         return (
+            ("value_time_frame", time_frame_options("month", {"calendar_units": "fixed_length"})),
+            ("value_time_frame", time_frame_options("year", {"calendar_units": "fixed_length"})),
             ("value__sum_rolling_3", Options()),
             ("value__avg_rolling_3", Options()),
             ("value__count_rolling_3", Options()),
@@ -47,8 +50,14 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         )
 
     @classmethod
+    def fixed_length_time_units(cls) -> set[str]:
+        # A fixed-length month or year is a plain span of days, so it runs without calendar arithmetic.
+        return {*super().fixed_length_time_units(), "month", "year"}
+
+    @classmethod
     def capability_unsupported(cls) -> tuple[tuple[str, Options], ...]:
         return (
+            ("value_time_frame", time_frame_options("month")),
             ("value__median_rolling_3", Options()),
             ("value__std_rolling_3", Options()),
             ("value__var_rolling_3", Options()),

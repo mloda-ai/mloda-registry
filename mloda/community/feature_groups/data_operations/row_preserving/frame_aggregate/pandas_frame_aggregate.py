@@ -46,14 +46,16 @@ _PANDAS_FRAME_AGG_FUNCS: dict[str, str] = {
     "median": "median",
 }
 
+_ELAPSED_DAYS = {"month": 30, "year": 365}
+
 
 class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     feature_group = FrameAggregateFeatureGroup
     compute_framework = PandasDataFrame
     # Pandas .rolling(window="...", on=ts) only accepts fixed-frequency units. Month/year
     # are calendar-anchored and would require a per-row Python loop, which defeats the
-    # point of running inside pandas. They are rejected by ``accepts``. See
-    # known-divergences.md.
+    # point of running inside pandas. The calendar clock is rejected by ``accepts``; a month or year
+    # that ``calendar_units="fixed_length"`` makes elapsed runs as 30 or 365 days. See known-divergences.md.
     SUPPORTED_TIME_UNITS: set[str] = {"second", "minute", "hour", "day", "week"}
     divergences = (
         Divergence(
@@ -184,8 +186,11 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         elif frame_type == "time":
             size = int(frame_size) if frame_size is not None else 1
             unit = str(frame_unit or "day")
+            if unit in _ELAPSED_DAYS and time_rule.clock(unit) == "elapsed":
+                # An elapsed month or year is a fixed span of days, like a week.
+                size, unit = size * _ELAPSED_DAYS[unit], "day"
             if unit not in cls._FIXED_FREQ_CODES:
-                # Defense-in-depth: month/year are rejected by ``accepts`` via
+                # Defense-in-depth: a calendar month/year is rejected by ``accepts`` via
                 # SUPPORTED_TIME_UNITS. Hitting this path means a caller bypassed it.
                 raise unsupported_frame_type_error(
                     f"time:{unit}",

@@ -49,6 +49,8 @@ _SQLITE_AGG_FUNCS: dict[str, str] = {
     "max": "MAX",
 }
 
+_ELAPSED_DAYS = {"month": 30, "year": 365}
+
 
 class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     feature_group = FrameAggregateFeatureGroup
@@ -57,8 +59,8 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     # uses fixed-day-of-month rollover (Mar 31 -1mo = Mar 3) which diverges from the
     # month-end clamp the reference applies (Mar 31 -1mo = Feb 28). Rather than fall back to
     # Python-side calendar arithmetic (which would defeat the point of running inside the SQLite engine),
-    # month/year units are
-    # rejected by ``accepts``. See known-divergences.md.
+    # the calendar month/year clock is rejected by ``accepts``; a month or year that
+    # ``calendar_units="fixed_length"`` makes elapsed runs as 30 or 365 days. See known-divergences.md.
     SUPPORTED_TIME_UNITS: set[str] = {"second", "minute", "hour", "day", "week"}
     supported = frozenset(_SQLITE_AGG_FUNCS)
     divergences = (
@@ -191,15 +193,17 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
 
         The bound is ``julianday(t.order_by, '-N units')``; ``datetime()`` would strip fractional seconds.
 
-        Only second/minute/hour/day/week units reach this path. Month/year are
-        rejected at ``match_feature_group_criteria`` time via
-        ``SUPPORTED_TIME_UNITS`` because SQLite's native month/year arithmetic
-        diverges from the reference's month-end clamp. See known-divergences.md.
+        Only second/minute/hour/day/week units and an elapsed (fixed_length) month/year reach this path.
+        A calendar month/year is rejected at ``accepts`` time via ``SUPPORTED_TIME_UNITS`` because SQLite's
+        native month/year arithmetic diverges from the reference's month-end clamp. See known-divergences.md.
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day")
+        if unit in _ELAPSED_DAYS and time_rule.clock(unit) == "elapsed":
+            # An elapsed month or year is a fixed span of days, like a week.
+            size, unit = size * _ELAPSED_DAYS[unit], "day"
         if unit not in cls.SUPPORTED_TIME_UNITS:
-            # Defense-in-depth: month/year are rejected by ``accepts``; reaching here means it was bypassed.
+            # Defense-in-depth: a calendar month/year is rejected by ``accepts``; reaching here means it was bypassed.
             raise unsupported_frame_type_error(
                 f"time:{unit}",
                 {f"time:{u}" for u in cls.SUPPORTED_TIME_UNITS},

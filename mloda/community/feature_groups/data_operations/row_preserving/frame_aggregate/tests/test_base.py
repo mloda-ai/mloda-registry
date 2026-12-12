@@ -1358,31 +1358,54 @@ class TestTimeRuleKnobInEffect:
         assert time_rule_knob_in_effect(TimeRule(gap="raise"), "day", _NY) == "gap"
 
 
-class TestFrameAcceptsMonthEndRaise:
-    """With ``month_end_raise=False``, ``frame_accepts`` declines month_end="raise" on a calendar month or year."""
+_NO_MONTH_UNITS = frozenset({"second", "minute", "hour", "day", "week"})
+_FIXED_LENGTH = {"calendar_units": "fixed_length"}
+
+
+class TestFrameAcceptsElapsedMonthYear:
+    """A month or year outside ``time_units`` is accepted only when the rule makes it elapsed and day is allowed."""
 
     @staticmethod
-    def _accepts(unit: str, time_rule: dict[str, str] | None) -> bool:
+    def _accepts(unit: str, time_rule: dict[str, str] | None, time_units: frozenset[str] = _NO_MONTH_UNITS) -> bool:
         return FrameAggregateFeatureGroup.frame_accepts(
-            "value_time_frame", time_frame_options(unit, time_rule), month_end_raise=False
+            "value_time_frame", time_frame_options(unit, time_rule), time_units=time_units
         )
 
     @pytest.mark.parametrize("unit", ["month", "year"])
-    def test_declines_calendar_month_end_raise(self, unit: str) -> None:
+    def test_accepts_fixed_length_unit_outside_time_units(self, unit: str) -> None:
+        assert self._accepts(unit, _FIXED_LENGTH) is True
+
+    @pytest.mark.parametrize("unit", ["month", "year"])
+    def test_declines_calendar_unit_outside_time_units(self, unit: str) -> None:
+        assert self._accepts(unit, None) is False
+        assert self._accepts(unit, {"calendar_units": "wall_clock"}) is False
         assert self._accepts(unit, {"month_end": "raise"}) is False
 
     @pytest.mark.parametrize("unit", ["month", "year"])
-    def test_accepts_fixed_length_month_end_raise(self, unit: str) -> None:
-        assert self._accepts(unit, {"month_end": "raise", "calendar_units": "fixed_length"}) is True
+    def test_declines_fixed_length_unit_without_day_in_time_units(self, unit: str) -> None:
+        assert self._accepts(unit, _FIXED_LENGTH, _NO_MONTH_UNITS - {"day"}) is False
+
+    @pytest.mark.parametrize("unit", ["month", "year"])
+    def test_declines_invalid_rule_outside_time_units(self, unit: str) -> None:
+        assert self._accepts(unit, {"calendar_units": "bogus"}) is False
 
     def test_accepts_day_window_with_month_end_raise(self) -> None:
         assert self._accepts("day", {"month_end": "raise"}) is True
 
-    def test_accepts_invalid_time_rule_for_the_match_guard_to_reject(self) -> None:
-        assert self._accepts("month", {"month_end": "bogus"}) is True
-
-    def test_accepts_month_window_without_time_rule(self) -> None:
-        assert self._accepts("month", None) is True
+    @pytest.mark.parametrize(
+        ("module", "name"),
+        [
+            ("pandas_frame_aggregate", "PandasFrameAggregate"),
+            ("sqlite_frame_aggregate", "SqliteFrameAggregate"),
+        ],
+    )
+    def test_name_path_follows_the_rule(self, module: str, name: str) -> None:
+        impl = load_implementation(_PACKAGE, module, name)
+        context = {"partition_by": ["region"], "order_by": "ts"}
+        elapsed = Options(group={"time_rule": _FIXED_LENGTH}, context=context)
+        assert impl.accepts("value__sum_1_month_window", elapsed) is True
+        assert impl.accepts("value__sum_1_year_window", elapsed) is True
+        assert impl.accepts("value__sum_1_month_window", Options(context=context)) is False
 
 
 class TestTimeRuleKnobParity:

@@ -325,12 +325,12 @@ regression_test:
 - **Mitigation kind**: Accepted complexity (correctness preserved).
 - **How**: Polars `rolling_*_by` with `closed="right"` is value-based and includes every row whose `by` value equals the current row's value, even peers that come later in physical position. The reference uses `rows[:pos+1]` after a stable sort, excluding later peers. `polars_lazy_frame_aggregate.py` casts the `order_by` column to `datetime[ns]` and adds `pl.duration(nanoseconds=row_index)`, with the index taken per partition (global when unpartitioned), into a temporary `__mloda_synth_ts__` column, then runs `rolling_*_by` on the synthetic column; the preceding sort passes `maintain_order=True`, so tied rows keep input order. The window is left-open, so a peer at the exact lower bound is excluded without any window extension; the offset must never move a row across the window start, so the implementation guards it: with N rows in the largest partition and m the smallest power of ten above N - 1, every offset is below m, and every span and zone shift is a whole number of seconds, so on an m-ns stamp grid a row inside a window is at least m ns past its start. If any `order_by` stamp is not a multiple of m (or m exceeds 1e9), Polars raises a `ValueError` naming the column and suggesting DuckDB or PythonDict. The synthetic column is dropped before returning. See `polars_lazy_frame_aggregate.py`.
 
-### SQLite + Pandas reject month/year time windows
+### SQLite + Pandas reject calendar month/year time windows
 
 <!-- machine-checked
 operation: frame_aggregate
 framework: sqlite, pandas
-condition: month/year calendar units diverge from the reference's month-end clamp (SQLite) or are unsupported (Pandas)
+condition: month/year on the calendar clock diverge from the reference's month-end clamp (SQLite) or are unsupported (Pandas); an elapsed (fixed_length) month/year runs
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/sqlite_frame_aggregate.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
@@ -339,9 +339,9 @@ regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/frame_aggregate/frame_aggregate.py::FrameAggregateTestBase::test_time_frame_config_rejected_when_unsupported
 -->
 
-- **Operations**: `row_preserving/frame_aggregate` (only `time` frame type with `month`/`year` units).
+- **Operations**: `row_preserving/frame_aggregate` (only `time` frame type with `month`/`year` units on the calendar clock).
 - **Mitigation kind**: Excluded unit.
-- **How**: SQLite's native `datetime(ts, '-N months')` uses day-of-month rollover (Mar 31 -1mo = Mar 3), diverging from the reference, which clamps to the month end (= Feb 28). Pandas `.rolling(window="...", on=ts)` only accepts fixed-frequency offsets and has no native calendar-anchored option. Rather than fall back to a Python loop (which would defeat the point of running inside the engine), both `SqliteFrameAggregate.SUPPORTED_TIME_UNITS` and `PandasFrameAggregate.SUPPORTED_TIME_UNITS` exclude `month`/`year` and `accepts` reads them, so features like `value__sum_1_month_window` fail resolution on those frameworks. Both support `second`/`minute`/`hour`/`day`/`week`. Polars and DuckDB express month/year natively and remain ✓ for those units.
+- **How**: SQLite's native `datetime(ts, '-N months')` uses day-of-month rollover (Mar 31 -1mo = Mar 3), diverging from the reference, which clamps to the month end (= Feb 28). Pandas `.rolling(window="...", on=ts)` only accepts fixed-frequency offsets and has no native calendar-anchored option. Rather than fall back to a Python loop (which would defeat the point of running inside the engine), both `SqliteFrameAggregate.SUPPORTED_TIME_UNITS` and `PandasFrameAggregate.SUPPORTED_TIME_UNITS` exclude `month`/`year` and `accepts` reads them, so features like `value__sum_1_month_window` fail resolution on those frameworks. Both support `second`/`minute`/`hour`/`day`/`week`. With `time_rule` `calendar_units="fixed_length"` a month or year is elapsed time (30 and 365 days, like a week is 7 days), so `accepts` takes it when `day` is supported and both compute it as a fixed span of days. Polars and DuckDB express month/year natively and remain ✓ for those units.
 
 ### Pandas / Polars-lazy native time-rolling rejects null `order_by`
 
@@ -360,25 +360,24 @@ regression_test:
 - **Mitigation kind**: Excluded test + explicit runtime error.
 - **How**: `pandas.DataFrame.groupby(...).rolling(on=ts)` raises `"ts values must not have NaT"`; Polars `rolling_*_by` panics. Both `PandasFrameAggregate._compute_frame` and `PolarsLazyFrameAggregate._compute_frame` pre-check the `order_by` column for nulls when `frame_type == "time"` and raise a `ValueError` naming the framework and column, turning the cryptic native error into an explicit refusal. `FrameAggregateTestBase.supports_null_order_in_time_window()` defaults `True`; pandas + polars-lazy override to `False`, skipping `test_cross_framework_time_window_with_null_cutoff`. DuckDB and SQLite implement the reference behavior (window = `[self]`) and run the test.
 
-### Pandas, SQLite, Polars-lazy and DuckDB reject time windows they cannot place on a zone
+### Pandas, SQLite and Polars-lazy reject time windows they cannot place on a zone
 
 <!-- machine-checked
 operation: frame_aggregate
-framework: pandas, sqlite, polars_lazy, duckdb
-condition: a day, week, month or year window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do, and month_end="raise" on a month or year window of a naive column cannot be followed
+framework: pandas, sqlite, polars_lazy
+condition: a day, week, month or year window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do, and a repeated="earlier"/"later" knob cannot be followed on Polars when a calendar bound falls in a repeated hour or on Pandas on any named zone
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/base.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/sqlite_frame_aggregate.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/polars_lazy_frame_aggregate.py
-- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/duckdb_frame_aggregate.py
 regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/frame_aggregate/frame_aggregate.py::FrameAggregateTestBase::test_time_window_follows_core_time_rule
 -->
 
-- **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type on a zone-aware `order_by` column, plus `month_end="raise"` on naive columns).
+- **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type on a zone-aware `order_by` column, plus the `repeated` knob).
 - **Mitigation kind**: Explicit runtime error.
-- **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC. The `time_rule` group option (core's `TimeRule` knobs) changes the span: with `calendar_units="fixed_length"` every unit is elapsed, so day and week windows run on pandas, SQLite and Polars even on DST zones. A `gap` or `repeated` knob that moves a calendar bound on a named zone is rejected by Polars and DuckDB (Pandas rejects `repeated`), and `month_end="raise"` on a month or year window is declined by Polars and DuckDB through `accepts`. Python dict follows every knob.
+- **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone only when a row's UTC offset differs from that one span earlier. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC. The `time_rule` group option (core's `TimeRule` knobs) changes the span: with `calendar_units="fixed_length"` every unit is elapsed, so day and week windows run on pandas, SQLite and Polars even on DST zones. DuckDB follows every knob, and Polars and DuckDB follow `month_end="raise"`; they raise exactly where the reference does (a bound in a gap, a repeated hour or a missing day), after one aggregate check over the data scans the column first. Polars still rejects `repeated="earlier"`/`"later"` when a calendar bound falls in a repeated hour. Pandas still rejects the `repeated` knob on any named zone, and SQLite named zones as above. Python dict follows every knob.
 
 ### Pandas frame_aggregate rejects min, max and median over a datetime or timedelta source, and min and max over a bool column holding a null
 

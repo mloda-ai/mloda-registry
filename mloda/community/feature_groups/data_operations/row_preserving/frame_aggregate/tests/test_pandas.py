@@ -52,9 +52,16 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
         return (
             ("value_time_frame", time_frame_options("day")),
+            ("value_time_frame", time_frame_options("month", {"calendar_units": "fixed_length"})),
+            ("value_time_frame", time_frame_options("year", {"calendar_units": "fixed_length"})),
             ("value__sum_rolling_3", Options()),
             ("value__median_rolling_3", Options()),
         )
+
+    @classmethod
+    def fixed_length_time_units(cls) -> set[str]:
+        # A fixed-length month or year is a plain span of days, so it runs without calendar arithmetic.
+        return {*super().fixed_length_time_units(), "month", "year"}
 
     @classmethod
     def capability_unsupported(cls) -> tuple[tuple[str, Options], ...]:

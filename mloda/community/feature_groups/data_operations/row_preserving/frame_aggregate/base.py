@@ -137,6 +137,22 @@ def unsupported_time_rule_error(
     )
 
 
+def raised_time_rule_error(
+    framework: str, order_by: str, zone: tzinfo | None, unit: str, knob: str, value: str
+) -> ValueError:
+    """The ValueError for a raise knob that fires on the data (a bound in a gap, ambiguous, or a missing day)."""
+    zone_text = "" if zone is None else f" with time zone {str(zone)!r}"
+    what = {
+        "gap": "a window bound falls in a daylight-saving gap",
+        "repeated": "a window bound falls in a repeated hour",
+        "month_end": "a window bound lands on a day missing from the earlier month",
+    }[knob]
+    return ValueError(
+        f"{framework} frame aggregate (time frame): time_rule {knob}={value!r} raises because {what} in a {unit} "
+        f"window on order_by column {order_by!r}{zone_text}."
+    )
+
+
 def _option_token(options: Options, key: str) -> str | None:
     """An option as a bare token, unwrapped from its container; None when the option is absent."""
     return option_value(options, key, op_token_value)
@@ -472,6 +488,14 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         cls.validate_hand_parsed_bindings(feature_name, bindings, options)
         cls._reject_unused_frame_options(feature_name, options, str(name_type))
 
+    @staticmethod
+    def _is_elapsed(options: Options, unit: str) -> bool:
+        """True when the options carry a valid time_rule that puts ``unit`` on the elapsed clock."""
+        try:
+            return TimeRule.from_option(options.get(TimeRule.OPTION_KEY)).clock(unit) == "elapsed"
+        except ValueError:
+            return False
+
     @classmethod
     def frame_accepts(
         cls,
@@ -480,11 +504,10 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         *,
         time_units: set[str] | frozenset[str] = frozenset(_TIME_UNITS),
         agg_types_by_frame: dict[str, frozenset[str]] | None = None,
-        month_end_raise: bool = True,
     ) -> bool:
-        """For Implementations' ``accepts``: reject a time unit outside ``time_units``, an aggregation
-        outside ``agg_types_by_frame[frame_type]``, and (with ``month_end_raise=False``) ``month_end="raise"``
-        on a calendar month or year window; anything unresolved stays True."""
+        """For Implementations' ``accepts``: reject a time unit outside ``time_units`` (a month or year the rule
+        makes elapsed is accepted when ``day`` is allowed) and an aggregation outside ``agg_types_by_frame[frame_type]``;
+        anything unresolved stays True."""
         parsed = cls._parse_frame_feature(feature_name)
         if parsed is not None:
             frame_type, frame_unit, agg_type = parsed["frame_type"], parsed["frame_unit"], parsed["agg_type"]
@@ -494,13 +517,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
             frame_unit = _option_token(options, cls.FRAME_UNIT)
             agg_type = _resolve_frame_agg_type(feature_name, options)
         if frame_type == "time" and frame_unit is not None and frame_unit not in time_units:
-            return False
-        if not month_end_raise and frame_type == "time" and frame_unit in ("month", "year"):
-            try:
-                rule = TimeRule.from_option(options.get(TimeRule.OPTION_KEY))
-            except ValueError:
-                return True
-            if rule.clock(frame_unit) == "calendar" and rule.month_end == "raise":
+            if not (frame_unit in ("month", "year") and "day" in time_units and cls._is_elapsed(options, frame_unit)):
                 return False
         if agg_types_by_frame is not None and frame_type in agg_types_by_frame and agg_type is not None:
             return bool(agg_type in agg_types_by_frame[frame_type])
