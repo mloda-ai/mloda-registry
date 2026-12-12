@@ -35,8 +35,9 @@ PLUGINS_SECTION_RE = re.compile(r"^## Plugins\n(.*?)(?=^## |\Z)", re.MULTILINE |
 
 INTERNAL_IMPORT_RE = re.compile(r"from mloda\.core\.")
 
-# Link text: may wrap over lines and may hold one level of nested brackets, e.g. ``[a [b] c]``.
-LINK_TEXT = r"\[(?:[^\[\]]|\[[^\[\]]*\])*\]"
+# Link text: may wrap over lines (never over a blank line) and hold one level of nested brackets, e.g. ``[a [b] c]``.
+_TEXT_UNIT = r"(?:[^\[\]\n]|\n(?![ \t\r]*\n))"
+LINK_TEXT = r"\[(?:" + _TEXT_UNIT + r"|\[" + _TEXT_UNIT + r"*\])*\]"
 
 MD_LINK_RE = re.compile(LINK_TEXT + r"\((?!https?://|mailto:)([^)#\s]+\.md)(?:#([^)\s]+))?\)")
 
@@ -219,13 +220,17 @@ def check_readme_plugin_table(readme_path: Path, packages_config: Path) -> list[
     return errors
 
 
+# Trailing characters GFM autolinking leaves out of a URL.
+GFM_TRAILING_PUNCTUATION = ".,;:!?*_~"
+
+
 def _repo_target_problem(root: Path, path_and_anchor: str) -> str | None:
     """Why ``<path>#<anchor>`` does not resolve in the repo at root: not a file inside it, or no such heading."""
     path_part, _, anchor = path_and_anchor.partition("#")
     target = (root / path_part).resolve()
     if not target.is_relative_to(root) or not target.is_file():
         return "is not a file inside the repo"
-    if anchor and _slugify_heading(anchor) not in _heading_slugs(target):
+    if anchor and target.suffix == ".md" and _slugify_heading(anchor) not in _heading_slugs(target):
         return "has no such heading"
     return None
 
@@ -247,9 +252,9 @@ def check_package_guides(packages_config: Path) -> list[str]:
 
 
 def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
-    """Links to ``<Repository>/blob/main/<path>``, with Repository from the shared config next to packages_config.
+    """The URL ``<Repository>/blob/main/<tail>`` (group 1; group 2 is the tail), Repository from the shared config.
 
-    Group 1 is the URL, group 2 its ``<path>#<anchor>`` part.
+    An optional enclosing ``[text](`` only moves the match start, and so the reported line, to the link text.
     """
     shared_config = packages_config.parent / SHARED_CONFIG_NAME
     if not shared_config.is_file():
@@ -259,7 +264,7 @@ def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
     if not isinstance(repository, str) or not repository:
         return None
     prefix = re.escape(repository.rstrip("/") + "/blob/main/")
-    return re.compile(LINK_TEXT + r"\((" + prefix + r"([^)#\s]*(?:#[^)\s]*)?))\)")
+    return re.compile(r"(?:" + LINK_TEXT + r"\()?(" + prefix + r"""([^\s)<>\]"']*))""")
 
 
 def check_package_readme_links(packages_config: Path) -> list[str]:
@@ -289,10 +294,13 @@ def check_package_readme_links(packages_config: Path) -> list[str]:
         for match in repository_links:
             if any(lo <= match.start() < hi for lo, hi in fenced):
                 continue
-            problem = _repo_target_problem(resolved_root, match.group(2))
+            url = match.group(1).rstrip(GFM_TRAILING_PUNCTUATION)
+            path_query, _, anchor = url[match.start(2) - match.start(1) :].partition("#")
+            target = path_query.partition("?")[0] + (f"#{anchor}" if anchor else "")
+            problem = _repo_target_problem(resolved_root, target)
             if problem:
                 line_num = content[: match.start()].count("\n") + 1
-                errors.append(f"{readme}:{line_num}: repository link -> {match.group(1)}: {match.group(2)} {problem}")
+                errors.append(f"{readme}:{line_num}: repository link -> {url}: {target} {problem}")
     return errors
 
 

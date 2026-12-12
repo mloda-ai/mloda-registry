@@ -255,42 +255,35 @@ def test_fenced_broken_link_is_ignored_by_link_check(tmp_path: Path) -> None:
     assert lint_docs.check_relative_links_and_anchors(md_file, content) == []
 
 
-def test_check_relative_links_flags_broken_link(tmp_path: Path) -> None:
-    md_file = tmp_path / "a.md"
-    content = "# A\n\n[x](missing.md)\n"
-    _write(md_file, content)
-    errors = lint_docs.check_relative_links_and_anchors(md_file, content)
-    assert len(errors) == 1
-    assert "broken link" in errors[0]
-    assert "missing.md" in errors[0]
-
-
-def test_check_relative_links_flags_broken_anchor(tmp_path: Path) -> None:
-    a_file = tmp_path / "a.md"
-    content = "# A\n\n[link](b.md#nope)\n"
-    _write(a_file, content)
-    _write(tmp_path / "b.md", "# B\n\n## real\n")
-    errors = lint_docs.check_relative_links_and_anchors(a_file, content)
-    assert len(errors) == 1
-    assert "broken anchor" in errors[0]
-    assert "#nope" in errors[0]
-
-
 @pytest.mark.parametrize(
     ("check", "target", "message"),
     [
         pytest.param("check_relative_links_and_anchors", "missing.md", "broken link", id="markdown-link"),
         pytest.param("check_relative_links_and_anchors", "b.md#nope", "broken anchor", id="markdown-anchor"),
-        pytest.param("check_relative_file_links", "missing.py", "broken file link", id="file-link"),
+        pytest.param("check_relative_file_links", "../missing.py", "broken file link", id="file-link"),
     ],
 )
-def test_relative_link_checks_match_wrapped_link_text(tmp_path: Path, check: str, target: str, message: str) -> None:
-    """Link text wrapped over two lines is checked too, and reported on the line the link starts."""
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        pytest.param("link text", True, id="single-line"),
+        pytest.param("the wrapped\nlink text", True, id="wrapped"),
+        pytest.param("the wrapped\n\nlink text", False, id="blank-line"),
+        pytest.param("the wrapped\r\n\r\nlink text", False, id="blank-line-crlf"),
+    ],
+)
+def test_relative_link_checks_flag_broken_targets(
+    tmp_path: Path, check: str, target: str, message: str, text: str, flagged: bool
+) -> None:
+    """A broken target is flagged on the line the link starts; link text spanning a blank line is no link."""
     md_file = tmp_path / "a.md"
-    content = f"# A\n\nsee [the wrapped\nlink text]({target})\n"
+    content = f"# A\n\nsee [{text}]({target})\n"
     _write(md_file, content)
     _write(tmp_path / "b.md", "# B\n\n## real\n")
     errors = getattr(lint_docs, check)(md_file, content)
+    if not flagged:
+        assert errors == []
+        return
     assert len(errors) == 1
     assert f"a.md:3: {message} -> {target}" in errors[0]
 
@@ -1110,6 +1103,16 @@ def test_check_package_guides(
         pytest.param(True, "# T\n\n[g](https://example.test/blob/main/docs/missing.md)\n", None, id="other-host"),
         pytest.param(True, f"# T\n\n[g]({REPOSITORY}/tree/main/docs/missing)\n", None, id="repo-link-not-blob-main"),
         pytest.param(False, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/missing.md)\n", None, id="repo-link-unpublished"),
+        pytest.param(True, f"# T\n\nSee: {REPOSITORY}/blob/main/docs/missing.md\n", 3, id="bare-url-dead"),
+        pytest.param(True, f"# T\n\nSee {REPOSITORY}/blob/main/docs/g.md#real.\n", None, id="bare-url-resolving-punct"),
+        pytest.param(True, f"# T\n\n<{REPOSITORY}/blob/main/docs/missing.md>\n", 3, id="autolink-dead"),
+        pytest.param(True, f"# T\n\n[src]({REPOSITORY}/blob/main/src/x.py#L10)\n", None, id="line-anchor-non-markdown"),
+        pytest.param(
+            True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1)\n", None, id="repo-link-query-string"
+        ),
+        pytest.param(
+            True, f"# T\n\n[g]({REPOSITORY}/blob/main/docs/g.md?plain=1#nope)\n", 3, id="repo-link-query-dead-anchor"
+        ),
     ],
 )
 def test_check_package_readme_links(
@@ -1120,6 +1123,7 @@ def test_check_package_readme_links(
     root = tmp_path / "repo"
     config = _guide_config(root, f"published = {'true' if published else 'false'}\n")
     _write(root / "docs" / "g.md", "# Real\n")
+    _write(root / "src" / "x.py", "# a comment\nvalue = 1\n")
     _write(tmp_path / "outside.md", "# Outside\n")
     if readme_body is not None:
         _write(root / "mloda" / "x" / "README.md", readme_body)
@@ -1132,7 +1136,10 @@ def test_check_package_readme_links(
     assert len(errors) == 1
     assert f"README.md:{flagged_line}:" in errors[0]
     assert readme_body is not None
-    assert readme_body.split("](")[1].split(")")[0] in errors[0]
+    if "](" in readme_body:
+        assert readme_body.split("](")[1].split(")")[0] in errors[0]
+    else:
+        assert readme_body.split("/blob/main/")[1].rstrip(">\n.") in errors[0]
     assert "mloda/x/README.md" in errors[0].replace("\\", "/")
 
 
@@ -1220,14 +1227,6 @@ def test_main_reports_missing_plugin_source_dir(
     out = capsys.readouterr().out
     assert rc == 1
     assert "Plugin source directory not found" in out
-
-
-def test_broken_non_markdown_link_is_flagged(tmp_path: Path) -> None:
-    guide = tmp_path / "guide.md"
-    _write(guide, "# Guide\n\n[Source](../../mloda/missing.py)\n")
-    errors = lint_docs.check_relative_file_links(guide, guide.read_text(encoding="utf-8"))
-    assert len(errors) == 1
-    assert "missing.py" in errors[0]
 
 
 def test_existing_non_markdown_link_is_allowed(tmp_path: Path) -> None:
