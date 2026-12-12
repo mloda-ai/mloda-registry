@@ -160,8 +160,8 @@ _TEMPORAL_SOURCES: dict[str, tuple[DataType, list[Any], str | None]] = {
 }
 
 
-def _temporal_source_data(base: DataOpsTestBase, names: list[str]) -> tuple[TypedTestData, Any]:
-    """Typed data plus the named extra temporal columns, and the test data with their Arrow types applied."""
+def _temporal_source_data(base: DataOpsTestBase, names: list[str]) -> tuple[TypedTestData, Any, dict[str, Any] | None]:
+    """Typed data plus the named extra temporal columns, the test data and the Arrow types applied to it."""
     extra = {n: (_TEMPORAL_SOURCES[n][0], _TEMPORAL_SOURCES[n][1]) for n in names}
     typed = TypedTestData({**_resample_columns(), **extra})
     arrow_types: dict[str, Any] = {}
@@ -169,7 +169,7 @@ def _temporal_source_data(base: DataOpsTestBase, names: list[str]) -> tuple[Type
     if kinds:
         pa = pytest.importorskip("pyarrow")
         arrow_types = {n: (pa.time64("us") if k == "time64" else pa.duration("us")) for n, k in kinds.items()}
-    return typed, base.create_test_data(typed, arrow_types=arrow_types or None)
+    return typed, base.create_test_data(typed, arrow_types=arrow_types or None), arrow_types or None
 
 
 # Convenience bucket-start constructors.
@@ -815,7 +815,7 @@ class ResampleTestBase(
     @pytest.mark.parametrize("agg", ["mean", "sum"])
     def test_mean_sum_over_temporal_source_rejected(self, source: str, agg: str) -> None:
         """Mean and sum over a timestamp, date, time-of-day or duration source raise ValueError naming it."""
-        _, data = _temporal_source_data(self, [] if source == "ts" else [source])
+        _, data, _ = _temporal_source_data(self, [] if source == "ts" else [source])
         fs = self._resample_fs(f"{source}__resample_1_hour_{agg}", ["region"])
         with pytest.raises(ValueError, match="temporal source column") as exc_info:
             calculate_with(self.implementation_class(), data, fs)
@@ -831,11 +831,10 @@ class ResampleTestBase(
     @pytest.mark.parametrize("agg", ["count", "mean"])
     def test_non_timestamp_time_column_rejected(self, time_column: str, agg: str) -> None:
         """A DATE or INT64 time_column raises ValueError naming it, for count and mean."""
-        base, _ = _temporal_source_data(self, ["d"])
-        values = base.to_python_dict()
-        columns = {name: (data_type, values[name]) for name, data_type in base.types.items()}
-        columns["n"] = (DataType.INT64, _RESAMPLE_IDS)
-        data = self.create_test_data(TypedTestData(columns))
+        typed = TypedTestData(
+            {**_resample_columns(), "d": _TEMPORAL_SOURCES["d"][:2], "n": (DataType.INT64, _RESAMPLE_IDS)}
+        )
+        data = self.create_test_data(typed)
         fs = make_feature_set(f"value__resample_1_hour_{agg}", partition_by=["region"], time_column=time_column)
         with pytest.raises(ValueError, match="must be a timestamp") as exc_info:
             calculate_with(self.implementation_class(), data, fs)
@@ -853,19 +852,13 @@ class ResampleTestBase(
             pytest.param("ts_copy", "count", id="count-naive_ts"),
         ],
     )
-    def test_min_max_count_over_date_and_time_sources_match_reference(self, source: str, agg: str) -> None:
-        """min, max and count over a DATE or time-of-day source, and count over duration or naive timestamp, match the kit reference."""
-        typed, data = _temporal_source_data(self, [source])
-        feature_name = f"{source}__resample_1_hour_{agg}"
-        fs = self._resample_fs(feature_name, ["region"])
-        result = calculate_with(self.implementation_class(), data, fs)
-        pa = pytest.importorskip("pyarrow")
-        arrow_types = {"t": pa.time64("us"), "dur": pa.duration("us")}.get(source)
-        arrow_types = {source: arrow_types} if arrow_types else None
-        ref = self.reference_calculate(arrow_table_of(typed, arrow_types), fs)
-        actual = self._build_resample_map(result, feature_name, "ts", ["region"])
-        expected = self._build_resample_map(ref, feature_name, "ts", ["region"], _extract_column)
-        self._assert_map_equals(actual, expected)
+    def test_allowed_aggs_over_temporal_sources_match_reference(self, source: str, agg: str) -> None:
+        """Allowed aggs over date, time-of-day, duration and naive timestamp sources match the kit reference."""
+        typed, data, arrow_types = _temporal_source_data(self, [source])
+        pytest.importorskip("pyarrow")
+        self._compare_resample_with_reference(
+            f"{source}__resample_1_hour_{agg}", ["region"], data=data, arrow_table=arrow_table_of(typed, arrow_types)
+        )
 
     @pytest.mark.parametrize(
         "names, partition_by",
@@ -884,7 +877,7 @@ class ResampleTestBase(
 
     def test_mixed_bucket_grids_rejected_before_time_column_check(self) -> None:
         """Mixed bucket grids with a DATE time_column raise the bucket-grid error first."""
-        _, data = _temporal_source_data(self, ["d"])
+        _, data, _ = _temporal_source_data(self, ["d"])
         specs = [
             (f"value__resample_{g}_count", {"time_column": "d", "partition_by": ["region"]})
             for g in ("1_hour", "15_minute")
@@ -900,11 +893,13 @@ class ResampleTestBase(
         partition_by: list[str],
         *,
         use_approx: bool = False,
+        data: Any = None,
+        arrow_table: Any = None,
     ) -> None:
         """Run the feature on this framework and the kit reference; assert maps equal."""
         fs = self._resample_fs(feature_name, partition_by)
-        result = calculate_with(self.implementation_class(), self.test_data, fs)
-        ref = self.reference_calculate(self._arrow_table, fs)
+        result = calculate_with(self.implementation_class(), self.test_data if data is None else data, fs)
+        ref = self.reference_calculate(self._arrow_table if arrow_table is None else arrow_table, fs)
 
         result_map = self._build_resample_map(result, feature_name, "ts", partition_by)
         ref_map = self._build_resample_map(ref, feature_name, "ts", partition_by, _extract_column)
