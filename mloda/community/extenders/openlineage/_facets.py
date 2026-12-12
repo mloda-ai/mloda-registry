@@ -65,6 +65,7 @@ class MlodaResultOutputDatasetFacet(OutputDatasetFacet):
 class MlodaPlanRunFacet(RunFacet):
     planId: str = attr.field()
     structureHash: str | None = attr.field(default=None)
+    contentHash: str | None = attr.field(default=None)
     origin: str | None = attr.field(default=None)
     requestedFeatures: list[str] | None = attr.field(default=None)
     potentialNanNullLoss: list[dict[str, Any]] | None = attr.field(default=None)
@@ -95,6 +96,15 @@ class MlodaStepRunFacet(RunFacet):
 class MlodaTenantRunFacet(RunFacet):
     tenantId: str | None = attr.field(default=None)
     projectId: str | None = attr.field(default=None)
+
+    @staticmethod
+    def _get_schema() -> str:
+        return _SCHEMA_URL
+
+
+@attr.define
+class MlodaTwinRunFacet(RunFacet):
+    twinKey: str = attr.field()
 
     @staticmethod
     def _get_schema() -> str:

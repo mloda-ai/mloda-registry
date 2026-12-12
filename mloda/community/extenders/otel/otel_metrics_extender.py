@@ -97,6 +97,7 @@ def record_step(
     seconds: float,
     exc: BaseException | None,
     record_result_attributes: bool = False,
+    record_option_hashes: bool = False,
 ) -> None:
     """Step duration always; successful rows and optional calculate result counts."""
     attributes: dict[str, str] = {"mloda.operation.name": OPERATION_NAMES.get(context.hook, "unknown")}
@@ -104,6 +105,8 @@ def record_step(
         attributes["mloda.feature_group.name"] = context.feature_group_class
     if context.compute_framework_name is not None:
         attributes["mloda.compute_framework.name"] = context.compute_framework_name
+    if record_option_hashes and context.twin_key is not None:
+        attributes["mloda.step.twin_key"] = context.twin_key
     duration_attributes = attributes
     if exc is not None:
         key, name = exception_attribute(exc)
@@ -141,6 +144,7 @@ class OtelMetricsExtender(Extender):
 
     Uses the injected meter_provider, else the global one with use_sdk_defaults, else is inert (warns once).
     record_result_attributes opts into counters for non-negative integer result attributes from calculate hooks.
+    record_option_hashes (default False) adds `mloda.step.twin_key` to the step metrics (one series per twin).
     close() flushes the provider and never calls shutdown(). Chains inside OtelExtender by default."""
 
     close_timeout: float = CLOSE_TIMEOUT
@@ -151,11 +155,13 @@ class OtelMetricsExtender(Extender):
         meter_provider: MeterProvider | None = None,
         use_sdk_defaults: bool = False,
         record_result_attributes: bool = False,
+        record_option_hashes: bool = False,
     ) -> None:
         self.raise_on_error = raise_on_error
         self._meter_provider = meter_provider
         self.use_sdk_defaults = use_sdk_defaults
         self.record_result_attributes = record_result_attributes
+        self.record_option_hashes = record_option_hashes
         self._inert_warning = WarnOncePerInstance()  # shared by the inert and no-SDK warnings
         self._pickle_drop_warning = WarnOncePerInstance()
         self._failure_warning = WarnOncePerInstance()
@@ -210,13 +216,21 @@ class OtelMetricsExtender(Extender):
         except BaseException as exc:
             seconds = time.perf_counter() - started
             error = exc
-            self._record(instruments, lambda i: record_step(i, context, seconds, exc=error))
+            self._record(
+                instruments,
+                lambda i: record_step(i, context, seconds, exc=error, record_option_hashes=self.record_option_hashes),
+            )
             raise
         seconds = time.perf_counter() - started
         self._record(
             instruments,
             lambda i: record_step(
-                i, context, seconds, exc=None, record_result_attributes=self.record_result_attributes
+                i,
+                context,
+                seconds,
+                exc=None,
+                record_result_attributes=self.record_result_attributes,
+                record_option_hashes=self.record_option_hashes,
             ),
         )
         return result
