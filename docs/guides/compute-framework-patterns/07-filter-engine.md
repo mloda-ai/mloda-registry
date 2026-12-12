@@ -100,7 +100,7 @@ class MyFilterEngine(BaseFilterEngine):
 
 ## Column Classifier
 
-Set the framework's `column_classifier` on the filter engine too ([merge engine](06-merge-engine.md#column-classifier)). Range, min, max, equal and categorical-inclusion filters then check a native `datetime` bound (pandas `Timestamp` counts) against the column: timezone awareness must match, a `datetime` bound on a date column or a `date` bound on a timestamp column raises, ISO-8601 text bounds on a date or timestamp column are parsed first, and a date or datetime bound on a text column raises `TimeValueError`. Without a classifier, a native `datetime` bound raises `TimeValueError`.
+Set the framework's `column_classifier` on the filter engine too ([merge engine](06-merge-engine.md#column-classifier)). Range, min, max, equal and categorical-inclusion filters then check `date` and `datetime` bounds against the column's kind and timezone awareness. Without a classifier, a `datetime` bound raises `TimeValueError`.
 
 ## FeatureGroup Override
 

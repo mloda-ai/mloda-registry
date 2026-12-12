@@ -145,7 +145,7 @@ class TestMyMaskEngine(MaskEngineSuite):
 
 Never emulate a missing capability in Python to pass a test. Declare it with a `Cause` (`NOT_IMPLEMENTED`, `BACKEND`, `ENVIRONMENT`, `OTHER`) and a one-line reason:
 
-- `unsupported_cases`: for suites that list case ids (the dtype, filter, merge, as-of merge and time-window suites). A declared case is not skipped: it asserts the value the host stores instead, from `stored_as` (dtype suites only; may be `None`), or else one of the host's `unsupported_error_types()` (default `TimeValueError`; override it for another error; the merge suite's `join_overflow` case uses `alignment_overflow_error_types()`). Unknown ids, and `stored_as` keys not in `unsupported_cases`, fail at class creation.
+- `unsupported_cases`: for suites that list case ids. A declared case is not skipped: it asserts the host's `stored_as` value (dtype suites; may be `None`) or one of its `unsupported_error_types()` (default `TimeValueError`). Unknown ids fail at class creation.
 - `switched_off`: when the host redefines, blanks or skips a contract test, map the test name to a `Cause`. An undeclared override fails at class creation.
 
 ```py

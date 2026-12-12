@@ -20,13 +20,13 @@ The merge engine handles join operations between datasets.
 | `_merge_union()` | `merge_union()` | UNION | Concatenate (deduplicated) |
 | `_merge_asof()` | `merge_asof()` | ASOF JOIN | Point-in-time / as-of match (by-key equi + nearest-time); opt-in |
 
-Each base hook raises `ValueError` until overridden. The public methods and `merge()` run the checks, then call the hook: inner, left, right and outer check the index lengths and the key pairs' time zones ([Column Classifier](#column-classifier)), append and union only `check_import()`. Never override a public method: `merge()` raises `TypeError` for an engine that does. Calling `engine.merge_inner(...)` directly stays valid and runs the same checks.
+Base hooks raise `ValueError` until overridden. The public methods and `merge()` run the checks, then the hook. Do not override a public method: `merge()` raises `TypeError`. A direct `engine.merge_inner(...)` call stays valid.
 
-Override `get_column_names(data)` to return the frame's column names. The base returns `None` (cannot tell), which skips three as-of steps: the missing-column check, the by-key zone check and keeping the original text after coercion.
+Override `get_column_names(data)`; the base returns `None`, which skips some as-of checks.
 
 ## As-Of Joins (Opt-In)
 
-Implement `_merge_asof()` only for frameworks that need point-in-time joins. It takes an extra `asof_config: AsOfJoinConfig` (`left_time_column`, `right_time_column`, `direction`, `tolerance`, `allow_exact_matches`, `coerce_time_columns`):
+Implement `_merge_asof()` only for point-in-time joins. It also takes `asof_config: AsOfJoinConfig`:
 
 ```py
 def _merge_asof(
@@ -34,11 +34,10 @@ def _merge_asof(
 ) -> Any: ...
 ```
 
-`merge_asof()`, which `merge()` calls, validates once before the hook: `validate_asof_time_columns()` returns `(left_data, right_data, asof_config)`, and the hook gets that checked data and normalized config. Do not call the validator from the hook.
+`merge_asof()` validates before the hook (`validate_asof_time_columns()` returns `(left_data, right_data, asof_config)`); the hook must not validate again.
 
-- A column is ordered when its kind is a quantity: a point in time, a duration, a number or a time of day; `BOOLEAN` is excluded, and `TEXT` is never ordered, even when every value parses as ISO-8601.
-- The as-of time columns must be as-of keys, the ordered kinds without time of day: `INSTANT`, `WALL_TIME`, `DATE`, `DURATION` or `NUMBER`, both of one kind and timezone compatible. Any other kind raises `TimeValueError`. With `coerce_time_columns=True`, a `TEXT` column is parsed into a date, wall time or instant for matching, and the result keeps the text (the engine implements `_coerce_asof_time_column()`, plus `get_column_names()` and `_project_columns()` to keep the text).
-- Tolerance: a `timedelta` on date, timestamp and duration columns, a number on number columns.
+- Time columns must be one kind of `INSTANT`, `WALL_TIME`, `DATE`, `DURATION` or `NUMBER`; others raise `TimeValueError`. `TEXT` is never ordered, even as ISO-8601; `coerce_time_columns=True` parses it (`_coerce_asof_time_column()`).
+- Tolerance: a `timedelta` on temporal columns, a number on number columns.
 
 See `pandas_merge_engine.py` (linked below) for a reference implementation.
 
@@ -109,7 +108,7 @@ class MyMergeEngine(BaseMergeEngine):
         return pd.merge(left_data, right_data, left_on=left_on, right_on=right_on, how=how)
 ```
 
-An object column needs its values inspected (dates, mixed values); see the pandas classifier `pandas_type_semantics.py` in mloda.
+Object columns need value inspection; see mloda's `pandas_type_semantics.py`.
 
 ## Test
 
@@ -143,7 +142,7 @@ def test_aware_key_against_naive_key_raises():
 
 ## Column Classifier
 
-A classifier is a function `(data, column) -> ColumnSemantics | None` (type `ColumnClassifier`). Set the same function as `column_classifier` on the framework, its merge engine and its filter engine (and its mask engine, if it has one); `DtypeExtractionSuite` checks that all of them hold that one function. Import `ColumnClassifier`, `ColumnKind` and `ColumnSemantics` from `mloda.provider`:
+A classifier is a function `(data, column) -> ColumnSemantics | None` (`ColumnClassifier`). Set the same one as `column_classifier` on the framework and its engines:
 
 ```py
 from mloda.provider import BaseFilterEngine, ColumnClassifier, ComputeFramework
@@ -159,18 +158,11 @@ class MyFilterEngine(BaseFilterEngine):
     column_classifier = classifier
 ```
 
-`ColumnSemantics(kind, unit=None, zone=None, is_integer=False)` describes one column. `kind` is a `ColumnKind`: `INSTANT` (aware timestamp), `WALL_TIME` (naive timestamp), `DATE`, `TIME_OF_DAY`, `DURATION`, `NUMBER` (never bool), `TEXT`, `BOOLEAN` or `OTHER`. `unit` (a `TimeUnit`: `s`, `ms`, `us`, `ns`) fits instant, wall time, time of day and duration; `zone` only an instant (`None` is an unknown zone); `is_integer` only a number. Return `None` for a column with nothing to classify (a null-typed column); the as-of and filter checks skip it.
+`ColumnSemantics(kind, unit=None, zone=None, is_integer=False)`; `kind` is a `ColumnKind` (`INSTANT`, `WALL_TIME`, `DATE`, `TIME_OF_DAY`, `DURATION`, `NUMBER`, `TEXT`, `BOOLEAN`, `OTHER`). Return `None` when there is nothing to classify.
 
-With a classifier:
+With a classifier, temporal equi-join keys must agree on timezone awareness, and the as-of and [filter](07-filter-engine.md#column-classifier) checks run. Without one, an as-of join or a `datetime` filter bound raises `TimeValueError`, and equi-joins skip the zone check. The removed `_column_semantics`, `_schema_maybe_temporal` and `provides_column_semantics` raise `TypeError`.
 
-- Equi-joins (inner, left, right, outer): when both keys are temporal, they must agree on timezone awareness, and a date key never meets a timestamp key. Other keys are unaffected.
-- As-of joins: the checks in [As-Of Joins](#as-of-joins-opt-in).
-- Filters: the bound checks in [07-filter-engine](07-filter-engine.md#column-classifier).
-
-Without one, an as-of join or a filter with a native `datetime` bound raises `TimeValueError`, and equi-joins skip the zone check. A merge or filter engine that still defines the removed `_column_semantics`, `_schema_maybe_temporal` or `provides_column_semantics` raises `TypeError` at class creation.
-
-Full model: upstream
-[comparison contract](https://github.com/mloda-ai/mloda/blob/main/docs/docs/in_depth/comparison-contract.md).
+Full model: [comparison contract](https://github.com/mloda-ai/mloda/blob/main/docs/docs/in_depth/comparison-contract.md).
 
 ## Stateful Connection
 
