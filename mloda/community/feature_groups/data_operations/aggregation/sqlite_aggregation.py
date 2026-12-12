@@ -16,8 +16,7 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.sqlite_helpers import (
-    decode_instant,
-    encode_instant,
+    instant_extreme,
     is_temporal_extreme,
     register_instant,
     sqlite_numeric_type,
@@ -84,11 +83,10 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
             agg_func = _SQLITE_AGG_FUNCS[spec.agg_type]
             if is_temporal_extreme(agg_func, source_types[spec.source_col]):
                 register_instant(data.connection)
-                source_sql = encode_instant(source_sql)
                 if spec.mask_spec is not None:
                     source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
                 typed[spec.feature_name] = source_types[spec.source_col]
-                agg_parts.append(f"{decode_instant(f'{agg_func}({source_sql})')} AS {quote_ident(spec.feature_name)}")
+                agg_parts.append(f"{instant_extreme(agg_func, source_sql)} AS {quote_ident(spec.feature_name)}")
                 continue
             if spec.mask_spec is not None:
                 source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
