@@ -24,7 +24,7 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
-from mloda.user import DataType, Feature, Options, PluginCollector, mloda
+from mloda.user import DataType, Feature, Options, mloda
 from mloda.user.pandas import PandasDataFrame
 from mloda.user.pyarrow import PyArrowTable
 
@@ -34,7 +34,10 @@ from mloda.community.feature_groups.data_operations.row_changing.resample.base i
 from mloda.testing.data_creator.pandas import PandasDataOpsTestDataCreator
 from mloda.testing.data_creator.pyarrow import PyArrowDataOpsTestDataCreator
 from mloda.testing.feature_groups.data_operations.helpers import result_column_values, sort_none_last
-from mloda.testing.feature_groups.data_operations.integration import DataOpsIntegrationTestBase
+from mloda.testing.feature_groups.data_operations.integration import (
+    DataOpsIntegrationTestBase,
+    enabled_with_implementations,
+)
 from mloda.testing.feature_groups.data_operations.mixins.operation_group_integration import (
     PYARROW_TABLE,
     OperationGroupIntegrationTestMixin,
@@ -55,7 +58,7 @@ _SUM_SORTED: list[Any] = [0.0, 0.0, 1e-15, 1.5, 2.36, 2.5, 6.5, 7.5, 100.0, None
 
 def _run_resample(name: str, context: dict[str, Any], *more_names: str) -> pa.Table:
     """Run resample features (all sharing ``context``) through ``run_all`` and return the table holding them."""
-    plugin_collector = PluginCollector.enabled_feature_groups({PyArrowDataOpsTestDataCreator, ResampleFeatureGroup})
+    plugin_collector = enabled_with_implementations({PyArrowDataOpsTestDataCreator, ResampleFeatureGroup})
     names = (name, *more_names)
     features = [Feature(n, options=Options(context=context)) for n in names]
 
@@ -168,7 +171,7 @@ class TestResampleSplitFeatureSets:
         frameworks: list[Any] | None = None,
         creator: type = PyArrowDataOpsTestDataCreator,
     ) -> list[Any]:
-        plugin_collector = PluginCollector.enabled_feature_groups({creator, ResampleFeatureGroup})
+        plugin_collector = enabled_with_implementations({creator, ResampleFeatureGroup})
         return mloda.run_all(
             features, compute_frameworks=frameworks or [PyArrowTable], plugin_collector=plugin_collector
         )
@@ -235,12 +238,63 @@ class TestResampleSplitFeatureSets:
         assert sort_none_last(mean_table.column(self._MEAN).to_pylist()) == _MEAN_SORTED
         assert sorted(count_table.column(self._COUNT).to_pylist()) == _COUNT_SORTED
 
+    @pytest.mark.parametrize(
+        "requests, expected",
+        [
+            pytest.param(
+                [(_MEAN, "timestamp", ["region"]), (_COUNT, "timestamp", ["category"])],
+                # Counts per (category, day): 12 buckets, two of them all-null (count 0).
+                {_MEAN: [_MEAN_SORTED], _COUNT: [[0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]},
+                id="different_names",
+            ),
+            pytest.param(
+                [(_MEAN, "timestamp", ["region"]), (_MEAN, "timestamp", ["category"])],
+                # Daily mean per (category, day), None sorts last.
+                {
+                    _MEAN: [
+                        _MEAN_SORTED,
+                        [-3.14, 0.0, 0.0, 1e-15, 1.5, 2.5, 5.5, 6.5, 7.5, 100.0, None, None],
+                    ]
+                },
+                id="same_name",
+            ),
+            pytest.param(
+                [(_MEAN, "timestamp", ["region"]), (_MEAN, "event_date", ["region"])],
+                # Daily mean per (region, event_date): 10 buckets.
+                {_MEAN: [_MEAN_SORTED, [-3.14, 0.0, 0.0, 1.5, 2.5, 6.0, 7.5, 50.0, None, None]]},
+                id="different_time_column",
+            ),
+        ],
+    )
+    def test_different_partition_by_or_time_column_computes_in_separate_frames(
+        self, requests: list[tuple[str, str, list[str]]], expected: dict[str, list[list[Any]]]
+    ) -> None:
+        """Features that differ in partition_by or time_column compute in separate calls, one frame each."""
+        features = [
+            Feature(name, options=Options(context={"time_column": time_column, "partition_by": partition_by}))
+            for name, time_column, partition_by in requests
+        ]
+        results = self._run(features)
+
+        for name, frames in expected.items():
+            found = [sort_none_last(values) for values in result_column_values(results, name)]
+            assert sorted(found, key=len) == sorted(frames, key=len)
+
+    def test_mixed_bucket_sizes_in_one_run_are_rejected(self) -> None:
+        """Equal context but different bucket sizes cannot share one grid, so the run is rejected."""
+        features = [
+            Feature("value_float__resample_1_day_mean", options=Options(context=self._CONTEXT)),
+            Feature("value_float__resample_2_day_mean", options=Options(context=self._CONTEXT)),
+        ]
+        with pytest.raises(ValueError, match="bucket"):
+            self._run(features)
+
 
 class TestChainedNameDropsContext:
     """A chained resample name drops context keys on the child; the error must name time_column."""
 
     def test_chained_child_missing_time_column_named_in_resolution_error(self) -> None:
-        plugin_collector = PluginCollector.enabled_feature_groups({PyArrowDataOpsTestDataCreator, ResampleFeatureGroup})
+        plugin_collector = enabled_with_implementations({PyArrowDataOpsTestDataCreator, ResampleFeatureGroup})
         feature = Feature(
             "value_float__resample_1_hour_mean__resample_2_hour_sum",
             options=Options(context={"time_column": "timestamp"}),
