@@ -2,13 +2,15 @@
 
 Centralizes the epoch-anchored floor expression (and the interval-literal
 building block it depends on) so every DuckDB-based bucket/resample feature
-group floors timestamps identically, plus a column-type lookup, a cast
+group floors timestamps identically, wall-clock and instant SQL for a column's recorded non-UTC zone,
+plus a column-type lookup, a cast
 back to a column's type, and a float-only NaN-to-null wrap shared by aggregation
 feature groups.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -62,6 +64,49 @@ def floor_expr(quoted_source: str, n: int, unit: str) -> str:
     # TIMESTAMP and TIMESTAMPTZ so the same literal works for either
     # source column type.
     return f"time_bucket({interval}, {quoted_source}, DATE '1970-01-01')"
+
+
+_FIXED_OFFSET = re.compile(r"^([+-])(\d{2}):(\d{2})$")
+
+
+def _offset_interval(zone: str) -> str | None:
+    """Minute interval literal of a fixed ``+hh:mm`` zone, None for a named zone."""
+    match = _FIXED_OFFSET.match(zone)
+    if match is None:
+        return None
+    minutes = int(match.group(2)) * 60 + int(match.group(3))
+    return f"INTERVAL '{-minutes if match.group(1) == '-' else minutes}' MINUTE"
+
+
+def _zone_literal(zone: str) -> str:
+    return "'" + zone.replace("'", "''") + "'"
+
+
+def wall_clock_sql(quoted: str, zone: str) -> str:
+    """SQL for the wall clock (naive TIMESTAMP) of the instant ``quoted`` in a non-UTC ``zone``.
+
+    ``zone`` is a fixed ``+hh:mm`` offset or an IANA name; DuckDB's ``timezone`` rejects a fixed offset,
+    so that case shifts by minutes.
+    """
+    interval = _offset_interval(zone)
+    if interval is not None:
+        return f"(timezone('UTC', {quoted}) + {interval})"
+    return f"timezone({_zone_literal(zone)}, {quoted})"
+
+
+def instant_sql(wall: str, quoted_source: str, zone: str) -> str:
+    """SQL for the instant (TIMESTAMPTZ) of the wall clock ``wall`` in a non-UTC ``zone``.
+
+    ``quoted_source`` is the instant ``wall`` was derived from. A repeated wall time resolves to the source's
+    own offset, not DuckDB's later one; a gap has no such instant, so ``timezone(zone, wall)`` moves it forward.
+    """
+    interval = _offset_interval(zone)
+    if interval is not None:
+        return f"timezone('UTC', {wall} - {interval})"
+    z = _zone_literal(zone)
+    row_offset = f"(timezone({z}, {quoted_source}) - timezone('UTC', {quoted_source}))"
+    cand = f"timezone('UTC', {wall} - {row_offset})"
+    return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
 
 
 def column_types(data: "DuckdbRelation") -> dict[str, str]:

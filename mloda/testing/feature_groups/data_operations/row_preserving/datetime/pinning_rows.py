@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta, timezone
 from types import MappingProxyType
+from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
@@ -49,6 +50,11 @@ _SUB_HALF: _Value = (datetime(2024, 1, 1, 0, 0, 1, 500000), (2024, 1, 1, 0, 0, 1
 _UTC_LEAP: _Value = (datetime(2024, 2, 29, 13, 45, 59, 999999, tzinfo=timezone.utc), (2024, 2, 29, 13, 45, 59, 3, 0, 1))
 _PLUS_5_LATE: _Value = (datetime(2024, 3, 31, 22, 30, 15, tzinfo=_PLUS_5), (2024, 3, 31, 22, 30, 15, 6, 1, 1))
 _PLUS_5_NEXT_DAY: _Value = (datetime(2024, 4, 1, 2, 0, 0, tzinfo=_PLUS_5), (2024, 4, 1, 2, 0, 0, 0, 0, 2))
+
+_NEW_YORK = ZoneInfo("America/New_York")
+# 22:30 EST is 03:30 UTC the next day; 21:15:30 EDT is 01:15:30 UTC the next day
+_NY_WINTER: _Value = (datetime(2024, 1, 15, 22, 30, 0, tzinfo=_NEW_YORK), (2024, 1, 15, 22, 30, 0, 0, 0, 1))
+_NY_SUMMER: _Value = (datetime(2024, 7, 6, 21, 15, 30, tzinfo=_NEW_YORK), (2024, 7, 6, 21, 15, 30, 5, 1, 3))
 
 _DATE_OPS = ("year", "month", "day", "dayofweek", "is_weekend", "quarter")
 _DATE_LEAP = (date(2024, 2, 29), (2024, 2, 29, 3, 0, 1))
@@ -108,5 +114,6 @@ DATETIME_PINNING = PinningTable(
         *_rows("row_order", _NAIVE, [_MON, _SAT, _SUN], ops=("day", "dayofweek")),
         *_rows("row_order", _NAIVE, [], ops=_OPS),
         *_rows("row_order", _AWARE, [], ops=("year", "is_weekend")),
+        *_rows("timezone", _AWARE, [_NY_WINTER, _NY_SUMMER, None]),
     ),
 )

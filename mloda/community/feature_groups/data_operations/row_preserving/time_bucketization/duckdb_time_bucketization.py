@@ -7,20 +7,28 @@ Ceil uses CASE-based projection that matches PyArrow's
 on aligned for fixed-freq, always-advancing for calendar units. Round is
 half-up via midpoint comparison on epoch seconds (matches PyArrow's
 ``round_temporal`` default).
+
+A tz-aware column with a recorded non-UTC zone (fixed offset or IANA name) is bucketed on the column's own
+wall clock: the floor and the next boundary are computed there and resolved back to instants (a gap moves
+forward, a repeated wall time keeps the row's own offset), ceil is aligned when the instant equals the floor,
+and round compares elapsed time to the midpoint. The result keeps the source zone. Naive and UTC columns
+use the plain SQL.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
+from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     cast_to_column_type,
     column_types,
     floor_expr,
+    instant_sql,
     interval_literal,
+    wall_clock_sql,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.base import (
     TIME_BUCKETIZATION_OPS,
@@ -62,14 +70,6 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
 
     feature_group = TimeBucketizationFeatureGroup
     compute_framework = DuckDBFramework
-    divergences = (
-        Divergence(
-            kind=DivergenceKind.GAP,
-            cause=Cause.BACKEND,
-            reason="DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone is bucketed on the UTC wall clock and returned in UTC",
-            docs="https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/known-divergences.md#duckdb-time-bucketization-buckets-a-non-utc-zone-on-the-utc-wall-clock",
-        ),
-    )
 
     @classmethod
     def calculate(
@@ -111,9 +111,16 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
 
         quoted_source = quote_ident(source_col)
         quoted_feature = quote_ident(feature_name)
-        floor_sql = floor_expr(quoted_source, n, unit)
         interval = interval_literal(n, unit)
-        ceil_next = f"({floor_sql} + {interval})"
+        zone = data.time_zone(source_col)
+        if zone is not None and zone != "UTC":
+            wall_floor = floor_expr(wall_clock_sql(quoted_source, zone), n, unit)
+            floor_sql = f"({instant_sql(wall_floor, quoted_source, zone)})"
+            ceil_next = f"({instant_sql(f'({wall_floor} + {interval})', quoted_source, zone)})"
+        else:
+            zone = None
+            floor_sql = floor_expr(quoted_source, n, unit)
+            ceil_next = f"({floor_sql} + {interval})"
 
         if op == "floor":
             result_expr = floor_sql
@@ -130,12 +137,16 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
                     f"END"
                 )
         else:  # round
-            result_expr = cls._round_expression(quoted_source, n, unit, floor_sql, ceil_next)
+            result_expr = cls._round_expression(
+                quoted_source, n, unit, floor_sql, ceil_next, elapsed_midpoint=zone is not None
+            )
 
         if column_types(data)[source_col].upper() == "TIMESTAMP_NS":
             cls._assert_boundaries_in_range(data, source_col, quoted_source, n, unit)
         raw_sql = f"*, {cast_to_column_type(result_expr, data, source_col)} AS {quoted_feature}"
         result: DuckdbRelation = data.project(raw_sql)
+        if zone is not None:
+            result = result.with_time_zone(feature_name, zone)
         return result
 
     @staticmethod
@@ -157,15 +168,18 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
         unit: str,
         floor_sql: str,
         ceil_next: str,
+        *,
+        elapsed_midpoint: bool = False,
     ) -> str:
         """SQL expression for round-half-up bucketization.
 
         Uses ``EPOCH(col - floored) >= bucket_seconds / 2`` for fixed-freq
         units, and ``EPOCH(col - floored) * 2 >= EPOCH(ceil_next - floored)``
         for calendar units (whose bucket lengths vary per row).
+        ``elapsed_midpoint`` uses the second form for every unit: a zoned day can be 23 or 25 hours long.
         """
         offset_seconds = f"EPOCH({quoted_source} - {floor_sql})"
-        if unit in {"minute", "hour", "day"}:
+        if unit in {"minute", "hour", "day"} and not elapsed_midpoint:
             half = _bucket_seconds_for_fixed_freq(n, unit) / 2.0
             return (
                 f"CASE "

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import tzinfo
 from typing import Any
 
 from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
@@ -18,9 +17,11 @@ from mloda.user.duckdb import (
 )
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    instant_sql,
     nan_policy_agg_sql,
     nan_policy_window,
     preserve_row_order,
+    wall_clock_sql,
     with_input_position,
 )
 from mloda.community.feature_groups.data_operations.errors import (
@@ -149,14 +150,9 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         )
 
     @staticmethod
-    def _wall_sql(zone_name: str | None, zone: tzinfo | None, ts: str) -> str:
+    def _wall_sql(zone_name: str | None, ts: str) -> str:
         """``ts`` as a naive wall time on the order column's zone."""
-        if zone_name is None:
-            return ts
-        offset = zone.utcoffset(None) if zone is not None else None
-        if offset is None:
-            return f"timezone({_quote_zone(zone_name)}, {ts})"
-        return f"(timezone('UTC', {ts}) + INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE)"
+        return ts if zone_name is None else wall_clock_sql(ts, zone_name)
 
     @staticmethod
     def _candidates(zone_name: str, wall: str) -> tuple[str, str, str, str, str, str]:
@@ -208,7 +204,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             if time_rule.repeated == "raise":
                 checks["repeated"] = f"({before_valid} AND {after_valid} AND {before_off} <> {after_off})"
         if unit in ("month", "year") and time_rule.month_end == "raise":
-            wall = cls._wall_sql(zone_name, zone, quoted_order)
+            wall = cls._wall_sql(zone_name, quoted_order)
             checks["month_end"] = f"(day({wall} - {interval}) <> day({wall}))"
         if not checks:
             return
@@ -235,26 +231,18 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             return elapsed
         if time_rule.fixed_ns(size, unit.lower(), zone) is not None:
             return elapsed
-        offset = zone.utcoffset(None) if zone is not None else None
-        if offset is None:
-            # Named zone: shift on the zone's wall clock; the name was validated by ZoneInfo and is escaped.
-            # A repeated wall time resolves per the repeated knob (source: the row's own offset, as core does;
-            # earlier/later: core's candidates); a gap has no such instant, so timezone(z, wall) moves it forward.
+        ts = f"t.{quoted_order}"
+        if time_rule.repeated in ("earlier", "later") and (zone is None or zone.utcoffset(None) is None):
+            # A repeated wall time resolves per the repeated knob (earlier/later: core's candidates);
+            # a gap has no such instant, so timezone(z, wall) moves it forward.
             z = _quote_zone(zone_name)
-            ts = f"t.{quoted_order}"
             wall = f"(timezone({z}, {ts}) - {interval})"
-            if time_rule.repeated in ("earlier", "later"):
-                before, after, before_valid, after_valid, _, _ = cls._candidates(zone_name, wall)
-                pick = "LEAST" if time_rule.repeated == "earlier" else "GREATEST"
-                valid = f"{pick}(CASE WHEN {before_valid} THEN {before} END, CASE WHEN {after_valid} THEN {after} END)"
-                return f"COALESCE({valid}, timezone({z}, {wall}))"
-            row_offset = f"(timezone({z}, {ts}) - timezone('UTC', {ts}))"
-            cand = f"timezone('UTC', {wall} - {row_offset})"
-            return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
-        # Fixed offset: take the month on the offset's wall clock, not the session's.
-        minutes = f"INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE"
-        wall = cls._wall_sql(zone_name, zone, f"t.{quoted_order}")
-        return f"timezone('UTC', {wall} - {interval} - {minutes})"
+            before, after, before_valid, after_valid, _, _ = cls._candidates(zone_name, wall)
+            pick = "LEAST" if time_rule.repeated == "earlier" else "GREATEST"
+            valid = f"{pick}(CASE WHEN {before_valid} THEN {before} END, CASE WHEN {after_valid} THEN {after} END)"
+            return f"COALESCE({valid}, timezone({z}, {wall}))"
+        # Shift on the zone's wall clock; a repeated wall time resolves to the row's own offset, as core does.
+        return instant_sql(f"({wall_clock_sql(ts, zone_name)} - {interval})", ts, zone_name)
 
     @classmethod
     def _compute_time_frame(

@@ -52,7 +52,6 @@ from mloda.testing.feature_groups.data_operations.mixins.single_value_std_var im
 from mloda.testing.feature_groups.data_operations.mixins.tests.test_frameworks import _StubTeardownBase
 from mloda.testing.feature_groups.data_operations.mixins.tz_aware import (
     TzAwarePinningTestMixin,
-    TzAwareSourceTestMixin,
 )
 
 pa = pytest.importorskip("pyarrow")
@@ -376,7 +375,6 @@ class TestMixinIsolation:
             OutputContractTestMixin: DataOpsTestBase,
             PinnedRowTestMixin: DataOpsTestBase,
             ResultTypeTestMixin: DataOpsTestBase,
-            TzAwareSourceTestMixin: DataOpsTestBase,
             TzAwarePinningTestMixin: DataOpsTestBase,
             MaskIntegrationTestMixin: DataOpsIntegrationTestBase,
             OperationGroupIntegrationTestMixin: DataOpsIntegrationTestBase,

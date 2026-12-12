@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 
 from mloda.user import DataType
@@ -20,7 +20,7 @@ NAN = float("nan")
 
 RESAMPLE_RULES: Mapping[str, str] = MappingProxyType(
     {
-        "bucket": "The time column floors to the start of its n-minute, n-hour or n-day bucket counted from the epoch, UTC; pre-1970 values floor downward.",
+        "bucket": "The time column floors to the start of its n-minute, n-hour or n-day bucket counted from the epoch on the column's own wall clock (UTC for a UTC column); pre-1970 values floor downward.",
         "rows": "One row per non-empty (partition, bucket) pair in first-occurrence order; gap buckets give no row.",
         "none": "None values are skipped; a bucket whose values are all None gives count 0 and None for sum, mean, min and max.",
         "nan": "NaN propagates through sum and mean, count counts it, min and max skip it, and an all-NaN bucket gives NaN.",
@@ -44,6 +44,10 @@ _WHOLE = {"time_column": "ts"}
 
 def _t(hour: int, minute: int = 0, second: int = 0) -> datetime:
     return datetime(2023, 1, 1, hour, minute, second, tzinfo=timezone.utc)
+
+
+def _p5(year: int, month: int, day: int, hour: int = 0) -> datetime:
+    return datetime(year, month, day, hour, tzinfo=timezone(timedelta(hours=5)))
 
 
 def _row(
@@ -405,5 +409,20 @@ RESAMPLE_PINNING = PinningTable(
             for agg, values in (("min", ("a", None)), ("max", ("c", None)))
         ),
         *_resample_sweep(),
+        _row(
+            "bucket",
+            "v__resample_1_day_sum",
+            {
+                "p": (_S, ("a",) * 3),
+                "ts": (_TS, (_p5(2024, 1, 1, 2), _p5(2024, 1, 1, 7), _p5(2024, 1, 2, 1))),
+                "v": (_I, (1, 2, 4)),
+            },
+            # on +05:00 the day starts at local midnight, 19:00 UTC: 02:00 and 07:00 share 2024-01-01 (1 + 2) although the UTC dates differ
+            {
+                "p": (_S, ("a", "a")),
+                "ts": (_TS, (_p5(2024, 1, 1), _p5(2024, 1, 2))),
+                "v__resample_1_day_sum": (_I, (3, 4)),
+            },
+        ),
     ),
 )

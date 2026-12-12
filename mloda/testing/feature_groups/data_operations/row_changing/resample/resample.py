@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import date, datetime, timedelta, timezone, tzinfo
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -65,7 +65,6 @@ from mloda.user import DataType, Feature, Options
 
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase
 from mloda.testing.feature_groups.data_operations.helpers import (
-    arrow_table_of,
     calculate_with,
     has_numeric_fixed_offset,
     make_feature_set,
@@ -79,9 +78,8 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
 from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH, TzAwareSourceTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH, TzAwarePinningTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import (
     RESAMPLE_OVERFLOW,
@@ -329,8 +327,7 @@ RESAMPLE_SORTED_BUCKET_DIVERGENCES: dict[str, dict[str, list[Any]]] = {
 
 
 class ResampleTestBase(
-    TzAwareSourceTestMixin,
-    PinnedRowTestMixin,
+    TzAwarePinningTestMixin,
     IntegerOverflowTestMixin,
     InputValidationTestMixin,
     OutputContractTestMixin,
@@ -538,14 +535,9 @@ class ResampleTestBase(
 
     # -- Non-UTC zones --------------------------------------------------------
 
-    # A sub-hour fixed offset is left out because Polars lazy cannot hold it; the named zone covers +05:30.
-    @pytest.mark.parametrize(
-        "tz",
-        [timezone(timedelta(hours=5)), ZoneInfo("Asia/Kolkata")],
-        ids=["fixed_plus_05", "named_asia_kolkata"],
-    )
-    def test_non_utc_zone_bucket(self, tz: tzinfo) -> None:
-        """A non-UTC zone buckets on its own wall clock (UTC wall clock, source-zone labels, when the hook is True)."""
+    def test_non_utc_zone_bucket(self) -> None:
+        """A named zone buckets on its own wall clock and labels the bucket in that zone."""
+        tz = ZoneInfo("Asia/Kolkata")
         rows = [datetime(2024, 1, 1, 2, 0, tzinfo=tz), datetime(2024, 1, 1, 7, 0, tzinfo=tz)]
         feature_name = "value__resample_1_day_count"
         fs = make_feature_set(feature_name, partition_by=[], time_column="ts")
@@ -561,11 +553,6 @@ class ResampleTestBase(
             return
 
         expected: dict[tuple[Any, ...], Any] = {(datetime(2024, 1, 1, tzinfo=tz),): 2}
-        if self.tz_aware_source_reads_utc():
-            utc_rows = [v.astimezone(timezone.utc) for v in rows]
-            ref = self.reference_calculate(arrow_table_of(typed(utc_rows)), fs)
-            utc_expected = self._build_resample_map(ref, feature_name, "ts", [], column=_extract_column)
-            expected = {(*k[:-1], k[-1].astimezone(tz)): v for k, v in utc_expected.items()}
         result = calculate_with(self.implementation_class(), self.create_test_data(typed(rows)), fs)
         actual = self._build_resample_map(result, feature_name, "ts", [])
         self._assert_map_equals(actual, expected)

@@ -3,8 +3,9 @@
 Floors the time column with the shared ``floor_expr`` epoch-anchored
 expression (``DATE_TRUNC`` for n=1, ``time_bucket`` with a
 ``DATE '1970-01-01'`` origin for n>1 -- NOT the native 2000-01-03 anchor) so
-buckets align with the reference. A tz-aware non-UTC column is bucketed on
-the UTC wall clock (a declared gap). SQL ``SUM`` / ``AVG`` ignore nulls and
+buckets align with the reference. A tz-aware column with a recorded non-UTC
+zone is bucketed on its own wall clock: the bucket key is the floor of the
+wall clock resolved back to an instant, and the label keeps the zone. SQL ``SUM`` / ``AVG`` ignore nulls and
 return NULL for all-null groups, and ``COUNT(col)`` counts non-null values,
 so the null semantics already match the reference. Float ``max`` also skips
 NaN, matching PyArrow's ``pc.max``.
@@ -14,13 +15,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
+from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     cast_to_column_type,
     floor_expr,
+    instant_sql,
     nan_policy_agg_sql,
+    wall_clock_sql,
 )
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
     RESAMPLE_AGGS,
@@ -45,14 +48,6 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
 
     feature_group = ResampleFeatureGroup
     compute_framework = DuckDBFramework
-    divergences = (
-        Divergence(
-            kind=DivergenceKind.GAP,
-            cause=Cause.BACKEND,
-            reason="DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone is resampled on the UTC wall clock and labelled in the column's zone",
-            docs="https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/known-divergences.md#duckdb-resample-buckets-a-non-utc-zone-on-the-utc-wall-clock",
-        ),
-    )
 
     @classmethod
     def calculate(
@@ -82,7 +77,12 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
                 )
 
         quoted_time = quote_ident(time_column)
-        floor_sql = cast_to_column_type(floor_expr(quoted_time, n, unit), data, time_column)
+        zone = data.time_zone(time_column)
+        if zone is None or zone == "UTC":
+            floor_raw = floor_expr(quoted_time, n, unit)
+        else:
+            floor_raw = f"({instant_sql(floor_expr(wall_clock_sql(quoted_time, zone), n, unit), quoted_time, zone)})"
+        floor_sql = cast_to_column_type(floor_raw, data, time_column)
 
         # Group keys: partition columns first, then the floored bucket. The
         # bucket is always a key, so the group list is never empty (whole-table
@@ -109,4 +109,6 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
         # Order deterministically so the test's two separate ``to_arrow_table()``
         # extractions (bucket column, then agg column) stay row-aligned.
         result = result.order(group_sql)
+        if zone is not None and zone != "UTC":
+            result = result.with_time_zone(time_column, zone)
         return result

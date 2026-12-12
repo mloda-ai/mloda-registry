@@ -30,7 +30,7 @@ def _compute(
 ) -> pa.Table:
     import pyarrow as pa
 
-    assert_timestamp(table, time_column, "resample", allow_fixed_offset=False)
+    assert_timestamp(table, time_column, "resample", allow_named_zone=False)
     column = table.column(time_column)
     floored = [None if v is None else bucket_timestamp(v, "floor", n, unit) for v in column.to_pylist()]
     bucketed = table.set_column(
