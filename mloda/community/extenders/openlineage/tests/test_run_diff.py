@@ -25,6 +25,7 @@ Edit = Callable[[dict[str, Any]], object]
 
 _ROOT = "mloda.run_all"
 _PLUS_ONE = "MlodaTestingValueIntPlusOne"
+_TWIN = "MlodaTestingTwinPlusN"
 _SENTINEL = "SENTINEL-must-not-leak"
 
 
@@ -95,7 +96,7 @@ def _twin_key(event: dict[str, Any]) -> Any:
 
 
 def _twin_keys(events: Events) -> list[str]:
-    twins = (e for e in events if e["job"]["name"].endswith("MlodaTestingTwinPlusN"))
+    twins = (e for e in events if e["job"]["name"].endswith(_TWIN))
     return list(dict.fromkeys(key for key in map(_twin_key, twins) if key is not None))
 
 
@@ -476,6 +477,7 @@ class TestRunDiffStepKeys:
     ) -> None:
         first, second = _twin_keys(recorded_twins)
         before = _mark_twin(recorded_twins, first)
+        # A fresh recording, so the twin keys must hold across plannings.
         after = _mark_twin(_record(run_twin_features, record_option_hashes=True), first)
         first_events = [e for e in after if _twin_key(e) == first]
         after = [e for e in after if _twin_key(e) != first] + first_events
@@ -496,7 +498,7 @@ class TestRunDiffStepKeys:
             assert any("#2" in label for label in labels)
 
     @pytest.mark.parametrize("keys_on_both", [True, False], ids=["keyed", "stripped-reduced-side"])
-    def test_a_twin_missing_on_one_side_is_reported_by_its_twin_key(
+    def test_a_twin_missing_on_one_side_is_reported_by_its_twin_key_else_by_order(
         self, recorded_twins: Events, keys_on_both: bool
     ) -> None:
         first, dropped = _twin_keys(recorded_twins)
