@@ -29,7 +29,7 @@ _STEP_FIELDS = {
     "outcome": 0,
 }
 _Names = tuple[str, ...] | None
-_StepKey = tuple[str, _Names, str, int]
+_StepKey = tuple[str, _Names, str, int | str]
 
 
 @dataclass(frozen=True)
@@ -163,6 +163,7 @@ class _Step:
     declared: _Names
     outputs: _Names
     framework: str
+    twin: str | None
     values: dict[str, Any]
     level: int
     duration: float | None
@@ -217,6 +218,7 @@ def _step(events: list[dict[str, Any]]) -> _Step:
         _sorted_names(features) if isinstance(features, list) else None,
         _sorted_names([o.get("name") for o in outputs]),
         str(values["computeFramework"] or ""),
+        _str_or_none(_facet(source, "mlodaTwin").get("twinKey")) or None,
         values,
         {"incomplete": 0, "COMPLETE": 2}.get(values["outcome"], 1),
         _seconds(events),
@@ -232,34 +234,44 @@ def _steps(events: list[dict[str, Any]], roots: set[str]) -> list[_Step]:
     return [_step(group) for group in by_run.values()]
 
 
-def _duplicates(steps: list[_Step], legacy: bool) -> tuple[set[Any], set[Any]]:
-    """Base keys and (base key, framework) groups holding more than one step."""
+def _duplicates(steps: list[_Step], legacy: bool) -> tuple[set[Any], set[Any], set[Any]]:
+    """Base keys and (base key, framework) groups holding more than one step, and groups not twin keyable."""
     bases = Counter(s.base(legacy) for s in steps)
     groups = Counter((s.base(legacy), s.framework) for s in steps)
-    return {k for k, n in bases.items() if n > 1}, {k for k, n in groups.items() if n > 1}
+    twins = Counter((s.base(legacy), s.framework, s.twin) for s in steps if s.twin is not None)
+    untwinned = {
+        (s.base(legacy), s.framework)
+        for s in steps
+        if s.twin is None or twins[(s.base(legacy), s.framework, s.twin)] > 1
+    }
+    return {k for k, n in bases.items() if n > 1}, {k for k, n in groups.items() if n > 1}, untwinned
 
 
-def _keyed(steps: list[_Step], legacy: bool, bases: set[Any], groups: set[Any]) -> dict[_StepKey, _Step]:
+def _keyed(
+    steps: list[_Step], legacy: bool, bases: set[Any], groups: set[Any], twinned: set[Any]
+) -> dict[_StepKey, _Step]:
     keyed: dict[_StepKey, _Step] = {}
     seen: Counter[Any] = Counter()
     for step in steps:
         base = step.base(legacy)
         if base not in bases:
-            key = (*base, "", 0)
-            keyed[key] = step
+            keyed[(*base, "", 0)] = step
             continue
         group = (base, step.framework)
         seen[group] += 1
-        key = (*base, step.framework, seen[group] if group in groups else 0)
-        keyed[key] = step
+        if group in twinned and step.twin is not None:
+            keyed[(*base, step.framework, step.twin)] = step
+        else:
+            keyed[(*base, step.framework, seen[group] if group in groups else 0)] = step
     return keyed
 
 
 def _key_both(a: list[_Step], b: list[_Step]) -> tuple[dict[_StepKey, _Step], dict[_StepKey, _Step]]:
     legacy = any(s.declared for s in a) != any(s.declared for s in b)
-    (bases_a, groups_a), (bases_b, groups_b) = _duplicates(a, legacy), _duplicates(b, legacy)
+    (bases_a, groups_a, untwinned_a), (bases_b, groups_b, untwinned_b) = _duplicates(a, legacy), _duplicates(b, legacy)
     bases, groups = bases_a | bases_b, groups_a | groups_b
-    return _keyed(a, legacy, bases, groups), _keyed(b, legacy, bases, groups)
+    twinned = groups - (untwinned_a | untwinned_b)
+    return _keyed(a, legacy, bases, groups, twinned), _keyed(b, legacy, bases, groups, twinned)
 
 
 def _label(key: _StepKey) -> str:
@@ -267,6 +279,8 @@ def _label(key: _StepKey) -> str:
     label = f"{job} [{'unkeyed' if names is None else ','.join(names)}]"
     if framework:
         label += f" <{framework}>"
+    if isinstance(ordinal, str):
+        return label + f" twin {ordinal}"
     return label + (f" #{ordinal}" if ordinal else "")
 
 
