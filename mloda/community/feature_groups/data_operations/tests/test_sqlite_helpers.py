@@ -26,6 +26,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggreg
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.sqlite_window_aggregation import (
     SqliteWindowAggregation,
 )
+from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_extreme, register_instant
 from mloda.testing.feature_groups.data_operations.helpers import calculate_with
 
 UTC = timezone.utc
@@ -38,6 +39,9 @@ LATE = datetime(2024, 11, 3, 6, 10, tzinfo=UTC)
 BEFORE = datetime(2024, 11, 3, 4, 0, tzinfo=UTC)
 OTHER = datetime(2024, 11, 3, 5, 0, tzinfo=UTC)
 _MASK = ("c", "equal", "X")
+NAIVE = pa.timestamp("us")
+# source -> the arrow type of the min/max source column: a zoned timestamp and a naive one.
+SOURCE_TYPES: dict[str, pa.DataType] = {"zoned": NEW_YORK, "naive": NAIVE}
 
 # (g, c, v): the plain table has an all-NULL group b; the masked one hides the rows that would win and fills b.
 PLAIN_ROWS: list[tuple[str, str, datetime | None]] = [("a", "X", LATE), ("a", "X", EARLY), ("b", "X", None)]
@@ -64,12 +68,17 @@ def _counts(rows: list[tuple[str, str, datetime | None]], masked: bool, i: int) 
     return len(_members(rows, masked, i, None))
 
 
-def _relation(rows: list[tuple[str, str, datetime | None]], order: str | None, step: timedelta) -> Any:
+def _naive(value: Any, source: str) -> Any:
+    """A naive source holds the wall clock of the UTC value; a zoned one holds it as given."""
+    return value.replace(tzinfo=None) if source == "naive" and value is not None else value
+
+
+def _relation(rows: list[tuple[str, str, Any]], order: str | None, step: timedelta, source: str = "zoned") -> Any:
     """The rows as a SqliteRelation; ``order`` is None, ``int`` or ``ts`` (a UTC column ``step`` apart)."""
     columns: dict[str, Any] = {
-        "g": pa.array([r[0] for r in rows]),
-        "c": pa.array([r[1] for r in rows]),
-        "v": pa.array([r[2] for r in rows], type=NEW_YORK),
+        "g": pa.array([r[0] for r in rows], type=pa.string()),
+        "c": pa.array([r[1] for r in rows], type=pa.string()),
+        "v": pa.array([_naive(r[2], source) for r in rows], type=SOURCE_TYPES[source]),
     }
     if order == "int":
         columns["o"] = pa.array(range(len(rows)), type=pa.int64())
@@ -105,14 +114,19 @@ KINDS: dict[str, tuple[Any, str, str | None, timedelta, int | None]] = {
 
 
 class TestSqliteTemporalExtremeAcrossDst:
-    """min and max of a New York timestamp source return the instant-earliest and latest original value."""
+    """min and max of a timestamp source return the instant-earliest and latest original value, keeping its type.
 
-    @pytest.mark.parametrize("masked", [False, True], ids=["plain", "masked"])
+    A naive timestamp has no offset, and zero rows keep the column types.
+    """
+
+    @pytest.mark.parametrize("source", list(SOURCE_TYPES))
+    @pytest.mark.parametrize("case", ["plain", "masked", "empty"])
     @pytest.mark.parametrize("agg", ["min", "max"])
     @pytest.mark.parametrize("kind", list(KINDS))
-    def test_extreme_follows_the_instant(self, kind: str, agg: str, masked: bool) -> None:
+    def test_extreme_follows_the_instant(self, kind: str, agg: str, case: str, source: str) -> None:
         implementation, template, order, step, size = KINDS[kind]
-        rows = MASKED_ROWS if masked else PLAIN_ROWS
+        masked = case == "masked"
+        rows: list[tuple[str, str, Any]] = [] if case == "empty" else (MASKED_ROWS if masked else PLAIN_ROWS)
         feature = template.format(agg=agg)
         context: dict[str, Any] = {} if kind == "scalar" else {"partition_by": ["g"]}
         if order is not None:
@@ -123,13 +137,24 @@ class TestSqliteTemporalExtremeAcrossDst:
         if kind in ("aggregation", "window"):
             # Another aggregate in the same request must not disturb the temporal one.
             specs.append((template.format(agg="count"), context))
-        result = calculate_with(implementation, _relation(rows, order, step), _feature_set(specs))
+        result = calculate_with(implementation, _relation(rows, order, step, source), _feature_set(specs))
 
-        assert result.types[result.columns.index(feature)] == NEW_YORK
+        # Every output column keeps its type: the min/max feature the source type, the kept source columns theirs.
+        expected_types = {
+            "g": pa.string(),
+            "c": pa.string(),
+            "v": SOURCE_TYPES[source],
+            "o": pa.int64() if order == "int" else UTC_TYPE,
+            feature: SOURCE_TYPES[source],
+            template.format(agg="count"): pa.int64(),
+        }
+        assert feature in result.columns
+        assert result.types == [expected_types[name] for name in result.columns]
+
         got = _column(result, feature)
         if kind == "aggregation":
             groups = _column(result, "g")
-            first = {g: [r[0] for r in rows].index(g) for g in ("a", "b")}
+            first = {g: [r[0] for r in rows].index(g) for g in dict.fromkeys(r[0] for r in rows)}
             assert dict(zip(groups, got)) == {
                 g: _extreme(agg, _members(rows, masked, i, None)) for g, i in first.items()
             }
@@ -147,8 +172,6 @@ class TestSqliteTemporalExtremeAcrossDst:
 
 
 def _extreme_of(values: list[str | None], func: str) -> str | None:
-    from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_extreme, register_instant
-
     conn = sqlite3.connect(":memory:")
     register_instant(conn)
     conn.execute("CREATE TABLE t (v TEXT)")

@@ -16,6 +16,7 @@ from mloda.testing.feature_groups.data_operations.aggregation.aggregation import
     AggregationTestBase,
 )
 from mloda.testing.feature_groups.data_operations.helpers import (
+    SAME_INSTANT_TWO_OFFSETS,
     calculate_with,
     make_feature_set,
     sqlite_raw_text_relation,
@@ -79,7 +80,7 @@ class TestSqliteAggregation(CapabilityHookTestMixin, SqliteTestMixin, Aggregatio
         ts = pa.timestamp("us", tz="UTC")
         data = sqlite_raw_text_relation(
             {
-                "k": (ts, ["2024-11-03T01:30:00-04:00", "2024-11-03T01:10:00-05:00", "2024-11-03T05:30:00+00:00"]),
+                "k": (ts, SAME_INSTANT_TWO_OFFSETS),
                 "v": (pa.int64(), [1, 10, 100]),
             }
         )

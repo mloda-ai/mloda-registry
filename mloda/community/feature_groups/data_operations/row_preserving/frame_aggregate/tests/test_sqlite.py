@@ -17,6 +17,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
     SqliteFrameAggregate,
 )
 from mloda.testing.feature_groups.data_operations.helpers import (
+    SAME_INSTANT_TWO_OFFSETS,
     calculate_with,
     make_feature_set,
     sqlite_raw_text_relation,
@@ -112,7 +113,7 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         ts = pa.timestamp("us", tz="UTC")
         data = sqlite_raw_text_relation(
             {
-                "k": (ts, ["2024-11-03T01:30:00-04:00", "2024-11-03T01:10:00-05:00", "2024-11-03T05:30:00+00:00"]),
+                "k": (ts, SAME_INSTANT_TWO_OFFSETS),
                 "ts": (ts, ["2024-11-03T10:00:00+00:00", "2024-11-03T10:00:00+00:00", "2024-11-03T10:10:00+00:00"]),
                 "value": (pa.int64(), [1, 10, 100]),
             }

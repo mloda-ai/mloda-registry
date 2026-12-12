@@ -24,6 +24,7 @@ Provides:
 - ``sqlite_string_source``: A builder of a SQLite relation with one string ``timestamp`` column.
 - ``sqlite_julian_integer_source``: A SQLite relation whose ``timestamp`` column holds a Julian day integer.
 - ``sqlite_raw_text_relation``: A SqliteRelation over raw text values with explicit type hints (mixed offsets allowed).
+- ``SAME_INSTANT_TWO_OFFSETS``: Three timestamp texts (two offsets) where the first and last name the same instant.
 """
 
 from __future__ import annotations
@@ -93,6 +94,10 @@ def masked_column(table: pa.Table, source_col: str, mask_spec: list[tuple[str, s
         mask = engine.combine(mask, getattr(engine, operator)(data, column, value))
     null_scalar = pa.scalar(None, type=table.schema.field(source_col).type)
     return pc.if_else(pa.array(mask, type=pa.bool_()), table.column(source_col), null_scalar)
+
+
+# 01:30 EDT and 05:30 UTC are one instant; 01:10 EST is 06:10 UTC.
+SAME_INSTANT_TWO_OFFSETS = ["2024-11-03T01:30:00-04:00", "2024-11-03T01:10:00-05:00", "2024-11-03T05:30:00+00:00"]
 
 
 def sqlite_raw_text_relation(columns: Mapping[str, tuple[pa.DataType, Sequence[Any]]]) -> Any:

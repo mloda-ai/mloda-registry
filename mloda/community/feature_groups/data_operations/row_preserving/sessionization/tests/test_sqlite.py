@@ -15,6 +15,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.sessionizatio
     SqliteSessionization,
 )
 from mloda.testing.feature_groups.data_operations.helpers import (
+    SAME_INSTANT_TWO_OFFSETS,
     calculate_with,
     make_feature_set,
     sqlite_raw_text_relation,
@@ -78,7 +79,7 @@ class TestSqliteSessionization(SqliteTestMixin, SessionizationTestBase):
         ts = pa.timestamp("us", tz="UTC")
         data = sqlite_raw_text_relation(
             {
-                "p": (ts, ["2024-11-03T01:30:00-04:00", "2024-11-03T01:10:00-05:00", "2024-11-03T05:30:00+00:00"]),
+                "p": (ts, SAME_INSTANT_TWO_OFFSETS),
                 "ts": (ts, ["2024-11-03T10:00:00+00:00", "2024-11-03T10:00:00+00:00", "2024-11-03T10:10:00+00:00"]),
             }
         )
