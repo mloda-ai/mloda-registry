@@ -85,4 +85,4 @@ grouped = [
 grouped_result = mloda.run_all(grouped, compute_frameworks=["PandasDataFrame"], api_data={"Src": data})
 ```
 
-Each feature name resolves to one of the built-in data-operation feature groups. The `partition_by` option is consumed by the base class; no framework-specific code runs in user space. Aggregations with a different `partition_by` need separate `run_all` calls. The `sum_agg` feature sets `allow_variants: "nan_as_null"` in its group options because Pandas cannot tell NaN from null; without it Pandas is not a candidate for that feature (see [known divergences](known-divergences.md)).
+Each feature name resolves to one of the built-in data-operation feature groups. The `partition_by` option is consumed by the base class; no framework-specific code runs in user space. Aggregations with a different `partition_by` compute in separate calls of one run, each in its own result frame. The `sum_agg` feature sets `allow_variants: "nan_as_null"` in its group options because Pandas cannot tell NaN from null; without it Pandas is not a candidate for that feature (see [known divergences](known-divergences.md)).

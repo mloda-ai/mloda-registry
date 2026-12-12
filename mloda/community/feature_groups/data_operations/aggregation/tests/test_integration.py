@@ -182,8 +182,8 @@ class TestIntegrationAdditionalAggTypes:
 
     Aggregation reduces rows. Several aggregations with the same ``partition_by``
     can share one run_all call (they are computed together into one result);
-    aggregations with different ``partition_by`` need separate run_all calls
-    (mloda cannot merge different row-count outputs without explicit Links).
+    aggregations with different ``partition_by`` compute in their own call and
+    result frame.
     """
 
     def test_min_agg_through_pipeline(self) -> None:
@@ -402,9 +402,10 @@ class TestIntegrationMultipleFeatures:
     """Test multiple aggregation features, in separate pipeline runs and in one run.
 
     Features that share partition_by are aggregated together from the original
-    input in a single run_all call, giving one result table. Features may also
-    be requested in separate run_all calls. These tests verify that different
-    aggregation types produce consistent, correct results from the
+    input in a single run_all call, giving one result table. Features with a
+    different partition_by compute in their own call, one result frame each.
+    Features may also be requested in separate run_all calls. These tests verify
+    that different aggregation types produce consistent, correct results from the
     same source data either way.
     """
 
@@ -656,3 +657,38 @@ class TestIntegrationMultipleFeatures:
                     found[name] = sorted(frame[name].tolist())
         assert found["value_int__median_agg"] == sorted([5.0, 50.0, 15.0, -10.0])
         assert found["value_int__max_agg"] == sorted(EXPECTED_MAX_BY_REGION.values())
+
+    @pytest.mark.parametrize(
+        "requests, expected",
+        [
+            pytest.param(
+                [("value_int__sum_agg", ["region"]), ("value_int__max_agg", ["category"])],
+                # By category on the canonical rows: X=[10,0,None,60,15,-10], Y=[-5,20,50,15,40], None=[30].
+                {
+                    "value_int__sum_agg": [sorted(EXPECTED_SUM_BY_REGION.values())],
+                    "value_int__max_agg": [[30, 50, 60]],
+                },
+                id="different_names",
+            ),
+            pytest.param(
+                [("value_int__sum_agg", ["region"]), ("value_int__sum_agg", ["category"])],
+                # Sums by category: X=75, Y=120, None=30.
+                {"value_int__sum_agg": [[30, 75, 120], sorted(EXPECTED_SUM_BY_REGION.values())]},
+                id="same_name",
+            ),
+        ],
+    )
+    def test_different_partition_by_computes_in_separate_frames(
+        self, requests: list[tuple[str, list[str]]], expected: dict[str, list[list[Any]]]
+    ) -> None:
+        """Features that differ in partition_by compute in separate calls, each reduced by its own key."""
+        plugin_collector = enabled_with_implementations({PandasDataOpsTestDataCreator, AggregationFeatureGroup})
+        features = [
+            Feature(name, options=Options(group=NAN_AS_NULL, context={"partition_by": partition_by}))
+            for name, partition_by in requests
+        ]
+        results = mloda.run_all(features, compute_frameworks=[PandasDataFrame], plugin_collector=plugin_collector)
+
+        for name, frames in expected.items():
+            found = sorted(sorted(values) for values in result_column_values(results, name))
+            assert found == sorted(frames)

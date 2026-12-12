@@ -254,6 +254,12 @@ class TestPropertyMapping:
 
         assert DefaultOptionKeys.in_features in AggregationFeatureGroup.PROPERTY_MAPPING
 
+    def test_split_keys_are_exactly_partition_by(self) -> None:
+        """Only partition_by splits a run; mask stays undeclared."""
+        split_keys = {str(key) for key, spec in AggregationFeatureGroup.PROPERTY_MAPPING.items() if spec.split_key}
+
+        assert split_keys == {"partition_by"}
+
 
 class TestConfigValidation:
     """Tests for partition_by configuration validation."""
