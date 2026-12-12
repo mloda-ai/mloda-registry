@@ -12,6 +12,8 @@ from mloda.community.feature_groups.data_operations.pyarrow_helpers import (
     assert_temporal_timezone_supported,
     fixed_offset_unsupported,
 )
+from mloda.testing.feature_groups.data_operations.mixins.frameworks import PyArrowTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH
 
 NUMERIC_ZONES = ["+00:00", "+05:00", "-03:30"]
 
@@ -34,9 +36,11 @@ def test_fixed_offset_unsupported_by_zone(
     monkeypatch.setattr(pa, "cpp_version_info", SimpleNamespace(major=major))
     unsupported = numeric_fixed_offset and gate_active
     assert fixed_offset_unsupported(arrow_type) is unsupported
+    assert PyArrowTestMixin.rejects_numeric_offset_source() is gate_active
     if unsupported:
-        with pytest.raises(ValueError, match="22.0.0") as error:
+        with pytest.raises(ValueError, match=FIXED_OFFSET_MATCH) as error:
             assert_temporal_timezone_supported(arrow_type, "event_ts")
+        assert "22.0.0" in str(error.value)
         assert arrow_type.tz in str(error.value)
     else:
         assert_temporal_timezone_supported(arrow_type, "event_ts")

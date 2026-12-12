@@ -211,6 +211,13 @@ class PyArrowTestMixin(AdapterTestMixin):
 
     adapter_class = PyArrowAdapter
 
+    @classmethod
+    def rejects_numeric_offset_source(cls) -> bool:
+        """True below Arrow 22, where the PyArrow backends reject numeric fixed-offset zones up front."""
+        import pyarrow as pa
+
+        return bool(pa.cpp_version_info.major < 22)
+
     def get_expected_type(self) -> Any:
         import pyarrow as pa
 

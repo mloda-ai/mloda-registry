@@ -18,6 +18,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.time_bucketiz
     PyArrowTimeBucketization,
 )
 from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH
 
 
 @pytest.mark.parametrize(
@@ -59,7 +60,7 @@ def test_temporal_timezone_support(
     features = make_feature_set(feature)
 
     if fixed_offset_unsupported(timestamp_type):
-        with pytest.raises(ValueError, match=r"(?i)fixed.offset") as error:
+        with pytest.raises(ValueError, match=FIXED_OFFSET_MATCH) as error:
             calculate_with(implementation, table, features)
         assert "22.0.0" in str(error.value)
         assert zone is not None
@@ -94,8 +95,9 @@ def test_resample_timezone_support(monkeypatch: pytest.MonkeyPatch, major: int |
     features = make_feature_set("value__resample_1_hour_sum", time_column="ts")
 
     if fixed_offset_unsupported(timestamp_type):
-        with pytest.raises(ValueError, match="22.0.0") as error:
+        with pytest.raises(ValueError, match=FIXED_OFFSET_MATCH) as error:
             calculate_with(PyArrowResample, table, features)
+        assert "22.0.0" in str(error.value)
         assert zone is not None
         assert zone in str(error.value)
         return

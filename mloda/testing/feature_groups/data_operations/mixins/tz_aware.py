@@ -20,6 +20,9 @@ from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import Pinn
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow
 from mloda.testing.typed_data import TypedTestData
 
+# Matches the up-front PyArrow < 22 rejection message.
+FIXED_OFFSET_MATCH = r"(?i)fixed.offset"
+
 
 class TzAwareSourceTestMixin(DataOpsTestBase):
     """Flags for a backend's handling of a tz-aware source column, and the check that a UTC reader declares a GAP."""
@@ -62,5 +65,5 @@ class TzAwarePinningTestMixin(TzAwareSourceTestMixin, PinnedRowTestMixin):
         """A numeric fixed-offset row on a rejecting backend must raise up front instead of computing."""
         values = next(iter(row.inputs.values()))[1]
         if self.rejects_numeric_offset_source() and has_numeric_fixed_offset(values):
-            return r"(?i)fixed.offset"
+            return FIXED_OFFSET_MATCH
         return super().rejection_match(row)
