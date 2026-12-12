@@ -134,6 +134,46 @@ def run_two_features(
     raise AssertionError(f"No result table with {column_name} found")
 
 
+# Module-level so MULTIPROCESSING can pickle it by path.
+class MlodaTestingTwinPlusN(FeatureGroup):
+    """Adds the integer option `n` to `value_int`, null-safe; requested twice, it yields two twin features."""
+
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
+        return {Feature("value_int", forward_group=False)}
+
+    @classmethod
+    def compute_framework_rule(cls) -> set[type[ComputeFramework]]:
+        return {PyArrowTable}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        n = features.get_options_key("n")
+        values = data["value_int"].to_pylist()
+        return {cls.get_class_name(): [None if v is None else v + n for v in values]}
+
+
+def run_twin_features(
+    *extenders: Extender,
+    parallelization_modes: set[ParallelizationMode] | None = None,
+    flight_server: Any | None = None,
+) -> list[Any]:
+    """Run MlodaTestingTwinPlusN twice, under group options n=1 and n=2; return the result tables.
+    Optional parallelization_modes and flight_server forward straight to mloda.run_all."""
+    feature_group = MlodaTestingTwinPlusN
+    name = feature_group.get_class_name()
+    plugin_collector = PluginCollector.enabled_feature_groups({PyArrowDataOpsTestDataCreator, feature_group})
+    return list(
+        mloda.run_all(
+            [Feature(name, options=Options(group={"n": 1})), Feature(name, options=Options(group={"n": 2}))],
+            compute_frameworks=[PyArrowTable],
+            plugin_collector=plugin_collector,
+            function_extender=set(extenders),
+            parallelization_modes=parallelization_modes or {ParallelizationMode.SYNC},
+            flight_server=flight_server,
+        )
+    )
+
+
 class _JoinSource:
     """Plain mixin (not a FeatureGroup) serving `_columns` as a PyArrow source indexed on `_index_column`."""
 

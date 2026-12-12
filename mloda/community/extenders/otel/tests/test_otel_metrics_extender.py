@@ -57,7 +57,7 @@ from mloda.testing.extenders.otel import (
     metric_names,
     single_span,
 )
-from mloda.testing.extenders.runners import expected_value_int, run_value_int
+from mloda.testing.extenders.runners import expected_value_int, run_twin_features, run_value_int
 
 _RUN_DURATION = "mloda.run.duration"
 _STEP_DURATION = "mloda.step.duration"
@@ -296,6 +296,7 @@ class TestOtelMetricsExtenderConstructorOptions:
             "meter_provider",
             "use_sdk_defaults",
             "record_result_attributes",
+            "record_option_hashes",
         ]
 
     def test_defaults_match_otel_extender_priority_and_close_timeout(self) -> None:
@@ -305,6 +306,7 @@ class TestOtelMetricsExtenderConstructorOptions:
         assert otel.raise_on_error is False
         assert otel.use_sdk_defaults is False
         assert otel.record_result_attributes is False
+        assert otel.record_option_hashes is False
 
 
 class TestOtelMetricsExtenderPickling:
@@ -315,6 +317,14 @@ class TestOtelMetricsExtenderPickling:
         copy = pickle.loads(pickle.dumps(otel))  # nosec
 
         assert copy.record_result_attributes is enabled
+
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_record_option_hashes_option_survives_pickling(self, enabled: bool) -> None:
+        otel = OtelMetricsExtender(meter_provider=metrics.NoOpMeterProvider(), record_option_hashes=enabled)
+
+        copy = pickle.loads(pickle.dumps(otel))  # nosec
+
+        assert copy.record_option_hashes is enabled
 
     def test_unpicklable_meter_provider_is_dropped_with_the_documented_warning(
         self, metric_capture: tuple[MeterProvider, InMemoryMetricReader], caplog: pytest.LogCaptureFixture
@@ -590,6 +600,61 @@ class TestOtelMetricsExtenderMetrics:
         assert point.attributes["mloda.operation.name"] == "calculate"
         assert _points(reader, _ROWS_IN) == []
         assert _points(reader, _ROWS_OUT) == []
+
+    def test_twin_key_attribute_rides_every_step_metric_when_the_switch_is_on(
+        self, metric_capture: tuple[MeterProvider, InMemoryMetricReader]
+    ) -> None:
+        provider, reader = metric_capture
+        context = make_hook_context(
+            rows_in=3,
+            rows_out=2,
+            failed_rows=(FailedRows("G", "price", (1,), "parse_error"),),
+            twin_key="0123456789ab",
+        )
+
+        _call_once(OtelMetricsExtender(meter_provider=provider, record_option_hashes=True), context)
+
+        for name in (_STEP_DURATION, _ROWS_IN, _ROWS_OUT, _FAILED_ROWS):
+            assert _single_point(reader, name).attributes["mloda.step.twin_key"] == "0123456789ab", name
+
+    def test_twin_key_attribute_rides_the_failed_step_duration_when_the_switch_is_on(
+        self, metric_capture: tuple[MeterProvider, InMemoryMetricReader]
+    ) -> None:
+        provider, reader = metric_capture
+
+        _failing_step(
+            OtelMetricsExtender(meter_provider=provider, record_option_hashes=True),
+            _StepBoom("boom"),
+            make_hook_context(twin_key="0123456789ab"),
+        )
+
+        point = _single_point(reader, _STEP_DURATION)
+        assert point.attributes["mloda.step.twin_key"] == "0123456789ab"
+        assert point.attributes["error.type"] == _failure_type(_StepBoom)
+
+    @pytest.mark.parametrize(
+        ("record_option_hashes", "twin_key"),
+        [(False, "0123456789ab"), (True, None)],
+        ids=["switch_off", "key_none"],
+    )
+    def test_twin_key_attribute_is_absent_when_off_or_none(
+        self,
+        metric_capture: tuple[MeterProvider, InMemoryMetricReader],
+        record_option_hashes: bool,
+        twin_key: str | None,
+    ) -> None:
+        provider, reader = metric_capture
+        context = make_hook_context(
+            rows_in=3,
+            rows_out=2,
+            failed_rows=(FailedRows("G", "price", (1,), "parse_error"),),
+            twin_key=twin_key,
+        )
+
+        _call_once(OtelMetricsExtender(meter_provider=provider, record_option_hashes=record_option_hashes), context)
+
+        for name in (_STEP_DURATION, _ROWS_IN, _ROWS_OUT, _FAILED_ROWS):
+            assert "mloda.step.twin_key" not in _single_point(reader, name).attributes, name
 
     def test_base_exception_is_counted_and_propagates(
         self, metric_capture: tuple[MeterProvider, InMemoryMetricReader]
@@ -1131,6 +1196,24 @@ class TestOtelMetricsExtenderRunAll:
         assert any(point.attributes["mloda.operation.name"] == "calculate" for point in durations), durations
         run_points = _points(reader, _RUN_DURATION)
         assert [point.attributes["mloda.run.status"] for point in run_points] == ["succeeded"]
+
+    @pytest.mark.parametrize(("record_option_hashes", "series"), [(True, 2), (False, 1)])
+    def test_run_all_twins_split_the_calculate_step_duration_only_when_the_switch_is_on(
+        self, metric_capture: tuple[MeterProvider, InMemoryMetricReader], record_option_hashes: bool, series: int
+    ) -> None:
+        meter_provider, reader = metric_capture
+
+        run_twin_features(OtelMetricsExtender(meter_provider=meter_provider, record_option_hashes=record_option_hashes))
+
+        calculate = [
+            point
+            for point in _points(reader, _STEP_DURATION)
+            if point.attributes["mloda.operation.name"] == "calculate"
+            and point.attributes["mloda.feature_group.name"].endswith("MlodaTestingTwinPlusN")
+        ]
+        assert len(calculate) == series, calculate
+        if record_option_hashes:
+            assert len({point.attributes["mloda.step.twin_key"] for point in calculate}) == 2
 
     def test_run_all_with_both_extenders_produces_spans_and_metrics(
         self,

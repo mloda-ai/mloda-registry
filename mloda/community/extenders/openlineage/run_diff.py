@@ -321,6 +321,12 @@ def diff_run_events(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> RunDiff
         before, after = _first(root_events_a, facet, name), _first(root_events_b, facet, name)
         if before != after:
             changes.append(Change(None, field, before, after))
+    content_a, content_b = (
+        _first(root_events_a, "mlodaPlan", "contentHash"),
+        _first(root_events_b, "mlodaPlan", "contentHash"),
+    )
+    if content_a is not None and content_b is not None and content_a != content_b:
+        changes.append(Change(None, "contentHash", content_a, content_b))
 
     steps_a, steps_b = _key_both(_steps(a, roots_a), _steps(b, roots_b))
     for key, step_a in steps_a.items():

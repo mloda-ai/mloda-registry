@@ -100,11 +100,13 @@ from mloda.testing.extenders.contract import ExtenderContractTestMixin
 from mloda.testing.extenders.hook_context import make_hook_context
 from mloda.testing.extenders.runners import (
     CountingExtender,
+    MlodaTestingTwinPlusN,
     expected_value_int,
     prepare_csv_feature,
     prepare_value_int,
     run_credentialed_source_feature,
     run_csv_feature,
+    run_twin_features,
     run_value_int,
     write_csv,
 )
@@ -1986,6 +1988,66 @@ class TestAuditExtenderStructureHash:
         _calculate_in_run(copy, _RUN_UUID, self._CONTEXT_HASH)
 
         assert copy.sink.records[0]["structure_hash"] == self._CONTEXT_HASH
+
+    @pytest.mark.parametrize("record_option_hashes", [True, False], ids=["switch_on", "switch_off"])
+    def test_a_record_carries_the_twin_key_and_content_hash_of_the_hook_context_only_when_the_switch_is_on(
+        self, record_option_hashes: bool
+    ) -> None:
+        sink = InMemoryAuditSink()
+        extender = AuditExtender(sink=sink, record_option_hashes=record_option_hashes)
+
+        with make_hook_context(twin_key="0123456789ab", content_hash=self._CONTEXT_HASH).activate():
+            extender(lambda: None)
+
+        record = sink.records[0]
+        if record_option_hashes:
+            assert record["twin_key"] == "0123456789ab"
+            assert record["content_hash"] == self._CONTEXT_HASH
+            assert set(record) == _EXPECTED_RECORD_KEYS | {"twin_key", "content_hash"}
+        else:
+            assert set(record) == _EXPECTED_RECORD_KEYS
+
+    def test_a_plan_time_match_record_has_no_twin_key_and_no_content_hash(self) -> None:
+        sink = InMemoryAuditSink()
+        extender = AuditExtender(sink=sink, record_option_hashes=True)
+
+        with make_hook_context(
+            hook=ExtenderHook.FEATURE_GROUP_MATCHED,
+            feature_group_class=None,
+            feature_group_version=None,
+            compute_framework_name=None,
+        ).activate():
+            extender(lambda: None)
+
+        assert sink.records[0]["hook"] == "FEATURE_GROUP_MATCHED"
+        assert sink.records[0]["twin_key"] is None
+        assert sink.records[0]["content_hash"] is None
+
+    def test_the_run_start_refusal_record_has_no_twin_key_and_the_run_context_content_hash(self) -> None:
+        sink = InMemoryAuditSink()
+        extender = AuditExtender(sink=sink, fail_closed=True, record_option_hashes=True)
+        run = RunContext(
+            run_id="run-1", plan_id="plan-1", project_id="p", principal="svc", content_hash=self._CONTEXT_HASH
+        )
+
+        with pytest.raises(IdentityRequiredError):
+            extender.on_run_start(run, _plan_ctx(), ())
+
+        assert sink.records[0]["hook"] == "RUN_START"
+        assert sink.records[0]["twin_key"] is None
+        assert sink.records[0]["content_hash"] == self._CONTEXT_HASH
+
+    def test_a_pickled_copy_still_stamps_the_twin_key_and_content_hash(self) -> None:
+        sink = InMemoryAuditSink()
+        extender = AuditExtender(sink=sink, record_option_hashes=True)
+
+        copy = pickle.loads(pickle.dumps(extender))  # nosec
+        with make_hook_context(twin_key="0123456789ab", content_hash=self._CONTEXT_HASH).activate():
+            copy(lambda: None)
+
+        assert copy.record_option_hashes is True
+        assert copy.sink.records[0]["twin_key"] == "0123456789ab"
+        assert copy.sink.records[0]["content_hash"] == self._CONTEXT_HASH
 
     @pytest.mark.parametrize(
         ("plan_hash", "run_hash", "expected"),
@@ -4902,6 +4964,37 @@ class TestAuditExtenderRunAll:
             assert record["policy_version"] == extender.policy_version
             assert record["run_id"] is not None
             assert record["hook"] == ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE.name
+
+    @pytest.mark.parametrize(
+        "mode", [ParallelizationMode.SYNC, ParallelizationMode.THREADING, ParallelizationMode.MULTIPROCESSING]
+    )
+    def test_run_all_twins_write_distinct_twin_keys_and_share_one_content_hash(
+        self, mode: ParallelizationMode, tmp_path: Path, request: pytest.FixtureRequest
+    ) -> None:
+        audit_path = tmp_path / "audit.ndjson"
+        # Only MULTIPROCESSING needs the flight_server fixture.
+        flight_server = (
+            request.getfixturevalue("flight_server") if mode == ParallelizationMode.MULTIPROCESSING else None
+        )
+
+        run_twin_features(
+            AuditExtender(sink=NdjsonAuditSink(audit_path), record_option_hashes=True),
+            parallelization_modes={mode},
+            flight_server=flight_server,
+        )
+
+        sink_records = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+        twins = [
+            r
+            for r in sink_records
+            if r["hook"] == ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE.name
+            and r["feature_group_class"] == _qualname(MlodaTestingTwinPlusN)
+        ]
+        assert len(twins) == 2, sink_records
+        assert None not in {r["twin_key"] for r in twins}
+        assert len({r["twin_key"] for r in twins}) == 2
+        assert len({r["content_hash"] for r in twins}) == 1
+        assert twins[0]["content_hash"]
 
     @pytest.mark.parametrize(
         "mode", [ParallelizationMode.SYNC, ParallelizationMode.THREADING, ParallelizationMode.MULTIPROCESSING]
