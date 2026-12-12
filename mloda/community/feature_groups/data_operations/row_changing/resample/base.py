@@ -83,7 +83,7 @@ RESAMPLE_AGGS: dict[str, str] = {
 RESAMPLE_UNITS: dict[str, str] = {
     "minute": "Minute-aligned buckets (sub-day, fixed length)",
     "hour": "Hour-aligned buckets (sub-day, fixed length)",
-    "day": "Day-aligned buckets (calendar day, midnight UTC)",
+    "day": "Day-aligned buckets (calendar day on the column's own wall clock)",
 }
 
 

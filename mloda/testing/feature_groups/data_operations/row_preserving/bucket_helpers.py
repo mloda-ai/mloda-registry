@@ -101,10 +101,9 @@ def bucket_timestamp(value: datetime, op: str, n: int, unit: str, zone: tzinfo |
     upper_i = localize(upper_w, zone, DEFAULT_TIME_RULE, source_offset=offset)
     if op == "floor":
         return floor_i
+    floor_utc = floor_i.astimezone(UTC)
+    local_utc = local.astimezone(UTC)
     if op == "ceil":
-        return floor_i if floor_i == local and unit in _UNIT_MICROS else upper_i
-    return (
-        upper_i
-        if 2 * (local - floor_i.astimezone(UTC)) >= upper_i.astimezone(UTC) - floor_i.astimezone(UTC)
-        else floor_i
-    )
+        return floor_i if floor_utc == local_utc and unit in _UNIT_MICROS else upper_i
+    upper_utc = upper_i.astimezone(UTC)
+    return upper_i if 2 * (local_utc - floor_utc) >= upper_utc - floor_utc else floor_i

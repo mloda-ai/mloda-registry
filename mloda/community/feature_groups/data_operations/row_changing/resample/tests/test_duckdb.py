@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -130,8 +130,6 @@ class TestDuckdbResampleDstZone:
     """A 1_day bucket on a DST zone starts at local midnight and is labelled in the zone."""
 
     def test_resample_1_day_keys_on_local_midnight(self) -> None:
-        from datetime import timedelta
-
         import pyarrow as pa
 
         from mloda.testing.feature_groups.data_operations.mixins.frameworks import pin_connection_utc_via_core

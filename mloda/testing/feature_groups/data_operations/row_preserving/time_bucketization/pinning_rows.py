@@ -54,6 +54,7 @@ _MINUS_3_30 = timezone(timedelta(hours=-3, minutes=-30))
 _NEW_YORK = ZoneInfo("America/New_York")
 _BERLIN = ZoneInfo("Europe/Berlin")
 _KOLKATA = ZoneInfo("Asia/Kolkata")
+_SYDNEY = ZoneInfo("Australia/Sydney")
 
 _Pair = tuple[datetime | None, datetime | None]
 
@@ -101,6 +102,10 @@ def _be(*fields: int) -> datetime:
 
 def _in(*fields: int) -> datetime:
     return _at(_KOLKATA, *fields)
+
+
+def _sy(*fields: int) -> datetime:
+    return _at(_SYDNEY, *fields)
 
 
 def _row(case: str, token: str, pairs: Sequence[_Pair], data_type: DataType = _NAIVE) -> PinningRow:
@@ -557,5 +562,19 @@ TIME_BUCKETIZATION_PINNING = PinningTable(
             _AWARE,
         ),
         _row("dst", "floor_1_hour", [(_in(2024, 1, 1, 10, 45), _in(2024, 1, 1, 10))], _AWARE),
+        _row("dst", "ceil_1_week", [(_be(2023, 3, 23, 11, 30), _be(2023, 3, 27))], _AWARE),
+        _row(
+            "dst",
+            "round_1_week",
+            [(_be(2023, 3, 23, 11, 29), _be(2023, 3, 20)), (_be(2023, 3, 23, 11, 30), _be(2023, 3, 27))],
+            _AWARE,
+        ),
+        _row("dst", "ceil_1_week", [(_be(2023, 10, 26, 11, 30), _be(2023, 10, 30))], _AWARE),
+        _row(
+            "dst",
+            "round_1_month",
+            [(_sy(2023, 4, 15, 23, 29), _sy(2023, 4, 1)), (_sy(2023, 4, 15, 23, 30), _sy(2023, 5, 1))],
+            _AWARE,
+        ),
     ),
 )
