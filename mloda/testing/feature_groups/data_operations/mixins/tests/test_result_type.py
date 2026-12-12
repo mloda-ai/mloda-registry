@@ -5,7 +5,7 @@ from __future__ import annotations
 import gc
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from mloda.provider import (
@@ -189,6 +189,7 @@ def _run(
     _Impl.__name__ = _IMPL_NAME
     if supported is not None:
         _Impl.supported = supported
+    extra: dict[str, Any] = {"in_features": [input_name]} if in_features else {}
     namespace: dict[str, Any] = {
         "implementation_class": classmethod(lambda cls, impl=_Impl: impl),
         "result_type_cases": classmethod(
@@ -199,7 +200,7 @@ def _run(
                     _CASE: make_feature_set(
                         _CASE,
                         partition_by=[partition_input] if partition_input else None,
-                        **cast(dict[str, Any], {"in_features": [input_name]} if in_features else {}),
+                        **extra,
                     )
                 }
             )

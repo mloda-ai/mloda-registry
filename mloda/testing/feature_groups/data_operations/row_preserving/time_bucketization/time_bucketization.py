@@ -278,6 +278,11 @@ class TimeBucketizationTestBase(
         return cases
 
     @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The options case reruns under a second floor size."""
+        return {"options": Options(context={"bucket_op": "floor_2_day"})}
+
+    @classmethod
     def supported_ops(cls) -> set[str]:
         """Subtypes the Implementation declares; the full set for a stub."""
         return cls.declared_supported(cls.ALL_OPS)

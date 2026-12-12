@@ -465,6 +465,11 @@ class ResampleTestBase(
         )
         return cases
 
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The options case reruns under a second count op on a wider bucket."""
+        return {"options": Options(context={"resample_op": "2_hour_count"})}
+
     _UNTYPED_RESAMPLE_AGGS = ("max", "mean", "min", "sum")
 
     @classmethod

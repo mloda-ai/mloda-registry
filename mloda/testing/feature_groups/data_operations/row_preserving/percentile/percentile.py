@@ -115,6 +115,11 @@ class PercentileTestBase(
             "options": make_feature_set("quantile", ["region"], percentile=0.5, in_features="value_int"),
         }
 
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The options case reruns under a second percentile."""
+        return {"options": Options(context={"percentile": 0.9})}
+
     # -- InputValidationTestMixin configuration ---------------------------------
 
     @classmethod

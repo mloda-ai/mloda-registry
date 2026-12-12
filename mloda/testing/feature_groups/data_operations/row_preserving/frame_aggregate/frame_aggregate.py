@@ -527,7 +527,7 @@ class FrameAggregateTestBase(
 
     @classmethod
     def result_type_twin_options(cls) -> dict[str, Options]:
-        """The time case reruns under a second time_rule (a group-only key)."""
+        """The time case reruns under a second time_rule (a group-only key), covering the in-place check since no knob moves a day window on UTC data."""
         if "time" not in cls.supported_frame_types():
             return {}
         return {"time": Options(group={TimeRule.OPTION_KEY: {"month_end": "raise"}})}

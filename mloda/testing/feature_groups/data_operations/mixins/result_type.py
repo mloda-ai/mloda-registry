@@ -109,7 +109,7 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         ]
         named: set[str] = set()
         for key, value in feature.options.context.items():
-            if str(getattr(key, "value", key)) == DefaultOptionKeys.in_features.value:
+            if str(key) == DefaultOptionKeys.in_features.value:
                 continue
             named.update(str(v) for v in (value if isinstance(value, (list, tuple, set, frozenset)) else [value]))
         sources = [col for col in inputs if col not in named]
