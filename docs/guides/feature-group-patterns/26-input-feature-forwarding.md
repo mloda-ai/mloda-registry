@@ -47,7 +47,7 @@ Set these on the `Feature(...)` you return from `input_features()`:
 | `inherit_context_keys={"tenant"}` | Pull these **context** keys from the consumer into the child's context. |
 | `split_context_keys={"top_k"}` | Split the group's calls by these **context** keys' values; forwards nothing. |
 
-`forward_group=False` combined with a non-empty `forward_group_exclude` is contradictory and raises `ValueError`.
+`forward_group=False` combined with a non-empty `forward_group_exclude` is contradictory and raises `ValueError`. It is also the only directive that stops the consumer's pushed context keys (`propagate_context_keys`, `cascade_context_keys`); `forward_group_exclude`, an allowlist and `forward_to_inputs=False` filter group keys only.
 
 ## Worked Example: A Connector Consuming a Source Feature
 
@@ -253,13 +253,15 @@ def test_consumer_hands_its_handle_to_the_input() -> None:
     assert result.frame_for("signature_ok")["signature_ok"] == [True]
 ```
 
+The same holds for `connection_handle`: when a directive keeps it off an input whose compute framework requires a connection, and the `DataAccessCollection` holds more than one connection that framework accepts, the input's connection is ambiguous and planning raises `ValueError`. Set the handle on the input in `input_features()` and keep the directive.
+
 ## Conflicts Raise, Equal Values Are a No-Op
 
 If a forwarded group key already exists on the child with a **different** value, forwarding raises `ValueError` (naming the key, both values, and the opt-out remedies). If the child already holds the **same** value, forwarding is a silent no-op. So a child may safely pre-set a key to the value the consumer would forward; it may not silently override it.
 
 ## Forwarding and Frames
 
-A forwarded group key reaches the root, so each option set gets its own root call and working frame, and the source is read once per option set. A key that does not forward (`forward_to_inputs=False`, `forward_group_exclude`, a `forward_group` allowlist without it, `forward_group=False`) stops at the consumer: the consumer's option sets share one input call and one working frame, and the source is read once. That is safe for different feature names. Twins (one name under two option sets, such as `graph_rag_answer` with two `top_k` values above) would write one column into that working frame; see [Which Features Share a Working Frame](12-calculate-feature.md#which-features-share-a-working-frame).
+A forwarded group key reaches the root, so each option set gets its own root call and working frame, and the source is read once per option set. A key that does not forward (`forward_to_inputs=False`, `forward_group_exclude`, a `forward_group` allowlist without it, `forward_group=False`) stops at the consumer: the consumer's option sets share one input call, and the source is read once. Twins (one name under two option sets, such as `graph_rag_answer` with two `top_k` values above) fork at the consumer, each into its own working frame seeded from the input's; a feature that reads both twins raises `ColumnCollisionError`. See [Which Features Share a Working Frame](12-calculate-feature.md#which-features-share-a-working-frame).
 
 ## Caveat: Bare-String Children Cannot Carry Directives
 
