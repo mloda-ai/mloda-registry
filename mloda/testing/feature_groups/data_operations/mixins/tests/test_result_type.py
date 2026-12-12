@@ -29,7 +29,11 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     SqliteComputedColumnTestMixin,
     SqliteTestMixin,
 )
-from mloda.testing.feature_groups.data_operations.mixins.result_type import KnownFinding, ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import (
+    KnownFinding,
+    ResultTypeTestMixin,
+    name_bound_case_ids,
+)
 from mloda.testing.feature_groups.data_operations.mixins.tests.test_frameworks import _StubTeardownBase
 from mloda.testing.typed_data import TypedTestData
 
@@ -524,12 +528,20 @@ class TestHookContract:
         assert "remove" in outcome.message
         assert "result_type_twin_free_ids" in outcome.message
 
-    def test_framework_without_seed_frame_does_not_fail_a_case_that_is_not_opted_out(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("twin_free_ids", [frozenset(), frozenset({_CASE})], ids=["not_opted_out", "opted_out"])
+    def test_framework_without_seed_frame_passes_with_or_without_opt_out(
+        self, monkeypatch: pytest.MonkeyPatch, twin_free_ids: frozenset[str]
     ) -> None:
         framework_class = PyArrowTestMixin.adapter_class().compute_framework()
         monkeypatch.setattr(framework_class, "seed_frame", classmethod(lambda cls, data: None))
-        assert _run("pyarrow", twin_free_ids=frozenset()).state == "passed"
+        assert _run("pyarrow", twin_free_ids=twin_free_ids).state == "passed"
+
+    def test_name_bound_case_ids_returns_the_cases_without_in_features(self) -> None:
+        cases = {
+            "with_source": make_feature_set("with_source", in_features="value_int"),
+            "name_bound": make_feature_set("name_bound"),
+        }
+        assert name_bound_case_ids(cases) == frozenset({"name_bound"})
 
 
 class TestSupportAndVariants:
