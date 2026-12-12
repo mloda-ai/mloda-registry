@@ -70,6 +70,7 @@ WAY_3_MODULE = "guide_28_way_3"
 TEST_HEADING = "\n## Test\n"
 FRAMEWORK_SPECIFIC_GUIDE = REPO_ROOT / "docs" / "guides" / "feature-group-patterns" / "09-framework-specific.md"
 TESTING_GUIDE = REPO_ROOT / "docs" / "guides" / "feature-group-patterns" / "10-testing-guide.md"
+CFW_TESTING_GUIDE = REPO_ROOT / "docs" / "guides" / "compute-framework-patterns" / "09-testing-guide.md"
 INPUT_DATA_READERS_GUIDE = REPO_ROOT / "docs" / "guides" / "feature-group-patterns" / "27-input-data-readers.md"
 REFERENCE_CONTRACT_HEADING = "## Reference Contract and Divergence"
 REFERENCE_CONTRACT_MODULE = "guide_09_reference_contract"
@@ -552,6 +553,8 @@ def test_conformance_section_test_passes_against_the_operation_group_example(tmp
         (TESTING_GUIDE, "mloda.testing.time_rule", ("assert_time_rule",)),
         (TESTING_GUIDE, "mloda.testing.compute_framework.time_window_suite", ("TimeWindowRuleSuite",)),
         (BACKEND_FAMILIES_GUIDE, "mloda.testing.subclass_scope", ("assert_sibling_scope",)),
+        (CFW_TESTING_GUIDE, "mloda.testing.compute_framework.frame_suite", ("SeedSuite",)),
+        (CFW_TESTING_GUIDE, "mloda.testing.compute_framework_shape", ("serves_seed",)),
         (
             TESTING_GUIDE,
             "mloda.testing.import_isolation",
@@ -592,6 +595,8 @@ def test_conformance_section_test_passes_against_the_operation_group_example(tmp
         "testing-time-rule",
         "testing-time-window-suite",
         "backend-families-sibling-scope",
+        "cfw-testing-seed-suite",
+        "cfw-testing-serves-seed",
         "testing-import-isolation",
         "readers-column-discovery",
         "readers-loads-into-framework",

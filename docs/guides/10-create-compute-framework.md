@@ -51,6 +51,10 @@ Q12: Need to map a native column type (e.g. pandas dtype, Arrow type) to mloda's
 
 Every pattern, with links: [Compute framework patterns index](compute-framework-patterns/index.md).
 
-## Timezone Validation (Opt-In)
+## Column Classifier
 
-Timezone guard for merge and filter engines: see [06-merge-engine](compute-framework-patterns/06-merge-engine.md#timezone-validation-opt-in).
+Set one `column_classifier` on the framework and its merge and filter engines: see [06-merge-engine](compute-framework-patterns/06-merge-engine.md#column-classifier).
+
+## Seed Frame
+
+A row-replacing step (`replaces_rows()`), a filter-owned step or a forked twin gets its own frame from the classmethod `seed_frame(data)`. Override it to return a frame that shares data with `data` but is isolated from later changes on either side, with the source's rows in their order; mutable objects held in cells may stay shared. An immutable native frame can return `data`. The default `None` hands the step the source itself; same-group twins that collide on one frame then cannot be forked and are refused. `SeedSuite` checks the contract ([testing guide](compute-framework-patterns/09-testing-guide.md#hosts)); full text: [compute framework integration](https://mloda-ai.github.io/mloda/in_depth/compute-framework-integration/).

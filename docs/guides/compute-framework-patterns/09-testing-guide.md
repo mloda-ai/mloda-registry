@@ -90,21 +90,23 @@ A host subclasses a suite and sets `adapter_class`; the suites share the typed h
 | `MaskEngineSuite` | `mask` | `evaluate_mask`, `is_boolean_mask`, `select_rows` |
 | `SqlMaskEngineSuite` | `mask`, engine returns SQL conditions | `evaluate_mask`, `select_rows` |
 | `MergeEngineSuite` | `merge` | `adapter_class` |
-| `AsofMergeEngineSuite` | `asof merge`, the merge engine overrides `merge_asof` | `adapter_class` |
+| `AsofMergeEngineSuite` | `asof merge`, the merge engine overrides `_merge_asof` | `adapter_class` |
 | `EmptyResultSuite`, `AppendColumnsSuite` | `empty result`, `append columns`, always | `adapter_class` (`AppendColumnsSuite`: `single_column`, `joined_frame` where lazy) |
+| `SeedSuite` | `seed`, the framework overrides `seed_frame` | `adapter_class`, `change_in_place` |
 | `DtypeExtractionSuite`, `DataTypeValidatorSuite` | `dtype extraction`, `datatype validator`, always | `adapter_class` |
 | `OutputSchemaSuite` | `output schema`, always | `adapter_class` |
 | `RelationSuite`, `SqlRelationWindowSuite` | `sql_relation`, the adapter has `sql_relation=True` | `adapter_class` (`raw_projection` if the relation has no `select(_raw_sql=...)`) |
 | `ConnectionPickSuite` | `connection`, the framework overrides `_connection_matches` | `adapter_class` |
 | `ConnectionEndToEndSuite` | `connection`, as above | `destination_fg_class`, `extract_doubled`, `double_relation` |
-| `RunAllSuite` family: `EmptyResultRunAllSuite`, `SiblingDictRunAllSuite`, `MissingColumnRunAllSuite`, `AsofRunAllSuite` | run-all, always (`AsofRunAllSuite` only with `merge_asof`) | `adapter_class` (`MissingColumnRunAllSuite`: `undeclared_reads`) |
+| `RunAllSuite` family: `EmptyResultRunAllSuite`, `SiblingDictRunAllSuite`, `MissingColumnRunAllSuite`, `AsofRunAllSuite` | run-all, always (`AsofRunAllSuite` only with `_merge_asof`) | `adapter_class` (`MissingColumnRunAllSuite`: `undeclared_reads`) |
 
-Import each suite from its module: `filter_suite`, `mask_suite`, `merge_suite`, `frame_suite`, `dtype_suite`, `output_schema_suite`, `relation_suite`, `connection_suite`, `run_all_suite`, all under `mloda.testing.compute_framework`. Hook signatures take the adapter first, for example `evaluate_mask(self, adapter, mask, data) -> list[bool]`. Other optional hooks: `arrow_types(name)`, `per_filter_frame`, `apply_filters_names`, `decimal_dtype` (filter), `empty_schema_frame` (output schema), `zero_column_expectation` (empty result run-all).
+Import each suite from its module: `filter_suite`, `mask_suite`, `merge_suite`, `frame_suite` (`EmptyResultSuite`, `AppendColumnsSuite`, `SeedSuite`), `dtype_suite`, `output_schema_suite`, `relation_suite`, `connection_suite`, `run_all_suite`, all under `mloda.testing.compute_framework`. `serves_seed(MyFramework)` (`mloda.testing.compute_framework_shape`) tells whether `SeedSuite` applies. Hook signatures take the adapter first, for example `evaluate_mask(self, adapter, mask, data) -> list[bool]`. Other optional hooks: `arrow_types(name)`, `per_filter_frame`, `apply_filters_names`, `decimal_dtype` (filter), `empty_schema_frame` (output schema), `zero_column_expectation` (empty result run-all).
 
 ```py
 from typing import Any
 
 from mloda.testing.compute_framework.filter_suite import FilterEngineSuite
+from mloda.testing.compute_framework.frame_suite import SeedSuite
 from mloda.testing.compute_framework.mask_suite import MaskEngineSuite
 from mloda.testing.compute_framework.merge_suite import MergeEngineSuite
 from mloda.testing.framework_adapter import FrameworkAdapter
@@ -116,6 +118,14 @@ class TestMyFilterEngine(FilterEngineSuite):
 
 class TestMyMergeEngine(MergeEngineSuite):
     adapter_class = MyAdapter
+
+
+class TestMySeed(SeedSuite):
+    adapter_class = MyAdapter
+
+    def change_in_place(self, data: Any, column: str, values: list[Any]) -> Any:
+        data[column] = values
+        return data
 
 
 class TestMyMaskEngine(MaskEngineSuite):
@@ -135,7 +145,7 @@ class TestMyMaskEngine(MaskEngineSuite):
 
 Never emulate a missing capability in Python to pass a test. Declare it with a `Cause` (`NOT_IMPLEMENTED`, `BACKEND`, `ENVIRONMENT`, `OTHER`) and a one-line reason:
 
-- `unsupported_cases`: per-case skip, for suites that list case ids (`DataTypeValidatorSuite`). Unknown ids fail at class creation.
+- `unsupported_cases`: for suites that list case ids (the dtype, filter, merge, as-of merge and time-window suites). A declared case is not skipped: it asserts the value the host stores instead, from `stored_as` (dtype suites only; may be `None`), or else one of the host's `unsupported_error_types()` (default `TimeValueError`; override it for another error; the merge suite's `join_overflow` case uses `alignment_overflow_error_types()`). Unknown ids, and `stored_as` keys not in `unsupported_cases`, fail at class creation.
 - `switched_off`: when the host redefines, blanks or skips a contract test, map the test name to a `Cause`. An undeclared override fails at class creation.
 
 ```py
@@ -145,11 +155,13 @@ from mloda.provider import Cause
 from mloda.testing.compute_framework.dtype_suite import DataTypeValidatorSuite
 from mloda.testing.compute_framework.output_schema_suite import OutputSchemaSuite
 from mloda.testing.framework_adapter import FrameworkAdapter
+from mloda.user import DataType
 
 
 class TestMyDataTypeValidator(DataTypeValidatorSuite):
     adapter_class = MyAdapter
-    unsupported_cases = {"timestamp_s_col": (Cause.BACKEND, "no second-precision timestamp")}
+    unsupported_cases = {"uint64_col": (Cause.BACKEND, "no unsigned 64-bit integer type")}
+    stored_as = {"uint64_col": DataType.INT64}
 
 
 class TestMyOutputSchema(OutputSchemaSuite):
