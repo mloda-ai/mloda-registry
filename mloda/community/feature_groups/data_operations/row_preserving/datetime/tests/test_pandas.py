@@ -13,6 +13,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.datetime.base
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.pandas_datetime import (
     PandasDateTimeExtraction,
 )
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
     PandasTestMixin,
@@ -52,6 +53,25 @@ class TestPandasDateTimeOutputDtype:
         assert str(result[col].dtype) == "Int64"
         if values[1] is None:
             assert result[col].iloc[1] is pd.NA
+
+
+class TestPandasUntypedDateSourceRejected:
+    """An all-null or empty object column (a DATE after Arrow) has no time of day."""
+
+    @pytest.mark.parametrize("op", ["hour", "minute", "second"])
+    @pytest.mark.parametrize(
+        "arrow_column",
+        [
+            pytest.param(lambda pa: pa.array([None, None], type=pa.date32()), id="all_null_date32"),
+            pytest.param(lambda pa: pa.array([], type=pa.date32()), id="empty_date32"),
+            pytest.param(lambda pa: pa.array([None, None], type=pa.null()), id="all_null_null_type"),
+        ],
+    )
+    def test_time_of_day_op_rejected(self, op: str, arrow_column: Any) -> None:
+        pa = pytest.importorskip("pyarrow")
+        df = pa.table({"d": arrow_column(pa)}).to_pandas()
+        with pytest.raises(ValueError, match="needs a time of day"):
+            calculate_with(PandasDateTimeExtraction, df, make_feature_set(f"d__{op}"))
 
 
 class TestPandasDateTimeNoDeprecatedAccessor:

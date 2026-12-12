@@ -91,7 +91,7 @@ class DateTimeFeatureGroup(FeatureChainParserMixin, OperationFeatureGroup):
     preserved. ``dayofweek`` uses 0=Monday, 6=Sunday. Every op declares INT64. Each implementation passes
     ``compute_datetime(data, feature_name, source_col, op)`` to the group, and typed backends also pass
     ``is_date_source(data, source_col)``; it returns the input with the new column appended. ``hour``, ``minute``
-    and ``second`` on a DATE source raise ValueError.
+    and ``second`` raise ValueError on a source without a time of day (a DATE, or untyped values without one).
     """
 
     CONTRACT_VERSION = 1
@@ -168,8 +168,8 @@ class DateTimeFeatureGroup(FeatureChainParserMixin, OperationFeatureGroup):
             op = cls._extract_datetime_op(feature)
             if op in TIME_OF_DAY_OPS and is_date_source is not None and is_date_source(table, source_col):
                 raise ValueError(
-                    f"Datetime operation {op!r} needs a time of day, but {source_col!r} is a DATE; "
-                    "cast it to a timestamp"
+                    f"Datetime operation {op!r} needs a time of day, but {source_col!r} has none "
+                    "(a DATE, or untyped values without one); cast it to a timestamp"
                 )
 
             table = compute_datetime(table, feature_name, source_col, op)
