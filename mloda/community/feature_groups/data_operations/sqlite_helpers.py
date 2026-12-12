@@ -58,7 +58,7 @@ def wall_clock_expr(quoted: str) -> str:
 def has_time_of_day_expr(quoted: str) -> str:
     """SQL predicate that is true when the wall clock has a ``HH:`` time of day after the date."""
     wall = wall_clock_expr(quoted)
-    return f"substr({wall}, 11, 1) IN (' ', 'T') AND substr({wall}, 14, 1) = ':'"
+    return f"(substr({wall}, 11, 1) IN (' ', 'T') AND substr({wall}, 14, 1) = ':')"
 
 
 def offset_suffix_expr(quoted: str) -> str:

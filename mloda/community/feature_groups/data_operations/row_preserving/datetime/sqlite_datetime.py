@@ -45,7 +45,7 @@ class SqliteDateTimeExtraction(Implementation[DateTimeFeatureGroup]):
     def _is_date_source(data: Any, source_col: str) -> bool:
         hints = data.type_hints
         hint = None if hints is None else dict(zip(data.columns, hints)).get(source_col)
-        if hint is not None and pa.types.is_date(hint):
+        if hint is not None and (pa.types.is_date(hint) or pa.types.is_null(hint)):
             return True
         if hint is not None and pa.types.is_timestamp(hint):
             return False

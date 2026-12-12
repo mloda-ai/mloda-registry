@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 
@@ -9,6 +10,7 @@ import pytest
 
 pytest.importorskip("pyarrow")
 
+import pyarrow as pa
 from mloda.user.sqlite import SqliteRelation
 
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.sqlite_datetime import (
@@ -55,6 +57,12 @@ class TestSqliteDateTimeExtractionComputedInput(SqliteComputedColumnTestMixin, T
     """Runs the DateTimeExtraction suite on computed (empty declared type) input columns."""
 
 
+def sqlite_null_hint_source() -> SqliteRelation:
+    """All-null timestamp column whose Arrow type hint is null."""
+    table = pa.table({"timestamp": pa.array([None, None], type=pa.null())})
+    return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), table)
+
+
 class TestSqliteSourceShapes:
     """Hour on a source without a time of day is rejected; one with a time of day is accepted."""
 
@@ -64,6 +72,7 @@ class TestSqliteSourceShapes:
             pytest.param(sqlite_string_source("2024-01-01"), id="date-text"),
             pytest.param(sqlite_string_source("2024-01-01T14:00:00", "2024-01-01"), id="date-later-row"),
             pytest.param(sqlite_julian_integer_source, id="julian-integer"),
+            pytest.param(sqlite_null_hint_source, id="null-hint"),
         ],
     )
     def test_source_without_time_of_day_rejected(self, build_source: Callable[[], SqliteRelation]) -> None:

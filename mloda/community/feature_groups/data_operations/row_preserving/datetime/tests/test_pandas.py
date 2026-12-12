@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -67,7 +68,7 @@ class TestPandasUntypedDateSourceRejected:
             pytest.param(lambda pa: pa.array([None, None], type=pa.null()), id="all_null_null_type"),
         ],
     )
-    def test_time_of_day_op_rejected(self, op: str, arrow_column: Any) -> None:
+    def test_time_of_day_op_rejected(self, op: str, arrow_column: Callable[[Any], Any]) -> None:
         pa = pytest.importorskip("pyarrow")
         df = pa.table({"d": arrow_column(pa)}).to_pandas()
         with pytest.raises(ValueError, match="needs a time of day"):

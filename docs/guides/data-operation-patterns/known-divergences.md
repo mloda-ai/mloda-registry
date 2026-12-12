@@ -1085,6 +1085,27 @@ regression_test:
 - **How**: The SQLite source check inspects the values instead of the type. Not declared in `divergences`, since a `gap` record would flag every SQLite time bucketization plan ([When to add](#when-to-add-to-this-page)).
 - **Regression signal**: `test_accepted_value_bucketed` fails if such text stops being bucketed, and `test_non_timestamp_value_rejected` fails if date-only or time-only text starts being accepted.
 
+### SQLite datetime extraction judges a hint-less or text source by its values
+
+<!-- machine-checked
+operation: datetime
+framework: sqlite
+condition: a source without a date or timestamp type hint is judged by its values, so ISO 8601 date-and-time text is accepted while the reference rejects a string source, and an all-null hint-less column yields nulls for hour, minute and second where the reference rejects a DATE
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/sqlite_datetime.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_sqlite.py::TestSqliteSourceShapes::test_string_timestamp_accepted
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_sqlite.py::TestSqliteSourceShapes::test_source_without_time_of_day_rejected
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_sqlite.py::TestSqliteDateTimeExtractionComputedInput::test_all_null_timestamp_column
+-->
+
+- **Operations**: `datetime` field extraction.
+- **Reference behavior**: A string source raises `ValueError`, and `hour`, `minute` and `second` raise on a DATE source.
+- **Native SQLite behavior**: A computed or plain-table column carries no type hint, and text cannot tell a DATE from a timestamp.
+- **Mitigation kind**: Rejection where the values show it, accepted divergence otherwise.
+- **How**: A date hint rejects and a timestamp hint accepts. Any other column (no hint, a string hint) is rejected for `hour`, `minute` and `second` when a non-null value lacks an `HH:` time of day after the date, the same check time bucketization uses; a null type hint is rejected. An all-null hint-less column has no value to judge and yields nulls. Not declared in `divergences`, since a `gap` record would flag every SQLite datetime plan ([When to add](#when-to-add-to-this-page)).
+- **Regression signal**: `test_string_timestamp_accepted` fails if such text stops being extracted, `test_source_without_time_of_day_rejected` fails if date-only or non-text values start being accepted, and the computed-input `test_all_null_timestamp_column` fails if an all-null hint-less column starts being rejected.
+
 ### Pandas offset rejects a uint64 diff or pct_change source of 2**63 or more
 
 <!-- machine-checked
