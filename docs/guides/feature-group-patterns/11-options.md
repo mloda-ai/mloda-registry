@@ -236,7 +236,7 @@ Core's [Declaring a credential handle](https://github.com/mloda-ai/mloda/blob/0.
 
 A `PROPERTY_MAPPING` entry declares one parameter: its accepted values plus its metadata. Build every value with `property_spec(...)`, which returns a typed `PropertySpec`; a raw dict raises `ValueError` at class definition. Throughout this page the builder's `strict=` kwarg sets the spec field named `strict_validation`.
 
-`PROPERTY_MAPPING` and `PUBLIC_CREDENTIAL_KEYS` (credential keys the group prints unmasked) freeze when the class registers: `PROPERTY_MAPPING` becomes a read-only mapping, and assigning either afterwards raises `TypeError`. Declare them in the class body, or compute them in `__init_subclass__` before calling `super().__init_subclass__()`, as [`LookupFeatureGroup`](https://github.com/mloda-ai/mloda-registry/blob/main/mloda/community/feature_groups/data_operations/row_preserving/lookup/base.py) does.
+`PROPERTY_MAPPING` and `PUBLIC_CREDENTIAL_KEYS` freeze when the class registers; set them in the class body or in `__init_subclass__` before `super().__init_subclass__()`.
 
 ### Accepted values: `allowed_values`
 
@@ -367,7 +367,7 @@ class ArithmeticFeature(FeatureGroup):
     }
 ```
 
-The registered value is read-only (see [above](#property_mapping-value-space)), but ruff checks the assignment, so the annotation stays. A bare `ClassVar` is enough: `mypy --strict` infers `dict[str, PropertySpec]` from the initializer, so no `PropertySpec` import is needed just for the annotation. Apply the same to any other mutable class-level default on a plugin class, such as a backend registry dict or a set of supported methods.
+A bare `ClassVar` is enough: `mypy --strict` infers `dict[str, PropertySpec]` from the initializer, so no `PropertySpec` import is needed just for the annotation. Apply the same to any other mutable class-level default on a plugin class, such as a backend registry dict or a set of supported methods.
 
 ### Captureless patterns: `RECOGNITION_ONLY_PATTERN`
 
