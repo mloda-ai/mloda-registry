@@ -5,7 +5,7 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -18,7 +18,12 @@ from mloda.user import DataType, Options
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.polars_lazy_frame_aggregate import (
     PolarsLazyFrameAggregate,
 )
-from mloda.testing.feature_groups.data_operations.helpers import arrow_table_of, calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.helpers import (
+    arrow_table_of,
+    calculate_with,
+    feature_set_for,
+    make_feature_set,
+)
 from mloda.testing.feature_groups.data_operations.helpers import extract_column as _extract_column
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import PolarsLazyTestMixin
@@ -56,6 +61,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
                 "repeated_earlier_bound_in_repeated_hour",
                 "months_back_into_repeated_hour_later",
                 "repeated_later_bound_in_repeated_hour",
+                "repeated_later_on_a_thirty_minute_dst_shift",
             }
         )
 
@@ -168,3 +174,33 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
 
         assert self.extract_column(result, feature_name) == [1, 10, 100, 1010]
         assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)
+
+    def _date_month_end_raise(self, days: list[date]) -> tuple[Any, str, Any]:
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * len(days)),
+                "ts": (DataType.DATE, days),
+                "value": (DataType.INT64, [10**i for i in range(len(days))]),
+            }
+        )
+        feature_name = "value__sum_1_month_window"
+        options = Options(
+            group={"time_rule": {"month_end": "raise"}}, context={"partition_by": ["region"], "order_by": "ts"}
+        )
+        return table, feature_name, feature_set_for(feature_name, options)
+
+    def test_date_month_window_with_month_end_raise_matches_reference(self) -> None:
+        """A month window over a Date column with month_end="raise" matches the reference when no day is missing."""
+        table, feature_name, fs = self._date_month_end_raise([date(2023, 1, 28), date(2023, 2, 28), date(2023, 3, 28)])
+
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+
+        assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)
+
+    def test_date_month_window_with_month_end_raise_rejects_a_missing_day(self) -> None:
+        """A Date row whose day does not exist a month earlier raises a ValueError, not a polars error."""
+        table, _, fs = self._date_month_end_raise([date(2023, 1, 31), date(2023, 3, 31)])
+
+        with pytest.raises(ValueError):
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)

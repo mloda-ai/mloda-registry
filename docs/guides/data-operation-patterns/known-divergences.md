@@ -365,7 +365,7 @@ regression_test:
 <!-- machine-checked
 operation: frame_aggregate
 framework: pandas, sqlite, polars_lazy
-condition: a day, week, month or year window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do, and a repeated="earlier"/"later" knob cannot be followed on Polars when a calendar bound falls in a repeated hour or on Pandas on any named zone
+condition: a day, week, month or year window on a zone-aware order_by column follows the zone's wall clock (core's time rule), which fixed-length rolling windows cannot do, and a non-default repeated knob cannot be followed on Pandas on any named zone, nor repeated="earlier"/"later" on Polars when a calendar bound falls in a repeated hour
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/base.py
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/pandas_frame_aggregate.py

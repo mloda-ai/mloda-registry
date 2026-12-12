@@ -222,7 +222,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
 
     @classmethod
     def _lower_bound_sql(
-        cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule, order_by: str
+        cls, zone_name: str | None, quoted_order: str, size: int, unit: str, time_rule: TimeRule
     ) -> str:
         """The window's exclusive lower bound for row ``t`` under the time rule."""
         zone = None if zone_name is None or time_rule.clock(unit.lower()) != "calendar" else time_rule_zone(zone_name)
@@ -253,7 +253,8 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
         # Fixed offset: take the month on the offset's wall clock, not the session's.
         minutes = f"INTERVAL '{int(offset.total_seconds() // 60)}' MINUTE"
-        return f"timezone('UTC', timezone('UTC', t.{quoted_order}) + {minutes} - {interval} - {minutes})"
+        wall = cls._wall_sql(zone_name, zone, f"t.{quoted_order}")
+        return f"timezone('UTC', {wall} - {interval} - {minutes})"
 
     @classmethod
     def _compute_time_frame(
@@ -285,7 +286,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day").upper()
         cls._assert_no_raise_hit(data, data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
-        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
+        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule)
 
         if partition_by:
             partition_eq = " AND ".join(

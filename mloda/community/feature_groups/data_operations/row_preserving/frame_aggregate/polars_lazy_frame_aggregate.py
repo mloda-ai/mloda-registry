@@ -218,7 +218,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 start = pl.col(order_by).dt.offset_by(f"-{size}{unit_code}")
                 checks.append((start < _over(start.shift(1), partition_by)).any().alias("steps_back"))
             # Knob checks run on the wall clock (zone dropped, shifted, re-localized) and only when the knob applies.
-            wall = pl.col(order_by).dt.replace_time_zone(None)
+            wall = pl.col(order_by) if tz is None else pl.col(order_by).dt.replace_time_zone(None)
             bound = wall.dt.offset_by(f"-{size}{unit_code}")
 
             def localized(ambiguous: str) -> pl.Expr:

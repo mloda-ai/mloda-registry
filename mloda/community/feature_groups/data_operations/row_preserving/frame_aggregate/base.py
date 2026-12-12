@@ -90,6 +90,8 @@ _FRAME_OPTIONS_USED: dict[str, frozenset[str]] = {
     "expanding": frozenset(),
 }
 _TIME_UNITS = {"second", "minute", "hour", "day", "week", "month", "year"}
+# Days in an elapsed (calendar_units="fixed_length") month and year.
+ELAPSED_DAYS = {"month": 30, "year": 365}
 
 
 def time_rule_zone(zone: str | tzinfo | None) -> tzinfo | None:
@@ -129,11 +131,10 @@ def unsupported_time_rule_error(
 ) -> ValueError:
     """The ValueError for a time_rule knob that moves the ``unit`` window bound and the backend cannot follow."""
     zone_text = "" if zone is None else f" with time zone {str(zone)!r}"
-    effect = "raises on a missing day in" if knob == "month_end" else "changes"
     return ValueError(
-        f"{framework} frame aggregate (time frame): time_rule {knob}={value!r} {effect} a {unit} window on order_by "
+        f"{framework} frame aggregate (time frame): time_rule {knob}={value!r} changes a {unit} window on order_by "
         f"column {order_by!r}{zone_text}, which {framework} cannot follow. "
-        f"Use the default {knob} or use the PythonDict backend."
+        f"Use the default {knob}, or the DuckDB or PythonDict backend."
     )
 
 
@@ -506,7 +507,7 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         agg_types_by_frame: dict[str, frozenset[str]] | None = None,
     ) -> bool:
         """For Implementations' ``accepts``: reject a time unit outside ``time_units`` (a month or year the rule
-        makes elapsed is accepted when ``day`` is allowed) and an aggregation outside ``agg_types_by_frame[frame_type]``;
+        makes elapsed is accepted when ``day`` is allowed; the caller must compute it as 30 or 365 days) and an aggregation outside ``agg_types_by_frame[frame_type]``;
         anything unresolved stays True."""
         parsed = cls._parse_frame_feature(feature_name)
         if parsed is not None:

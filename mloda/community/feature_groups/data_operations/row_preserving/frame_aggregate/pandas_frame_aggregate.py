@@ -32,6 +32,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
     restore_dtype,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
+    ELAPSED_DAYS,
     FrameAggregateFeatureGroup,
     time_rule_knob_in_effect,
     time_rule_zone,
@@ -45,8 +46,6 @@ _PANDAS_FRAME_AGG_FUNCS: dict[str, str] = {
     "var": "var",
     "median": "median",
 }
-
-_ELAPSED_DAYS = {"month": 30, "year": 365}
 
 
 class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
@@ -186,9 +185,9 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         elif frame_type == "time":
             size = int(frame_size) if frame_size is not None else 1
             unit = str(frame_unit or "day")
-            if unit in _ELAPSED_DAYS and time_rule.clock(unit) == "elapsed":
+            if unit in ELAPSED_DAYS and time_rule.clock(unit) == "elapsed":
                 # An elapsed month or year is a fixed span of days, like a week.
-                size, unit = size * _ELAPSED_DAYS[unit], "day"
+                size, unit = size * ELAPSED_DAYS[unit], "day"
             if unit not in cls._FIXED_FREQ_CODES:
                 # Defense-in-depth: a calendar month/year is rejected by ``accepts`` via
                 # SUPPORTED_TIME_UNITS. Hitting this path means a caller bypassed it.

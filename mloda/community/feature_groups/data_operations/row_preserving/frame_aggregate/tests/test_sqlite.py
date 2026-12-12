@@ -50,11 +50,6 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         )
 
     @classmethod
-    def fixed_length_time_units(cls) -> set[str]:
-        # A fixed-length month or year is a plain span of days, so it runs without calendar arithmetic.
-        return {*super().fixed_length_time_units(), "month", "year"}
-
-    @classmethod
     def capability_unsupported(cls) -> tuple[tuple[str, Options], ...]:
         return (
             ("value_time_frame", time_frame_options("month")),
@@ -82,6 +77,11 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         framework = self.compute_framework_class()
         assert not group.supports_compute_framework("value__sum_1_month_window", options, framework)
         assert not group.supports_compute_framework("value__sum_1_year_window", options, framework)
+        fixed = Options(
+            group={"time_rule": {"calendar_units": "fixed_length"}},
+            context={"partition_by": ["region"], "order_by": "ts"},
+        )
+        assert group.supports_compute_framework("value__sum_1_month_window", fixed, framework)
         # day/week still match
         assert group.supports_compute_framework("value__sum_3_day_window", options, framework)
         assert group.supports_compute_framework("value__sum_1_week_window", options, framework)

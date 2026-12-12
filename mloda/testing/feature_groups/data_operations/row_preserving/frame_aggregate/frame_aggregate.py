@@ -462,6 +462,36 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (1, 10), (10, 100)),
         TimeRule(repeated="later"),
     ),
+    # Kolkata has no repeated hour, so repeated="later" computes like the default.
+    WindowCase(
+        "named_zone_without_dst_repeated_later",
+        "Asia/Kolkata",
+        ("2023-01-31 06:30", "2023-02-28 12:30", "2023-03-01 06:30"),
+        1,
+        "day",
+        ((1,), (10,), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
+    # Six months back from Oct 2 01:50 (+11) is Apr 2 01:50, repeated in Lord Howe's half hour: source takes +11, later +10:30.
+    WindowCase(
+        "repeated_later_on_a_thirty_minute_dst_shift",
+        "Australia/Lord_Howe",
+        ("2023-04-01 14:50", "2023-04-01 15:20", "2023-10-01 14:50"),
+        6,
+        "month",
+        ((1,), (1, 10), (100,)),
+        TimeRule(repeated="later"),
+    ),
+    # A bound in a gap moves forward under repeated="later" like the default.
+    WindowCase(
+        "repeated_later_bound_in_gap",
+        "America/New_York",
+        ("2023-03-12 07:15", "2023-03-12 07:45", "2023-03-13 06:30"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
 )
 
 TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)
@@ -863,8 +893,9 @@ class FrameAggregateTestBase(
 
     @classmethod
     def fixed_length_time_units(cls) -> set[str]:
-        """Units a fixed-length rule can run on, beyond the calendar ones; defaults to ``supported_time_units``."""
-        return cls.supported_time_units()
+        """Units a fixed-length rule can run on: the supported ones, plus month and year once ``day`` is supported."""
+        units = cls.supported_time_units()
+        return units | {"month", "year"} if "day" in units else units
 
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
