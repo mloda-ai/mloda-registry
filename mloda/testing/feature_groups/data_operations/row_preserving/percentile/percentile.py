@@ -109,11 +109,6 @@ class PercentileTestBase(
     # -- ResultTypeTestMixin configuration --------------------------------------
 
     @classmethod
-    def result_type_twin_free_ids(cls) -> frozenset[str]:
-        """Name-bound cases: the feature name fixes the op, so there is no second option set."""
-        return name_bound_case_ids(cls.result_type_cases())
-
-    @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
         return {
             "p50": make_feature_set("value_int__p50_percentile", ["region"]),
@@ -124,6 +119,11 @@ class PercentileTestBase(
     def result_type_twin_options(cls) -> dict[str, Options]:
         """The options case reruns under a second percentile."""
         return {"options": Options(context={"percentile": 0.9})}
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     # -- InputValidationTestMixin configuration ---------------------------------
 

@@ -168,7 +168,7 @@ class OffsetTestBase(
 
     @classmethod
     def result_type_twin_free_ids(cls) -> frozenset[str]:
-        """Name-bound cases: the feature name fixes the op, so there is no second option set."""
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
         return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod

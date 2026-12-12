@@ -272,11 +272,6 @@ class TimeBucketizationTestBase(
     # -- ResultTypeTestMixin configuration --------------------------------------
 
     @classmethod
-    def result_type_twin_free_ids(cls) -> frozenset[str]:
-        """Name-bound cases: the feature name fixes the op, so there is no second option set."""
-        return name_bound_case_ids(cls.result_type_cases())
-
-    @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
         cases = {op: make_feature_set(f"timestamp__{op}_1_day") for op in sorted(cls.ALL_OPS)}
         cases["options"] = make_feature_set("bucketed", bucket_op="floor_1_day", in_features="timestamp")
@@ -286,6 +281,11 @@ class TimeBucketizationTestBase(
     def result_type_twin_options(cls) -> dict[str, Options]:
         """The options case reruns under a second floor size."""
         return {"options": Options(context={"bucket_op": "floor_2_day"})}
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod
     def supported_ops(cls) -> set[str]:

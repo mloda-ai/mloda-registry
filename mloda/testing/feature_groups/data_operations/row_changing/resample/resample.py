@@ -474,11 +474,6 @@ class ResampleTestBase(
     # -- ResultTypeTestMixin configuration --------------------------------------
 
     @classmethod
-    def result_type_twin_free_ids(cls) -> frozenset[str]:
-        """Name-bound cases: the feature name fixes the op, so there is no second option set."""
-        return name_bound_case_ids(cls.result_type_cases())
-
-    @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
         cases = {
             agg: make_feature_set(f"value__resample_1_hour_{agg}", ["region"], time_column="ts")
@@ -493,6 +488,11 @@ class ResampleTestBase(
     def result_type_twin_options(cls) -> dict[str, Options]:
         """The options case reruns under a second count op on a wider bucket."""
         return {"options": Options(context={"resample_op": "2_hour_count"})}
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     _UNTYPED_RESAMPLE_AGGS = ("max", "mean", "min", "sum")
 

@@ -21,10 +21,8 @@ from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase, d
 from mloda.testing.feature_groups.data_operations.mixins.case_parametrization import CaseParametrizationTestMixin
 from mloda.testing.typed_data import TypedTestData
 
-_SKIPPED_TWIN_PREFIXES = (
-    "twins: not checked: no second option set",
-    "twins: not checked: the run alone under the twin options raised",
-)
+_TWIN_NOT_CHECKED = "twins: not checked"
+_FRAMEWORK_LIMIT_SUFFIX = "has no seed_frame"
 
 
 def name_bound_case_ids(cases: Mapping[str, FeatureSet]) -> frozenset[str]:
@@ -170,13 +168,15 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
                 "remove it from result_type_known_findings()"
             )
         assert not bad, f"{name}: " + "; ".join(bad)
-        skipped = [n for n in result.notes if n.startswith(_SKIPPED_TWIN_PREFIXES)]
+        skipped = [
+            n for n in result.notes if n.startswith(_TWIN_NOT_CHECKED) and not n.endswith(_FRAMEWORK_LIMIT_SUFFIX)
+        ]
         if skipped and result_type_case not in twin_free:
             raise AssertionError(
                 f"{name}: {skipped[0]}: pass result_type_twin_options() or list {result_type_case} "
                 "in result_type_twin_free_ids()"
             )
-        if result_type_case in twin_free and not any(n.startswith("twins: not checked") for n in result.notes):
+        if result_type_case in twin_free and not any(n.startswith(_TWIN_NOT_CHECKED) for n in result.notes):
             raise AssertionError(
                 f"{result_type_case} ({name}) is twin-free but its twin check ran: "
                 "remove it from result_type_twin_free_ids()"
