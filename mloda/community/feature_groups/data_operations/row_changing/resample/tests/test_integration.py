@@ -278,7 +278,7 @@ class TestResampleSplitFeatureSets:
 
         for name, frames in expected.items():
             found = [sort_none_last(values) for values in result_column_values(results, name)]
-            assert sorted(found, key=len) == sorted(frames, key=len)
+            assert sorted(found, key=repr) == sorted(frames, key=repr)
 
     def test_mixed_bucket_sizes_in_one_run_are_rejected(self) -> None:
         """Equal context but different bucket sizes cannot share one grid, so the run is rejected."""
