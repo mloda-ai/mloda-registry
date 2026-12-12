@@ -150,7 +150,11 @@ class RankTestBase(
             "ntile": "value_float__ntile_4_ranked",
         }
         names.update({rank_type: f"value_float__{rank_type}_2_ranked" for rank_type in cls._UNTYPED_RANK_TYPES})
-        return {rank_type: make_feature_set(name, ["region"], "value_int") for rank_type, name in names.items()}
+        cases = {rank_type: make_feature_set(name, ["region"], "value_int") for rank_type, name in names.items()}
+        cases["options"] = make_feature_set(
+            "ranked", ["region"], "value_int", rank_type="rank", in_features="value_float"
+        )
+        return cases
 
     _UNTYPED_RANK_TYPES = ("bottom", "top")
 

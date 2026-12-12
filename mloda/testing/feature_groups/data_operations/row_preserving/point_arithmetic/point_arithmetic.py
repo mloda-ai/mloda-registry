@@ -66,7 +66,9 @@ class PointArithmeticTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"value_int&amount__{op}_point") for op in sorted(cls.ALL_OPS)}
+        cases = {op: make_feature_set(f"value_int&amount__{op}_point") for op in sorted(cls.ALL_OPS)}
+        cases["options"] = make_feature_set("combined", arithmetic_op="add", in_features=["value_int", "amount"])
+        return cases
 
     # -- ArithmeticPinningTestMixin configuration -------------------------------
 

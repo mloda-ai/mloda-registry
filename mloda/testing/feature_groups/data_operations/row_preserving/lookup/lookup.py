@@ -236,6 +236,9 @@ class LookupTestBase(
         cases["STRING_raise"] = make_feature_set(
             "product_code__lookup", lookup_mapping=FULL_STR_MAP, on_unmatched="raise"
         )
+        cases["options"] = make_feature_set(
+            "looked_up", lookup_mapping=PARTIAL_STR_MAP, on_unmatched="null", in_features="product_code"
+        )
         return cases
 
     # -- ReservedColumnsTestMixin configuration --------------------------------

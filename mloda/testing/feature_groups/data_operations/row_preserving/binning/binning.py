@@ -106,7 +106,9 @@ class BinningTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"value_int__{op}_3") for op in ("bin", "qbin")}
+        cases = {op: make_feature_set(f"value_int__{op}_3") for op in ("bin", "qbin")}
+        cases["options"] = make_feature_set("binned", binning_op="bin", n_bins=3, in_features="value_int")
+        return cases
 
     @classmethod
     def supported_ops(cls) -> set[str]:

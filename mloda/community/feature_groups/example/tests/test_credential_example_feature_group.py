@@ -3,12 +3,14 @@
 from typing import Any
 
 from mloda.provider import DataCreatorFeatureGroup, FeatureSet, credentials_scope
-from mloda.user import Credential, DataAccessCollection, Feature, Options, PluginCollector, mloda
+from mloda.user import Credential, DataAccessCollection, DataType, Feature, Options, PluginCollector, mloda
 from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.example.credential_example_feature_group import CredentialExampleFeatureGroup
 from mloda.testing.base import FeatureGroupTestBase
 from mloda.testing.feature_group_shape import assert_feature_group_shape
+from mloda.testing.framework_adapter import PythonDictAdapter
+from mloda.testing.typed_data import TypedTestData
 
 KEY = "example-signing-key"
 HANDLE = "example-signing-handle"
@@ -37,11 +39,16 @@ class TestCredentialExampleFeatureGroup(FeatureGroupTestBase):
     feature_group_class = CredentialExampleFeatureGroup
 
     def test_feature_group_shape(self) -> None:
-        assert_feature_group_shape(
-            CredentialExampleFeatureGroup,
-            base_options=Options(group={"signing_key_handle": "h"}),
-            requests=["email__hmac_signed"],
-        )
+        with credentials_scope({"h": {"key": KEY}, "h2": {"key": "another-signing-key"}}):
+            assert_feature_group_shape(
+                CredentialExampleFeatureGroup,
+                base_options=Options(group={"signing_key_handle": "h"}),
+                requests=["email__hmac_signed"],
+                input_data=TypedTestData({"email": (DataType.STRING, ["a@example.com", None])}),
+                adapter=PythonDictAdapter(),
+                require_run=True,
+                twin_options=Options(group={"signing_key_handle": "h2"}),
+            )
 
     def test_matches_name_with_handle_option(self) -> None:
         options = Options(group={"signing_key_handle": "h"})
