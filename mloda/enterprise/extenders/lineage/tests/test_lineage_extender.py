@@ -337,7 +337,7 @@ def _raising_reader(exception: type[Exception]) -> type[_RaisingReader]:
     return type("_RaisingReaderCase", (_RaisingReader,), {"exception": exception, "describe_calls": 0})
 
 
-_UNDESCRIBABLE_EXCEPTIONS = [NotImplementedError, OSError, ValueError, ImportError, RuntimeError, TypeError]
+_UNDESCRIBABLE_EXCEPTIONS = [NotImplementedError, OSError, ValueError, ImportError, RuntimeError]
 _MALFORMED_DESCRIBE_RESULTS = [
     pytest.param({0: None}, id="non-str key"),
     pytest.param(["src"], id="list, not a mapping"),
@@ -1537,6 +1537,22 @@ class TestLineageFacetsRootSourceColumns:
             event = _calculate_loading_step(
                 ol_capture, _SourceByDict, {"out": Options(group={"columns_key": "src"})}, reader=reader
             )
+
+        assert _column_lineage(event, "out").fields == {"out": _root_edge(_LOADED, "src")}
+        assert _module_warnings(caplog) == []
+
+    def test_a_describe_columns_override_without_the_options_keyword_keeps_the_edge_unverified(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The extender passes options=; a pre-0.23 override raises TypeError, which counts as undescribable."""
+        reader = type(
+            "_LegacyDescribingReaderCase",
+            (_DescribingReader,),
+            {"describe_columns": classmethod(lambda cls, match: {"other": None})},
+        )
+
+        with caplog.at_level(logging.WARNING):
+            event = _calculate_loading_step(ol_capture, _SourceByDict, {"out": Options()}, reader=reader)
 
         assert _column_lineage(event, "out").fields == {"out": _root_edge(_LOADED, "src")}
         assert _module_warnings(caplog) == []
