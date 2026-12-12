@@ -337,7 +337,7 @@ def _raising_reader(exception: type[Exception]) -> type[_RaisingReader]:
     return type("_RaisingReaderCase", (_RaisingReader,), {"exception": exception, "describe_calls": 0})
 
 
-_UNDESCRIBABLE_EXCEPTIONS = [NotImplementedError, OSError, ValueError, ImportError, RuntimeError]
+_UNDESCRIBABLE_EXCEPTIONS = [NotImplementedError, OSError, ValueError, ImportError, RuntimeError, TypeError]
 _MALFORMED_DESCRIBE_RESULTS = [
     pytest.param({0: None}, id="non-str key"),
     pytest.param(["src"], id="list, not a mapping"),
