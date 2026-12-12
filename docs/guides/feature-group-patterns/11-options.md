@@ -4,19 +4,19 @@ How to pass configuration to features and feature groups.
 
 **What**: Configuration container with group/context separation.
 **When**: Passing parameters to features (data sources, algorithms, thresholds).
-**Why**: Group options affect feature group resolution; context options are metadata only.
+**Why**: Group options are part of a feature's identity and forward to its inputs; context options configure the call and split calls only on declared keys.
 **Where**: Feature creation, `input_features()`, `calculate_feature()`.
 
 ## Group vs Context
 
-| Category | Purpose | Affects Hashing |
-|----------|---------|-----------------|
-| `group` | Parameters affecting resolution/splitting | Yes |
-| `context` | Metadata that doesn't affect splitting | No |
+| Category | Feature identity | Splits calls | Forwards to inputs |
+|----------|------------------|--------------|--------------------|
+| `group` | Yes | Yes | Yes, by default |
+| `context` | No | Only a declared split key, `split_context_keys` or a key received from a consumer | No, unless pulled or pushed |
 
-**Group** options determine how features are batched and which FeatureGroup handles them. Two features with identical group options are considered equal and processed together. Use group for parameters that change the output: algorithm choice, data source, model version.
+**Group** options determine how features are batched and which FeatureGroup handles them. Two features with identical group options are considered equal and processed together. Use group for parameters that change the output and that the inputs should see too: algorithm choice, data source, model version.
 
-**Context** options carry metadata that doesn't affect grouping. Features with different context but same group are still batched together, except on context keys passed down from a consumer or marked with `split_context_keys` (see [Which Features Share a Call](12-calculate-feature.md#which-features-share-a-call)). Use context for input feature references (`in_features`), debug flags, logging levels, runtime hints, or the path of a store the group keeps beside its features (see [Side Stores](20-versioning.md#side-stores)). Context does not split calls, so put the path in group options if one run may name different stores.
+**Context** options do not change a feature's identity and do not reach its inputs. Features with different context but same group are still batched together, except on a key the group declares with `property_spec(..., split_key=True)`, a key marked with `split_context_keys`, or a key passed down from a consumer: these split the group's calls by value (see [Which Features Share a Call](12-calculate-feature.md#which-features-share-a-call)). Groups declare a split key for a context option that changes values per call, such as `partition_by` in the Aggregation and Resample groups. Use context for such per-call parameters, input feature references (`in_features`), debug flags, logging levels, runtime hints, or the path of a store the group keeps beside its features (see [Side Stores](20-versioning.md#side-stores)). An undeclared context key does not split calls, so put the store path in group options if one run may name different stores.
 
 **Default**: When you pass a dict without specifying `group=` or `context=`, it goes to **group**. This means `Options({"algo": "kmeans"})` is equivalent to `Options(group={"algo": "kmeans"})`. Be explicit when you need context-only parameters.
 
@@ -274,7 +274,7 @@ PROPERTY_MAPPING = {
 
 `context` defaults to `True`, so `context=False` is how you declare a group-scoped key, one that lands in group options and therefore affects resolution and splitting. A caller who passes the key explicitly under `group=` or `context=` overrides that declaration.
 
-`property_spec` also accepts `element_validator`, `required_when`, `match_guard`, `name_converter` (see [Converting a captured value](#converting-a-captured-value-name_converter)), `allow_explicit_none`, `deferred_binding`, and `forward_to_inputs`. `forward_to_inputs=False` keeps a group key off the consumer's input features (see [Input-Feature Option Forwarding](26-input-feature-forwarding.md#consumer-local-keys-forward_to_inputsfalse)). `allow_explicit_none` makes an explicitly passed `None` count as present. `deferred_binding` exempts a key without a default from the name-path required-presence check, for values bound outside match-time name capture; it does not change config-path requiredness.
+`property_spec` also accepts `element_validator`, `required_when`, `match_guard`, `name_converter` (see [Converting a captured value](#converting-a-captured-value-name_converter)), `allow_explicit_none`, `deferred_binding`, `forward_to_inputs` and `split_key`. `forward_to_inputs=False` keeps a group key off the consumer's input features (see [Input-Feature Option Forwarding](26-input-feature-forwarding.md#consumer-local-keys-forward_to_inputsfalse)). `split_key=True` splits the group's calls by the key's value, also when the value is captured from the feature name, and forwards nothing. On an appending group, same-name requests that differ in it fork onto frames of their own, and raise `ColumnCollisionError` at plan time where they cannot (see [Which Features Share a Working Frame](12-calculate-feature.md#which-features-share-a-working-frame)). `allow_explicit_none` makes an explicitly passed `None` count as present. `deferred_binding` exempts a key without a default from the name-path required-presence check, for values bound outside match-time name capture; it does not change config-path requiredness.
 
 Omitting `default` declares no default, so the key is required; `default=None` declares a default of `None`, which makes the key optional.
 

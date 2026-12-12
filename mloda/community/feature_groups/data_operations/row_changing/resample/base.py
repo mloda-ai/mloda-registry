@@ -32,8 +32,8 @@ Output columns are the ``partition_by`` columns, the bucketed ``time_column``
 (SAME NAME, bucket-start value) and one aggregate column per feature named exactly
 ``{src}__resample_{n}_{unit}_{agg}``. Output row order is not guaranteed.
 
-Features sharing one bucket grid are aggregated
-together; a different grid needs a separate run_all call or its own Options(group=...).
+Features sharing one bucket grid are aggregated together; a different ``partition_by`` or ``time_column``
+computes in its own call, a different bucket size needs its own run or Options(group=...).
 Each backend is an ``Implementation`` supplying the floor + group + aggregate to ``resample``;
 presence guards are shared via ``assert_source_columns_present``.
 """
@@ -178,13 +178,16 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
         PARTITION_BY: property_spec(
             "List of columns to partition by (default: whole table as one partition)",
             default=None,
+            split_key=True,
         ),
         TIME_COLUMN: property_spec(
             "Column to floor into fixed-freq buckets",
             match_guard=is_column_ref,
             expected=COLUMN_REF_EXPECTED,
             required_when=always_required,
+            split_key=True,
         ),
+        # Not a split key: it carries the aggregation, so declaring it would split aggregations of one grid.
         RESAMPLE_OP: property_spec(
             "Resample token '{n}_{unit}_{agg}' (e.g. '1_hour_mean') when the op is not encoded in the feature name.",
             match_guard=_is_valid_resample_op,

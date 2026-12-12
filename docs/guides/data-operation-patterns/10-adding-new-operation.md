@@ -13,7 +13,7 @@ End-to-end recipe for introducing a new data operation: one `OperationFeatureGro
 ## Step 1: Decide the category
 
 - **Row-preserving**? Place it under `row_preserving/{your_op}/`. Read [the row-preserving contract](02-row-preserving-contract.md) first.
-- **Row-reducing** (group aggregate)? Place it under `aggregation/` if it fits the `__{agg}_agg` naming; otherwise it probably wants its own folder at the top level of `data_operations/`. The group overrides [`replaces_rows()`](../feature-group-patterns/12-calculate-feature.md#returning-other-rows-replaces_rows) to return True and must return a new frame, never mutating its input. It must also use `KeyColumnInputsMixin` (as aggregation and resample do) so chains over its output plan.
+- **Row-reducing** (group aggregate)? Place it under `aggregation/` if it fits the `__{agg}_agg` naming; otherwise it probably wants its own folder at the top level of `data_operations/`. The group overrides [`replaces_rows()`](../feature-group-patterns/12-calculate-feature.md#returning-other-rows-replaces_rows) to return True and must return a new frame, never mutating its input. It must also use `KeyColumnInputsMixin` (as aggregation and resample do) so chains over its output plan, and declare the keys its output grid depends on (such as `partition_by`) with `property_spec(..., split_key=True)`, so features that differ in them compute in separate calls; keep `assert_single_grid` as the check for a hand-built mixed FeatureSet.
 - **Element-wise on strings**? Extend `string/` only if the new op has no parameters. Otherwise build a separate feature group.
 
 The category decides your naming pattern. See [overview](01-overview.md) for the conventions.
