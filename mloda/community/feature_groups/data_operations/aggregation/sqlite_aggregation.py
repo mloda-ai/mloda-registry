@@ -20,6 +20,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     is_temporal_extreme,
     register_instant,
     sqlite_numeric_type,
+    timestamp_source_type,
 )
 
 # Aggregation types that SQLite supports natively.
@@ -70,22 +71,23 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
 
         source_types = dict(zip(data.columns, data.types, strict=True))
         # Group by core's sort key (instant for hinted timestamps); a temporal key is shown as its MIN text.
-        temporal_keys = [col for col in partition_by if data._temporal_hint(col) is not None]
+        temporal_keys = [col for col in partition_by if timestamp_source_type(data, col) is not None]
         group_keys = ", ".join(data._sort_key(col) for col in partition_by)
         partition_cols = ", ".join(
             f"MIN({quote_ident(col)}) AS {quote_ident(col)}" if col in temporal_keys else quote_ident(col)
             for col in partition_by
         )
-        typed: dict[str, pa.DataType] = {col: source_types[col] for col in temporal_keys}
+        typed: dict[str, pa.DataType] = {col: ts for col in temporal_keys if (ts := timestamp_source_type(data, col))}
         agg_parts: list[str] = []
         for spec in specs:
             source_sql = quote_ident(spec.source_col)
             agg_func = _SQLITE_AGG_FUNCS[spec.agg_type]
-            if is_temporal_extreme(agg_func, source_types[spec.source_col]):
+            source_ts = timestamp_source_type(data, spec.source_col)
+            if source_ts is not None and is_temporal_extreme(agg_func, source_ts):
                 register_instant(data.connection)
                 if spec.mask_spec is not None:
                     source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
-                typed[spec.feature_name] = source_types[spec.source_col]
+                typed[spec.feature_name] = source_ts
                 agg_parts.append(f"{instant_extreme(agg_func, source_sql)} AS {quote_ident(spec.feature_name)}")
                 continue
             if spec.mask_spec is not None:
@@ -93,8 +95,10 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
             agg_expr = f"{agg_func}({source_sql})"
             if spec.agg_type == "count":
                 agg_expr = f"CAST({agg_expr} AS INTEGER)"  # the declared type survives zero rows
+                typed[spec.feature_name] = pa.int64()
             elif spec.agg_type == "avg" or spec.agg_type == "mean":
                 agg_expr = f"CAST({agg_expr} AS REAL)"  # the declared type survives zero rows
+                typed[spec.feature_name] = pa.float64()
             else:
                 source_type = source_types[spec.source_col]
                 sql_type = sqlite_numeric_type(source_type)
@@ -116,6 +120,7 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
         result = SqliteRelation(data.connection, new_name, _is_view=True)
         if not typed:
             return result
-        # Keep the source timestamp type on temporal keys and min/max; other columns keep their affinity type.
-        types = dict(zip(result.columns, result.types, strict=True)) | typed
-        return SqliteRelation(data.connection, new_name, _is_view=True, _types=[types[col] for col in result.columns])
+        # Hint only the temporal outputs; other columns stay unhinted so core infers them from values.
+        return SqliteRelation(
+            data.connection, new_name, _is_view=True, _types=[typed.get(col) for col in result.columns]
+        )

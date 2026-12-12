@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import pyarrow as pa
-from mloda.user.sqlite import SqliteRelation, pick_helper_column_name, quote_ident
+from mloda.user.sqlite import OrderBy, SqliteRelation, WindowFrame, pick_helper_column_name, quote_ident
 from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import (
     INSTANT_FN,
     register_instant_function,
@@ -59,6 +60,20 @@ def instant_extreme(func: str, value_sql: str) -> str:
     return decode_instant(f"{func}({encode_instant(value_sql)})")
 
 
+def hinted_types(data: SqliteRelation) -> dict[str, pa.DataType | None]:
+    """Column name -> propagated type hint (None when unresolved); never scans rows."""
+    hints = data.type_hints
+    if hints is None:
+        return dict.fromkeys(data.columns)
+    return dict(zip(data.columns, hints, strict=True))
+
+
+def timestamp_source_type(data: SqliteRelation, column: str) -> pa.DataType | None:
+    """The hinted timestamp type of ``column``, else ``None`` (unhinted text is never a timestamp)."""
+    hint = hinted_types(data)[column]
+    return hint if hint is not None and pa.types.is_timestamp(hint) else None
+
+
 def window_temporal_extreme(
     rel: SqliteRelation,
     func: str,
@@ -66,13 +81,15 @@ def window_temporal_extreme(
     feature_name: str,
     keep: list[str],
     source_type: pa.DataType,
-    **window_kwargs: Any,
+    partition_by: Sequence[str] = (),
+    order_by: Sequence[str | OrderBy] = (),
+    frame: WindowFrame | None = None,
 ) -> SqliteRelation:
     """Window ``func`` over an encoded timestamp, decode it, and keep ``keep`` plus the feature typed as the source."""
     register_instant_function(rel.connection)
-    types = dict(zip(rel.columns, rel.types, strict=True))
+    types = hinted_types(rel)
     helper = pick_helper_column_name(taken=set(rel.columns) | {feature_name})
-    windowed = rel.window(f"{func}({encoded_sql})", helper, **window_kwargs)
+    windowed = rel.window(f"{func}({encoded_sql})", helper, partition_by=partition_by, order_by=order_by, frame=frame)
     decoded = windowed.select(_raw_sql=f"*, {decode_instant(quote_ident(helper))} AS {quote_ident(feature_name)}")
     out = decoded.select(*keep, feature_name)
     return SqliteRelation(

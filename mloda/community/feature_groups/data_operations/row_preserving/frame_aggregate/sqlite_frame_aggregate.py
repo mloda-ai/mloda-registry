@@ -47,6 +47,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     instant_expr,
     is_temporal_extreme,
     sqlite_numeric_type,
+    timestamp_source_type,
     window_temporal_extreme,
 )
 
@@ -126,7 +127,6 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             )
 
         quoted_source = quote_ident(source_col)
-        source_type = dict(zip(data.columns, data.types, strict=True))[source_col]
         source_sql = quoted_source
         if mask_spec is not None:
             source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, quoted_source)
@@ -136,7 +136,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 data=data,
                 feature_name=feature_name,
                 quoted_source=quoted_source,
-                source_type=source_type,
+                source_type=dict(zip(data.columns, data.types, strict=True))[source_col],
                 partition_by=partition_by,
                 order_by=order_by,
                 agg_func=agg_func,
@@ -167,7 +167,8 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
         tagged = data.with_row_number(rn)
         order: list[str | OrderBy] = [OrderBy(order_by, nulls="last"), rn]
-        if is_temporal_extreme(agg_func, source_type):
+        source_type = timestamp_source_type(data, source_col)
+        if source_type is not None and is_temporal_extreme(agg_func, source_type):
             encoded = encode_instant(quoted_source)
             if mask_spec is not None:
                 encoded = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, encoded)

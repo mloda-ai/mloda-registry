@@ -12,8 +12,6 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
-from mloda.provider import FeatureSet
-from mloda.user import Feature, Options
 from mloda.user.sqlite import SqliteRelation
 
 from mloda.community.feature_groups.data_operations.aggregation.sqlite_aggregation import SqliteAggregation
@@ -27,7 +25,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.window_aggreg
     SqliteWindowAggregation,
 )
 from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_extreme, register_instant
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_multi_feature_set
 
 UTC = timezone.utc
 NEW_YORK = pa.timestamp("us", tz="America/New_York")
@@ -87,13 +85,6 @@ def _relation(rows: list[tuple[str, str, Any]], order: str | None, step: timedel
     return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), pa.table(columns))
 
 
-def _feature_set(specs: list[tuple[str, dict[str, Any]]]) -> FeatureSet:
-    fs = FeatureSet()
-    for name, context in specs:
-        fs.add(Feature(name, options=Options(context=context)))
-    return fs
-
-
 def _column(result: Any, name: str) -> list[Any]:
     """The column as UTC datetimes (the cast keeps the instant, whatever offset the text carries)."""
     column = result.to_arrow_table().column(name)
@@ -137,7 +128,7 @@ class TestSqliteTemporalExtremeAcrossDst:
         if kind in ("aggregation", "window"):
             # Another aggregate in the same request must not disturb the temporal one.
             specs.append((template.format(agg="count"), context))
-        result = calculate_with(implementation, _relation(rows, order, step, source), _feature_set(specs))
+        result = calculate_with(implementation, _relation(rows, order, step, source), make_multi_feature_set(specs))
 
         # Every output column keeps its type: the min/max feature the source type, the kept source columns theirs.
         expected_types = {

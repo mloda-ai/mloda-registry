@@ -83,16 +83,16 @@ class TestSqliteSessionization(SqliteTestMixin, SessionizationTestBase):
                 "ts": (ts, ["2024-11-03T10:00:00+00:00", "2024-11-03T10:00:00+00:00", "2024-11-03T10:10:00+00:00"]),
             }
         )
-        fs = make_feature_set("ts__sessionize_30_minute", ["p"], "ts")
+        fs = make_feature_set(_M30, ["p"], "ts")
         result = calculate_with(self.implementation_class(), data, fs)
         # 05:30Z rows (idx 0, 2) form partition 0, the 06:10Z row (idx 1) partition 1
-        assert result.to_arrow_table().column("ts__sessionize_30_minute").to_pylist() == [0, 1, 0]
+        assert result.to_arrow_table().column(_M30).to_pylist() == [0, 1, 0]
 
     def test_unparsable_order_text_raises(self) -> None:
         """Text that is no timestamp in the order column raises instead of reading as a null."""
         ts = pa.timestamp("us", tz="UTC")
         data = sqlite_raw_text_relation({"ts": (ts, ["2024-11-03T10:00:00+00:00", "not a timestamp"])})
-        fs = make_feature_set("ts__sessionize_30_minute", None, "ts")
+        fs = make_feature_set(_M30, None, "ts")
         with pytest.raises(sqlite3.OperationalError, match="user-defined function raised exception"):
             calculate_with(self.implementation_class(), data, fs).to_arrow_table()
 

@@ -108,15 +108,15 @@ def sqlite_raw_text_relation(columns: Mapping[str, tuple[pa.DataType, Sequence[A
     import sqlite3
 
     import pyarrow as pa
-    from mloda.user.sqlite import SqliteRelation
+    from mloda.user.sqlite import SqliteRelation, quote_ident
 
     def sql_type(arrow_type: pa.DataType) -> str:
         return "INTEGER" if pa.types.is_integer(arrow_type) else "TEXT"
 
     conn = sqlite3.connect(":memory:")
     names = list(columns)
-    defs = ", ".join('"' + n + '" ' + sql_type(columns[n][0]) for n in names)
-    conn.execute("CREATE TABLE t (" + defs + ")")
+    defs = ", ".join(f"{quote_ident(n)} {sql_type(columns[n][0])}" for n in names)
+    conn.execute(f"CREATE TABLE t ({defs})")  # nosec
     rows = list(zip(*(columns[n][1] for n in names)))
     conn.executemany("INSERT INTO t VALUES (" + ", ".join("?" for _ in names) + ")", rows)  # nosec
     return SqliteRelation(conn, "t", _types=[columns[n][0] for n in names])

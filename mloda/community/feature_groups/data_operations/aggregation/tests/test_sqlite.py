@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 import pyarrow as pa
+import pytest
 from mloda.user import DataType, Options
+from mloda.user.sqlite import SqliteRelation
 
 from mloda.community.feature_groups.data_operations.aggregation.sqlite_aggregation import (
     SqliteAggregation,
@@ -92,3 +94,34 @@ class TestSqliteAggregation(CapabilityHookTestMixin, SqliteTestMixin, Aggregatio
             datetime(2024, 11, 3, 5, 30, tzinfo=timezone.utc): 101,
             datetime(2024, 11, 3, 6, 10, tzinfo=timezone.utc): 10,
         }
+
+    @pytest.mark.parametrize(
+        ("shape", "feature", "keys", "expected"),
+        [
+            ("bool_max_by_date_key", "b__max_agg", ["d"], {"b__max_agg": [1]}),
+            ("row_number_key_with_date_key", "b__max_agg", ["rk", "d"], {"rk": [1, 2], "b__max_agg": [1, 0]}),
+            ("raw_select_key_with_timestamp_max", "v__max_agg", ["k"], {"k": [0, 1]}),
+        ],
+    )
+    def test_temporal_pinning_keeps_other_columns_untyped_by_hint(
+        self, shape: str, feature: str, keys: list[str], expected: dict[str, list[int]]
+    ) -> None:
+        """A date key or timestamp min/max pins only its own columns; the others keep their numeric values."""
+        ts = pa.timestamp("us", tz="UTC")
+        base = sqlite_raw_text_relation(
+            {
+                "d": (ts, ["2024-01-01T00:00:00+00:00"] * 2),
+                "b": (pa.int64(), [1, 0]),
+                "v": (ts, ["2024-01-01T00:00:00+00:00", "2024-01-02T00:00:00+00:00"]),
+            }
+        )
+        # Computed columns carry no declared type, so only the hints say what they are.
+        base.connection.execute('CREATE VIEW w AS SELECT "d", +"b" AS "b", +"b" AS "k", "v" FROM t')
+        data = SqliteRelation(base.connection, "w", _is_view=True, _types=[ts, pa.bool_(), pa.int64(), ts])
+        if shape == "row_number_key_with_date_key":
+            data = data.with_row_number("rk")
+        result = calculate_with(self.implementation_class(), data, make_feature_set(feature, keys))
+        table = result.to_arrow_table()
+        for column, values in expected.items():
+            assert sorted(table.column(column).to_pylist()) == sorted(values), (shape, column)
+            assert result.types[result.columns.index(column)] != pa.string(), (shape, column)
