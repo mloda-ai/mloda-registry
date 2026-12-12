@@ -62,12 +62,11 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
         cls, group: type[ResampleFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
         return group.resample(
-            data, features, compute_resample=cls._compute_resample, timestamp_type=cls._timestamp_type
+            data,
+            features,
+            compute_resample=cls._compute_resample,
+            column_semantics=cls.compute_framework.column_semantics,
         )
-
-    @classmethod
-    def _timestamp_type(cls, data: pd.DataFrame, col: str) -> object | None:
-        return data[col].dtype if pd.api.types.is_datetime64_any_dtype(data[col]) else None
 
     @classmethod
     def _compute_resample(

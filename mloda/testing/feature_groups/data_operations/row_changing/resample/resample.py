@@ -55,7 +55,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -148,6 +148,29 @@ def _resample_columns() -> dict[str, tuple[DataType, list[Any]]]:
 def _create_resample_data(*, drop: str | None = None) -> TypedTestData:
     """Create the typed data used by every resample test, optionally without one column."""
     return TypedTestData({n: c for n, c in _resample_columns().items() if n != drop})
+
+
+# Extra temporal source columns: name -> (DataType, values, pyarrow type name or None). Duration and
+# time-of-day columns hold INT64 microseconds and get their Arrow type through ``arrow_types``.
+_TEMPORAL_SOURCES: dict[str, tuple[DataType, list[Any], str | None]] = {
+    "ts": (DataType.TIMESTAMP_MICROS_TZ, _RESAMPLE_TIMESTAMPS, None),
+    "ts_copy": (DataType.TIMESTAMP_MILLIS, [t.replace(tzinfo=None) for t in _RESAMPLE_TIMESTAMPS], None),
+    "d": (DataType.DATE, [date(2023, 1, 1 + i % 3) for i in _RESAMPLE_IDS], None),
+    "t": (DataType.INT64, [3_600_000_000 * (i % 5) + 1_000_000 * i for i in _RESAMPLE_IDS], "time64"),
+    "dur": (DataType.INT64, [1_000_000 * (i + 1) for i in _RESAMPLE_IDS], "duration"),
+}
+
+
+def _temporal_source_data(base: DataOpsTestBase, names: list[str]) -> tuple[TypedTestData, Any]:
+    """Typed data plus the named extra temporal columns, and the test data with their Arrow types applied."""
+    extra = {n: (_TEMPORAL_SOURCES[n][0], _TEMPORAL_SOURCES[n][1]) for n in names}
+    typed = TypedTestData({**_resample_columns(), **extra})
+    arrow_types: dict[str, Any] = {}
+    kinds = {n: _TEMPORAL_SOURCES[n][2] for n in names if _TEMPORAL_SOURCES[n][2]}
+    if kinds:
+        pa = pytest.importorskip("pyarrow")
+        arrow_types = {n: (pa.time64("us") if k == "time64" else pa.duration("us")) for n, k in kinds.items()}
+    return typed, base.create_test_data(typed, arrow_types=arrow_types or None)
 
 
 # Convenience bucket-start constructors.
@@ -783,21 +806,55 @@ class ResampleTestBase(
             raise AssertionError("no callback may run for an empty FeatureSet")
 
         result = self.feature_group_class().resample(
-            self.test_data, FeatureSet(), compute_resample=fail, timestamp_type=fail
+            self.test_data, FeatureSet(), compute_resample=fail, column_semantics=fail
         )
         assert result is self.test_data
 
-    @pytest.mark.parametrize("source", ["ts", "ts_copy"])
+    @pytest.mark.parametrize(
+        "source", ["ts", "ts_copy", "d", "t", "dur"], ids=["tz_ts", "naive_ts", "date", "time", "duration"]
+    )
     @pytest.mark.parametrize("agg", ["mean", "sum"])
-    def test_mean_sum_over_timestamp_source_rejected(self, source: str, agg: str) -> None:
-        """Mean and sum over a timestamp source (tz-aware micros or naive millis) raise ValueError naming it."""
-        naive = [t.replace(tzinfo=None) for t in _RESAMPLE_TIMESTAMPS]
-        columns = {**_resample_columns(), "ts_copy": (DataType.TIMESTAMP_MILLIS, naive)}
-        data = self.create_test_data(TypedTestData(columns))
+    def test_mean_sum_over_temporal_source_rejected(self, source: str, agg: str) -> None:
+        """Mean and sum over a timestamp, date, time-of-day or duration source raise ValueError naming it."""
+        _, data = _temporal_source_data(self, [n for n in ("ts_copy", "d", "t", "dur") if n == source])
         fs = self._resample_fs(f"{source}__resample_1_hour_{agg}", ["region"])
-        with pytest.raises(ValueError, match="timestamp source column") as exc_info:
+        with pytest.raises(ValueError, match="temporal source column") as exc_info:
             calculate_with(self.implementation_class(), data, fs)
-        assert repr(source) in str(exc_info.value)
+        message = str(exc_info.value)
+        assert repr(source) in message
+        assert "count" in message
+        if source == "dur":
+            assert "min" not in message
+
+    @pytest.mark.parametrize("time_column", ["d", "n"], ids=["date", "int64"])
+    @pytest.mark.parametrize("agg", ["count", "min", "mean"])
+    def test_non_timestamp_time_column_rejected(self, time_column: str, agg: str) -> None:
+        """A DATE or INT64 time_column raises ValueError naming it, for every agg."""
+        columns = {
+            **_resample_columns(),
+            "d": (DataType.DATE, _TEMPORAL_SOURCES["d"][1]),
+            "n": (DataType.INT64, _RESAMPLE_IDS),
+        }
+        data = self.create_test_data(TypedTestData(columns))
+        fs = make_feature_set(f"value__resample_1_hour_{agg}", partition_by=["region"], time_column=time_column)
+        with pytest.raises(ValueError, match="must be a timestamp") as exc_info:
+            calculate_with(self.implementation_class(), data, fs)
+        assert repr(time_column) in str(exc_info.value)
+
+    @pytest.mark.parametrize("source", ["d", "t"], ids=["date", "time"])
+    @pytest.mark.parametrize("agg", ["min", "max", "count"])
+    def test_min_max_count_over_date_and_time_sources_match_reference(self, source: str, agg: str) -> None:
+        """min, max and count over a DATE or time-of-day source still agree with the kit reference."""
+        typed, data = _temporal_source_data(self, [source])
+        feature_name = f"{source}__resample_1_hour_{agg}"
+        fs = self._resample_fs(feature_name, ["region"])
+        result = calculate_with(self.implementation_class(), data, fs)
+        pa = pytest.importorskip("pyarrow")
+        arrow_types = {source: pa.time64("us")} if source == "t" else None
+        ref = self.reference_calculate(arrow_table_of(typed, arrow_types), fs)
+        actual = self._build_resample_map(result, feature_name, "ts", ["region"])
+        expected = self._build_resample_map(ref, feature_name, "ts", ["region"], _extract_column)
+        self._assert_map_equals(actual, expected)
 
     @pytest.mark.parametrize(
         "names, partition_by",
