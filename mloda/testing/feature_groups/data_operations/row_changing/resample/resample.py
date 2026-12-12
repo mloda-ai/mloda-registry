@@ -81,7 +81,7 @@ from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPo
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.tz_aware import TzAwareSourceTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH, TzAwareSourceTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import (
     RESAMPLE_OVERFLOW,
@@ -525,7 +525,7 @@ class ResampleTestBase(
             )
 
         if self.rejects_numeric_offset_source() and has_numeric_fixed_offset(rows):
-            with pytest.raises(ValueError, match=r"(?i)fixed.offset"):
+            with pytest.raises(ValueError, match=FIXED_OFFSET_MATCH):
                 calculate_with(self.implementation_class(), self.create_test_data(typed(rows)), fs)
             return
 
