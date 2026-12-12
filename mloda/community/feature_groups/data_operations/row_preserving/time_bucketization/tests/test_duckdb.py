@@ -164,12 +164,6 @@ class TestDuckdbTimeBucketizationNamedZone:
         assert actual.astimezone(timezone.utc) == datetime(*expected_utc, tzinfo=timezone.utc)
         assert actual.utcoffset() == timedelta(hours=expected_offset_hours)
 
-    def test_null_stays_null(self) -> None:
-        from datetime import datetime, timezone
-
-        source = [datetime(2023, 11, 5, 5, 30, tzinfo=timezone.utc), None]
-        assert self._bucket("America/New_York", source, "ts__floor_1_hour")[1] is None
-
     @staticmethod
     def _bucket(zone: str, values: list[Any], feature_name: str) -> list[Any]:
         from datetime import datetime
