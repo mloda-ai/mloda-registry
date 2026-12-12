@@ -142,7 +142,7 @@ class RankTestBase(
 
     @classmethod
     def result_type_twin_free_ids(cls) -> frozenset[str]:
-        """Name-bound cases: the name binds the op, and the options case twins it."""
+        """Name-bound cases: the feature name fixes the op, so there is no second option set."""
         return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod

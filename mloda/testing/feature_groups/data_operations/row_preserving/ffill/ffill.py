@@ -225,7 +225,7 @@ class FfillTestBase(
 
     @classmethod
     def result_type_twin_options(cls) -> dict[str, Options]:
-        """The case reruns under a second ``partition_by``: the name binds the op, so no other option set exists."""
+        """Reruns the case under a second ``partition_by``."""
         return {"ffill": Options(context={"partition_by": ["id"]})}
 
     # -- ReservedColumnsTestMixin configuration --------------------------------
