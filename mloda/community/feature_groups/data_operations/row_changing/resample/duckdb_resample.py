@@ -19,7 +19,6 @@ from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     cast_to_column_type,
-    column_types,
     floor_expr,
     nan_policy_agg_sql,
 )
@@ -60,13 +59,11 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
         cls, group: type[ResampleFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
         return group.resample(
-            data, features, compute_resample=cls._compute_resample, timestamp_type=cls._timestamp_type
+            data,
+            features,
+            compute_resample=cls._compute_resample,
+            column_semantics=cls.compute_framework.column_semantics,
         )
-
-    @classmethod
-    def _timestamp_type(cls, data: DuckdbRelation, col: str) -> str | None:
-        dtype = column_types(data)[col]
-        return dtype if dtype.upper().startswith("TIMESTAMP") else None
 
     @classmethod
     def _compute_resample(
