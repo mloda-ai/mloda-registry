@@ -309,7 +309,9 @@ class OtelExtender(Extender):
     are named `calculate <FeatureGroup>`, join spans `join <join_type>`; select spans
     by `mloda.operation.name`, not by name. Without a known root, spans fall back to the carrier or run_id trace.
     classification_undeclared (default None, off) adds the effective `mloda.data.classification` to calculate spans.
-    record_tenant (default False) adds non-blank `mloda.tenant.id` / `mloda.project.id` to run, plan and step spans."""
+    record_tenant (default False) adds non-blank `mloda.tenant.id` / `mloda.project.id` to run, plan and step spans.
+    record_option_hashes (default False) adds `mloda.step.twin_key` to step spans and `mloda.plan.content_hash` to
+    run and plan spans."""
 
     close_timeout: float = CLOSE_TIMEOUT
 
@@ -323,8 +325,10 @@ class OtelExtender(Extender):
         trace_scope: Literal["run", "plan"] = "run",
         classification_undeclared: str | None = None,
         record_tenant: bool = False,
+        record_option_hashes: bool = False,
     ) -> None:
         self.record_tenant = record_tenant
+        self.record_option_hashes = record_option_hashes
         if trace_scope not in ("run", "plan"):
             raise ValueError(f"OtelExtender trace_scope must be 'run' or 'plan', got {trace_scope!r}")
         self.trace_scope = trace_scope
@@ -385,6 +389,8 @@ class OtelExtender(Extender):
         if span is not None:
             if plan.structure_hash is not None:
                 span.set_attribute("mloda.plan.structure_hash", plan.structure_hash)
+            if self.record_option_hashes and plan.content_hash is not None:
+                span.set_attribute("mloda.plan.content_hash", plan.content_hash)
             _end_with_outcome(span, outcome, status_attribute=None, error_on_failure=not preflight)
 
     def on_run_start(self, run: RunContext, plan: PlanContext, steps: Any) -> None:
@@ -395,6 +401,8 @@ class OtelExtender(Extender):
         attributes: dict[str, str] = {"mloda.run.id": run_id, **_plan_attributes(plan)}
         if plan.structure_hash is not None:
             attributes["mloda.plan.structure_hash"] = plan.structure_hash
+        if self.record_option_hashes and plan.content_hash is not None:
+            attributes["mloda.plan.content_hash"] = plan.content_hash
         if self.record_tenant:
             attributes.update(_tenant_attributes(run))
         caller = _carrier_or_active_span_context(run.carrier)
@@ -497,6 +505,8 @@ class OtelExtender(Extender):
                     _set_context_attributes(span, context)
                     if self.record_tenant:
                         span.set_attributes(_tenant_attributes(context))
+                    if self.record_option_hashes and context.twin_key is not None:
+                        span.set_attribute("mloda.step.twin_key", context.twin_key)
                     _set_step_attributes(span, context, func)
                     if context.hook == ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE:
                         level = self._classifications.step_level(context.run_id, context.feature_names)

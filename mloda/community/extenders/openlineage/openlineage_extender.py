@@ -182,6 +182,17 @@ def _tenant_facets(context: Any, producer: str) -> dict[str, Any]:
     }
 
 
+def _twin_facets(context: Any, producer: str) -> dict[str, Any]:
+    """The mlodaTwin run facet from the context's twin key, {} when it has none."""
+    # Lazy: attr is openlineage-python's dependency, not ours; a top-level import would blame us.
+    from mloda.community.extenders.openlineage._facets import MlodaTwinRunFacet
+
+    twin_key = getattr(context, "twin_key", None)
+    if twin_key is None:
+        return {}
+    return {"mlodaTwin": MlodaTwinRunFacet(twinKey=twin_key, producer=producer)}
+
+
 def _requested_features(steps: Any) -> list[str] | None:
     """Sorted union of the requested feature names of the compute steps, None when there are none or on odd input."""
     try:
@@ -294,7 +305,8 @@ class OpenLineageExtender(Extender):
     mlodaFailedRows facet (counts and reason codes, never positions) when failed rows were reported for it, and the
     parent run a processingEngine facet. COMPLETE outputs carry the step's result attributes as an mlodaResult output
     facet, strings scrubbed. record_tenant (default False) adds an mlodaTenant run facet with the non-blank tenant and
-    project to parent and step runs, never the principal."""
+    project to parent and step runs, never the principal. record_option_hashes (default False) adds the plan
+    contentHash to the mlodaPlan facet and an mlodaTwin run facet with the twin key to step runs."""
 
     _ATEXIT_CLOSE_TIMEOUT = 10.0
     _BREAKER_RETRY_AFTER = 60.0
@@ -315,8 +327,10 @@ class OpenLineageExtender(Extender):
         classification_undeclared: str | None = None,
         dataset_owners: Mapping[tuple[str, str], str | Sequence[str]] | None = None,
         record_tenant: bool = False,
+        record_option_hashes: bool = False,
     ) -> None:
         self.record_tenant = record_tenant
+        self.record_option_hashes = record_option_hashes
         self._dataset_owners = _normalize_dataset_owners(dataset_owners)
         self._classifications = RunClassifications(classification_undeclared, type(self).__name__)
         self.raise_on_error = raise_on_error
@@ -475,6 +489,7 @@ class OpenLineageExtender(Extender):
             facets["mlodaPlan"] = MlodaPlanRunFacet(
                 planId=plan.plan_id,
                 structureHash=plan.structure_hash,
+                contentHash=plan.content_hash if self.record_option_hashes else None,
                 origin=plan.origin,
                 requestedFeatures=requested,
                 potentialNanNullLoss=[dict(record) for record in nan_null_loss] if nan_null_loss else None,
@@ -761,6 +776,8 @@ class OpenLineageExtender(Extender):
         run_id = derived or str(uuid.uuid4())
         if self.record_tenant and context is not None:
             run_facets = {**run_facets, **_tenant_facets(context, self.producer)}
+        if self.record_option_hashes and context is not None:
+            run_facets = {**run_facets, **_twin_facets(context, self.producer)}
         run = Run(runId=run_id, facets=self._with_trace_facet(run_id, run_facets))
         invocation = _OpenCalculateInvocation(run_id=run.runId, job=job, inputs=declared_inputs)
 

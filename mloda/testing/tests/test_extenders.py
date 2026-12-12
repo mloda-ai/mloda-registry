@@ -37,6 +37,7 @@ from mloda.testing.extenders.runners import (
     failing_feature_group,
     run_csv_feature,
     run_failing_feature,
+    run_twin_features,
     run_two_features,
     run_value_int,
 )
@@ -273,6 +274,15 @@ class TestRunValueInt:
     def test_pass_through_extender_returns_expected(self) -> None:
         probe = _ProbeExtender(sink=[])
         assert run_value_int(probe) == expected_value_int()
+
+
+class TestRunTwinFeatures:
+    def test_returns_both_twin_columns_with_the_expected_values(self) -> None:
+        tables = run_twin_features()
+
+        columns = sorted((table.to_pydict()["MlodaTestingTwinPlusN"] for table in tables), key=str)
+        expected = [[None if v is None else v + n for v in expected_value_int()] for n in (1, 2)]
+        assert columns == sorted(expected, key=str)
 
 
 class TestRunTwoFeatures:

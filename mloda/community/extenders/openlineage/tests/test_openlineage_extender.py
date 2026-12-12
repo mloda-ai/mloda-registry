@@ -88,9 +88,11 @@ from mloda.testing.extenders.openlineage import (
     make_recording_client,
 )
 from mloda.testing.extenders.runners import (
+    MlodaTestingTwinPlusN,
     MlodaTestingValueIntPlusOne,
     expected_value_int,
     run_csv_feature,
+    run_twin_features,
     run_two_features,
     run_until_ready_then_sigterm,
     run_value_int,
@@ -333,6 +335,13 @@ class _RunFacetExtender(OpenLineageExtender):
             nominalStartTime="2026-01-01T00:00:00+00:00", producer=self.producer
         )
         return facets
+
+
+class _DropsRunFacetsExtender(OpenLineageExtender):
+    """Overrides the run facet seam with an empty dict, dropping everything the default builds."""
+
+    def _calculate_run_facets(self, context: HookContext, func: Any, args: tuple[Any, ...]) -> dict[str, Any]:
+        return {}
 
 
 class _OutputFacetExtender(OpenLineageExtender):
@@ -663,6 +672,21 @@ class TestOpenLineageExtenderPickling:
         assert parent.root is not None
         assert parent.root.run.runId == _RUN_B
         assert (parent.root.job.namespace, parent.root.job.name) == ("airflow", "dag")
+
+    def test_record_option_hashes_survives_a_pickle_round_trip(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+    ) -> None:
+        client, transport = ol_capture
+        extender = OpenLineageExtender(client=client, record_option_hashes=True)
+
+        copy = pickle.loads(pickle.dumps(extender))  # nosec
+        copy._client = client
+
+        with make_hook_context(twin_key="0123456789ab").activate():
+            copy(lambda: None)
+
+        assert copy.record_option_hashes is True
+        assert [_run_facet(event, "mlodaTwin")["twinKey"] for event in transport.events] == ["0123456789ab"] * 2
 
     def test_dataset_owners_survive_a_pickle_round_trip(
         self, ol_capture: tuple[OpenLineageClient, RecordingTransport]
@@ -1742,6 +1766,63 @@ class TestOpenLineageExtenderStartEvent:
 
         assert transport.events[0].job.namespace == "custom-ns"
 
+    _TWIN_KEY = "0123456789ab"
+
+    @pytest.mark.parametrize("fails", [False, True], ids=["complete", "fail"])
+    def test_start_and_terminal_events_carry_the_twin_key_when_on_and_set(
+        self, fails: bool, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+    ) -> None:
+        client, transport = ol_capture
+        extender = OpenLineageExtender(client=client, record_option_hashes=True)
+
+        def func() -> None:
+            if fails:
+                raise ValueError("boom")
+
+        with make_hook_context(twin_key=self._TWIN_KEY).activate():
+            if fails:
+                with pytest.raises(ValueError):
+                    extender(func)
+            else:
+                extender(func)
+
+        assert [event.eventType for event in transport.events] == [
+            RunState.START,
+            RunState.FAIL if fails else RunState.COMPLETE,
+        ]
+        assert [_run_facet(event, "mlodaTwin")["twinKey"] for event in transport.events] == [self._TWIN_KEY] * 2
+
+    @pytest.mark.parametrize(
+        ("record_option_hashes", "twin_key"),
+        [(False, "0123456789ab"), (True, None)],
+        ids=["switch_off", "key_none"],
+    )
+    def test_no_twin_facet_when_off_or_the_key_is_none(
+        self,
+        record_option_hashes: bool,
+        twin_key: str | None,
+        ol_capture: tuple[OpenLineageClient, RecordingTransport],
+    ) -> None:
+        client, transport = ol_capture
+        extender = OpenLineageExtender(client=client, record_option_hashes=record_option_hashes)
+
+        with make_hook_context(twin_key=twin_key).activate():
+            extender(lambda: None)
+
+        assert len(transport.events) == 2
+        assert all("mlodaTwin" not in (event.run.facets or {}) for event in transport.events)
+
+    def test_twin_facet_survives_a_calculate_run_facets_override(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+    ) -> None:
+        client, transport = ol_capture
+        extender = _DropsRunFacetsExtender(client=client, record_option_hashes=True)
+
+        with make_hook_context(twin_key=self._TWIN_KEY).activate():
+            extender(lambda: None)
+
+        assert [_run_facet(event, "mlodaTwin")["twinKey"] for event in transport.events] == [self._TWIN_KEY] * 2
+
 
 class TestOpenLineageExtenderCompleteEvent:
     """After a successful func: outputs (one per feature name), then RunEvent(COMPLETE).
@@ -2345,8 +2426,9 @@ class TestOpenLineageExtenderParentRunFacet:
 _PLAN_ID = "plan-0001"
 
 
-def _plan(structure_hash: str | None = None, origin: Any = None) -> PlanContext:
+def _plan(structure_hash: str | None = None, origin: Any = None, content_hash: str | None = None) -> PlanContext:
     return PlanContext(
+        content_hash=content_hash,
         origin=origin,
         plan_id=_PLAN_ID,
         tenant_id=None,
@@ -2439,20 +2521,25 @@ class TestOpenLineageExtenderParentRun:
         assert "structureHash" not in _plan_facet(terminal)
         assert "origin" not in _plan_facet(terminal)
 
+    @pytest.mark.parametrize("record_option_hashes", [True, False])
     @pytest.mark.parametrize("status", ["succeeded", "failed", "cancelled"])
     def test_start_and_terminal_facets_carry_the_structure_hash_and_origin(
-        self, status: Any, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+        self, status: Any, record_option_hashes: bool, ol_capture: tuple[OpenLineageClient, RecordingTransport]
     ) -> None:
         client, transport = ol_capture
-        extender = OpenLineageExtender(client=client)
+        extender = OpenLineageExtender(client=client, record_option_hashes=record_option_hashes)
         run = RunContext(run_id=_RUN_A, plan_id=_PLAN_ID)
 
-        extender.on_run_start(run, _plan("h" * 64, origin="prepare"), ())
+        extender.on_run_start(run, _plan("h" * 64, origin="prepare", content_hash="c" * 64), ())
         extender.on_run_complete(run, LifecycleOutcome(status=status))
 
         assert len(transport.events) == 2
         assert [_plan_facet(event)["structureHash"] for event in transport.events] == ["h" * 64, "h" * 64]
         assert [_plan_facet(event)["origin"] for event in transport.events] == ["prepare", "prepare"]
+        if record_option_hashes:
+            assert [_plan_facet(event)["contentHash"] for event in transport.events] == ["c" * 64, "c" * 64]
+        else:
+            assert all("contentHash" not in _plan_facet(event) for event in transport.events)
         assert {event.job.name for event in transport.events} == {"mloda.run_all"}
 
     @pytest.mark.parametrize("status", ["succeeded", "failed", "cancelled"])
@@ -4012,6 +4099,26 @@ class TestOpenLineageExtenderRunAll:
 
         assert transport.events
         assert {e.job.name for e in transport.events} == {"OwnerFeatureGroup"}
+
+    @pytest.mark.parametrize("record_option_hashes", [True, False])
+    def test_run_all_twins_carry_distinct_twin_keys_and_the_root_the_content_hash(
+        self, record_option_hashes: bool, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+    ) -> None:
+        client, transport = ol_capture
+
+        run_twin_features(OpenLineageExtender(client=client, record_option_hashes=record_option_hashes))
+
+        twin_job = f"{MlodaTestingTwinPlusN.__module__}.{MlodaTestingTwinPlusN.__qualname__}"
+        starts = [e for e in transport.events if e.eventType == RunState.START and e.job.name == twin_job]
+        roots = [e for e in transport.events if e.job.name == "mloda.run_all"]
+        assert len(starts) == 2, [e.job.name for e in transport.events]
+        assert roots
+        if record_option_hashes:
+            assert len({_run_facet(event, "mlodaTwin")["twinKey"] for event in starts}) == 2
+            assert all(_plan_facet(event)["contentHash"] for event in roots)
+        else:
+            assert all("mlodaTwin" not in (event.run.facets or {}) for event in transport.events)
+            assert all("contentHash" not in _plan_facet(event) for event in roots)
 
     def test_run_all_complete_event_carries_real_schema_facet(
         self, ol_capture: tuple[OpenLineageClient, RecordingTransport]

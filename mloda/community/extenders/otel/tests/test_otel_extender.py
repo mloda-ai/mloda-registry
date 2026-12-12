@@ -90,6 +90,7 @@ from mloda.testing.extenders.runners import (
     run_failing_feature,
     run_feature,
     run_joined_features,
+    run_twin_features,
     run_two_features,
     run_value_int,
 )
@@ -320,6 +321,19 @@ class TestOtelExtenderNonRecordingContentCapture:
 
 
 class TestOtelExtenderPickling:
+    def test_the_record_option_hashes_switch_survives_pickling(self, tmp_path: Path) -> None:
+        marker_path = tmp_path / "spans.jsonl"
+        provider = RebuildingSpanCaptureProvider(marker_path=marker_path, records=True)
+        otel = OtelExtender(tracer_provider=provider, record_option_hashes=True)
+
+        restored = pickle.loads(pickle.dumps(otel))  # nosec
+
+        assert restored.record_option_hashes is True
+        with make_hook_context(twin_key="0123456789ab").activate():
+            restored(lambda: None)
+        (record,) = read_span_records(marker_path)
+        assert record["attributes"]["mloda.step.twin_key"] == "0123456789ab"
+
     def test_pickling_with_use_sdk_defaults_and_injected_unpicklable_provider_still_warns_about_tracer_provider(
         self, otel_capture: tuple[TracerProvider, InMemorySpanExporter], caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -543,6 +557,50 @@ class TestOtelExtenderSpanAttributes:
             OtelExtender(tracer_provider=provider)(lambda: None)
 
         assert "mloda.step.uuid" not in single_span_attributes(exporter)
+
+    @pytest.mark.parametrize(
+        "hook",
+        [
+            ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE,
+            ExtenderHook.VALIDATE_INPUT_FEATURE,
+            ExtenderHook.VALIDATE_OUTPUT_FEATURE,
+            ExtenderHook.INPUT_DATA_LOAD,
+        ],
+    )
+    def test_twin_key_attribute_present_when_the_switch_is_on_and_the_key_is_set(
+        self, otel_capture: tuple[TracerProvider, InMemorySpanExporter], hook: ExtenderHook
+    ) -> None:
+        provider, exporter = otel_capture
+        context = make_hook_context(hook=hook, twin_key="0123456789ab")
+
+        with context.activate():
+            OtelExtender(tracer_provider=provider, record_option_hashes=True)(lambda: None)
+
+        assert single_span_attributes(exporter)["mloda.step.twin_key"] == "0123456789ab"
+
+    @pytest.mark.parametrize("hook", [ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE, ExtenderHook.JOIN])
+    @pytest.mark.parametrize(
+        ("record_option_hashes", "twin_key"),
+        [(False, "0123456789ab"), (True, None)],
+        ids=["switch_off", "key_none"],
+    )
+    def test_twin_key_attribute_absent_when_off_or_none(
+        self,
+        otel_capture: tuple[TracerProvider, InMemorySpanExporter],
+        hook: ExtenderHook,
+        record_option_hashes: bool,
+        twin_key: str | None,
+    ) -> None:
+        provider, exporter = otel_capture
+        context = (
+            _join_context(twin_key=twin_key) if hook == ExtenderHook.JOIN else make_hook_context(twin_key=twin_key)
+        )
+        otel = OtelExtender(tracer_provider=provider, record_option_hashes=record_option_hashes)
+
+        with context.activate():
+            otel(lambda: None)
+
+        assert "mloda.step.twin_key" not in single_span_attributes(exporter)
 
     def test_run_id_attribute_absent_when_none(self, otel_capture: tuple[TracerProvider, InMemorySpanExporter]) -> None:
         """Covers the explicit run_id=None case: core (mloda 0.11.3+) always mints a real run_id now, but
@@ -2693,6 +2751,29 @@ class TestOtelExtenderRunAll:
         for record in calculate_records:
             assert record["attributes"].get(CLASSIFICATION_KEY) == "pii", record
 
+    @pytest.mark.parametrize("record_option_hashes", [True, False])
+    def test_run_all_twins_carry_distinct_twin_keys_and_the_run_the_content_hash(
+        self, tmp_path: Path, record_option_hashes: bool
+    ) -> None:
+        marker_path = tmp_path / "spans.jsonl"
+        provider = RebuildingSpanCaptureProvider(marker_path=marker_path, records=True)
+
+        run_twin_features(OtelExtender(tracer_provider=provider, record_option_hashes=record_option_hashes))
+
+        records = read_span_records(marker_path)
+        calculate_records = [record for record in records if record["name"] == "calculate MlodaTestingTwinPlusN"]
+        root_records = [record for record in records if record["name"] == "mloda.run"]
+        assert len(calculate_records) == 2, records
+        assert len(root_records) == 1, records
+        twin_keys = {record["attributes"].get("mloda.step.twin_key") for record in calculate_records}
+        content_hash = root_records[0]["attributes"].get("mloda.plan.content_hash")
+        if record_option_hashes:
+            assert None not in twin_keys and len(twin_keys) == 2, calculate_records
+            assert content_hash, root_records
+        else:
+            assert twin_keys == {None}, calculate_records
+            assert content_hash is None, root_records
+
     def test_run_all_without_a_declaration_uses_the_undeclared_level(self, tmp_path: Path) -> None:
         marker_path = tmp_path / "spans.jsonl"
         provider = RebuildingSpanCaptureProvider(marker_path=marker_path, records=True)
@@ -2827,9 +2908,12 @@ class TestOtelExtenderRunAll:
         }, records
 
 
-def _plan(plan_id: str, structure_hash: str | None = None, origin: Any = None) -> PlanContext:
+def _plan(
+    plan_id: str, structure_hash: str | None = None, origin: Any = None, content_hash: str | None = None
+) -> PlanContext:
     return PlanContext(
         structure_hash=structure_hash,
+        content_hash=content_hash,
         origin=origin,
         plan_id=plan_id,
         tenant_id=None,
@@ -2850,8 +2934,9 @@ def _start_run(
     carrier: dict[str, str] | None = None,
     structure_hash: str | None = None,
     origin: str | None = None,
+    content_hash: str | None = None,
 ) -> None:
-    plan = Mock(plan_id=plan_id, structure_hash=structure_hash, origin=origin)
+    plan = Mock(plan_id=plan_id, structure_hash=structure_hash, origin=origin, content_hash=content_hash)
     otel.on_run_start(_run(run_id, plan_id, carrier), plan, ())
 
 
@@ -3310,17 +3395,26 @@ class TestOtelExtenderRootSpanHooks:
 
     @pytest.mark.parametrize("structure_hash", ["abc123", None])
     @pytest.mark.parametrize("origin", ["run_all", None])
+    @pytest.mark.parametrize(
+        ("record_option_hashes", "content_hash"),
+        [(True, "def456"), (True, None), (False, "def456")],
+        ids=["on_set", "on_none", "off_set"],
+    )
     def test_on_run_start_and_complete_emit_the_root_with_attributes(
         self,
         otel_capture: tuple[TracerProvider, InMemorySpanExporter],
         structure_hash: str | None,
         origin: str | None,
+        record_option_hashes: bool,
+        content_hash: str | None,
     ) -> None:
         provider, exporter = otel_capture
-        otel = OtelExtender(tracer_provider=provider)
+        otel = OtelExtender(tracer_provider=provider, record_option_hashes=record_option_hashes)
         run_id = str(uuid.uuid4())
 
-        _start_run(otel, run_id, plan_id="plan-x", structure_hash=structure_hash, origin=origin)
+        _start_run(
+            otel, run_id, plan_id="plan-x", structure_hash=structure_hash, origin=origin, content_hash=content_hash
+        )
         assert exporter.get_finished_spans() == ()
         _complete_run(otel, run_id)
 
@@ -3338,6 +3432,10 @@ class TestOtelExtenderRootSpanHooks:
             assert "mloda.plan.structure_hash" not in span.attributes
         else:
             assert span.attributes["mloda.plan.structure_hash"] == structure_hash
+        if record_option_hashes and content_hash is not None:
+            assert span.attributes["mloda.plan.content_hash"] == content_hash
+        else:
+            assert "mloda.plan.content_hash" not in span.attributes
         assert span.attributes["mloda.run.status"] == "succeeded"
         assert span.status.status_code != StatusCode.ERROR
 
@@ -3552,6 +3650,11 @@ class TestOtelExtenderPlanSpanHooks:
     )
     @pytest.mark.parametrize("structure_hash", ["abc123", None])
     @pytest.mark.parametrize("origin", ["prepare", None])
+    @pytest.mark.parametrize(
+        ("record_option_hashes", "content_hash"),
+        [(True, "def456"), (True, None), (False, "def456")],
+        ids=["on_set", "on_none", "off_set"],
+    )
     def test_plan_span_has_attributes_and_status(
         self,
         otel_capture: tuple[TracerProvider, InMemorySpanExporter],
@@ -3560,11 +3663,15 @@ class TestOtelExtenderPlanSpanHooks:
         is_error: bool,
         structure_hash: str | None,
         origin: str | None,
+        record_option_hashes: bool,
+        content_hash: str | None,
     ) -> None:
         provider, exporter = otel_capture
-        otel = OtelExtender(tracer_provider=provider, trace_scope=trace_scope)
+        otel = OtelExtender(
+            tracer_provider=provider, trace_scope=trace_scope, record_option_hashes=record_option_hashes
+        )
         completed = dataclasses.replace(
-            _plan("plan-1", structure_hash, origin),
+            _plan("plan-1", structure_hash, origin, content_hash),
             created_at=datetime.datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=datetime.timezone.utc),
         )
 
@@ -3583,6 +3690,10 @@ class TestOtelExtenderPlanSpanHooks:
             assert "mloda.plan.structure_hash" not in (span.attributes or {})
         else:
             assert (span.attributes or {})["mloda.plan.structure_hash"] == structure_hash
+        if record_option_hashes and content_hash is not None:
+            assert (span.attributes or {})["mloda.plan.content_hash"] == content_hash
+        else:
+            assert "mloda.plan.content_hash" not in (span.attributes or {})
         if is_error:
             assert span.status.status_code == StatusCode.ERROR
             assert (span.attributes or {})["error.type"] == "KeyError"
