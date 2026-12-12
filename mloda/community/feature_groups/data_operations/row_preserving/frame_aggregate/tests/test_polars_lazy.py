@@ -55,6 +55,7 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
                 "fixed_offset_month_start",
                 "repeated_earlier_bound_in_repeated_hour",
                 "months_back_into_repeated_hour_later",
+                "repeated_later_bound_in_repeated_hour",
             }
         )
 

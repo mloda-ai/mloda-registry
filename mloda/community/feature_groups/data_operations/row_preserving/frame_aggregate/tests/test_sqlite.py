@@ -76,7 +76,7 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
     # -- Regression tests for PR #202 review bugs -----------------------------
 
     def test_sqlite_rejects_month_time_window_at_match_time(self) -> None:
-        """SQLite rejects month/year time windows because its calendar arithmetic diverges from the reference."""
+        """SQLite rejects calendar month/year time windows (its calendar arithmetic diverges); fixed_length runs them."""
         options = Options(context={"partition_by": ["region"], "order_by": "ts"})
         group = self.feature_group_class()
         framework = self.compute_framework_class()

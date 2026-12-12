@@ -1258,6 +1258,21 @@ class TestImplementationAccepts:
             ("sqlite_frame_aggregate", "SqliteFrameAggregate"),
         ],
     )
+    def test_name_path_follows_the_rule(self, module: str, name: str) -> None:
+        impl = load_implementation(_PACKAGE, module, name)
+        context = {"partition_by": ["region"], "order_by": "ts"}
+        elapsed = Options(group={"time_rule": _FIXED_LENGTH}, context=context)
+        assert impl.accepts("value__sum_1_month_window", elapsed) is True
+        assert impl.accepts("value__sum_1_year_window", elapsed) is True
+        assert impl.accepts("value__sum_1_month_window", Options(context=context)) is False
+
+    @pytest.mark.parametrize(
+        ("module", "name"),
+        [
+            ("pandas_frame_aggregate", "PandasFrameAggregate"),
+            ("sqlite_frame_aggregate", "SqliteFrameAggregate"),
+        ],
+    )
     def test_day_and_week_windows_are_accepted(self, module: str, name: str) -> None:
         impl = load_implementation(_PACKAGE, module, name)
         assert impl.accepts("value__sum_3_day_window", _ROLLING_OPTIONS)
@@ -1391,21 +1406,6 @@ class TestFrameAcceptsElapsedMonthYear:
 
     def test_accepts_day_window_with_month_end_raise(self) -> None:
         assert self._accepts("day", {"month_end": "raise"}) is True
-
-    @pytest.mark.parametrize(
-        ("module", "name"),
-        [
-            ("pandas_frame_aggregate", "PandasFrameAggregate"),
-            ("sqlite_frame_aggregate", "SqliteFrameAggregate"),
-        ],
-    )
-    def test_name_path_follows_the_rule(self, module: str, name: str) -> None:
-        impl = load_implementation(_PACKAGE, module, name)
-        context = {"partition_by": ["region"], "order_by": "ts"}
-        elapsed = Options(group={"time_rule": _FIXED_LENGTH}, context=context)
-        assert impl.accepts("value__sum_1_month_window", elapsed) is True
-        assert impl.accepts("value__sum_1_year_window", elapsed) is True
-        assert impl.accepts("value__sum_1_month_window", Options(context=context)) is False
 
 
 class TestTimeRuleKnobParity:

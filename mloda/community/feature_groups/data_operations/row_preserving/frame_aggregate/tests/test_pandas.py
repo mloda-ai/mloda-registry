@@ -96,7 +96,7 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     # -- Regression tests for PR #202 review bugs -----------------------------
 
     def test_pandas_rejects_month_time_window_at_match_time(self) -> None:
-        """Pandas rejects month/year time windows because they would require a Python loop."""
+        """Pandas rejects calendar month/year time windows (a Python loop); fixed_length runs them."""
         options = Options(context={"partition_by": ["region"], "order_by": "ts"})
         group = self.feature_group_class()
         framework = self.compute_framework_class()

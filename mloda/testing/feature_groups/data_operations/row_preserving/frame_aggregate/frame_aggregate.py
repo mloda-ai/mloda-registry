@@ -432,6 +432,36 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (1, 10)),
         TimeRule(month_end="raise"),
     ),
+    # At -03:00 the wall day is May 30 (UTC day May 31), which has an Apr 30 a month earlier, so month_end="raise" computes.
+    WindowCase(
+        "month_end_raise_on_fixed_offset",
+        "-03:00",
+        ("2023-04-30 12:00", "2023-05-31 02:00"),
+        1,
+        "month",
+        ((1,), (10,)),
+        TimeRule(month_end="raise"),
+    ),
+    # 2024-02-29 has no day a year earlier, so month_end="raise" raises.
+    WindowCase(
+        "month_end_raise_missing_day_in_year",
+        None,
+        ("2023-06-01 12:00", "2024-02-29 12:00"),
+        1,
+        "year",
+        None,
+        TimeRule(month_end="raise"),
+    ),
+    # The bound (2023-11-05 01:30 wall) is repeated, and repeated="later" takes the EST (06:30Z) one.
+    WindowCase(
+        "repeated_later_bound_in_repeated_hour",
+        "America/New_York",
+        ("2023-11-05 05:40", "2023-11-05 06:40", "2023-11-06 06:30"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
 )
 
 TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)
