@@ -117,7 +117,7 @@ from typing import Any, ClassVar
 import pytest
 
 from mloda.provider import DataCreatorFeatureGroup, FeatureGroup, FeatureSet, property_spec
-from mloda.user import ColumnCollisionError, Feature, Options, PluginCollector, PluginLoader, mloda
+from mloda.user import ColumnCollisionError, Feature, FeatureName, Options, PluginCollector, PluginLoader, mloda
 
 PluginLoader.all()
 
@@ -146,7 +146,7 @@ class Guide12TwinScaled(FeatureGroup):
     def feature_names_supported(cls) -> set[str]:
         return {"guide12_twin_scaled"}
 
-    def input_features(self, options: Options, feature_name: Any) -> Any:
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
         return {Feature("guide12_twin_price")}
 
     @classmethod
@@ -163,7 +163,7 @@ class Guide12TwinReader(FeatureGroup):
     def feature_names_supported(cls) -> set[str]:
         return {"guide12_twin_both"}
 
-    def input_features(self, options: Options, feature_name: Any) -> Any:
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
         return {
             Feature("guide12_twin_scaled", Options(group={"factor": 2})),
             Feature("guide12_twin_scaled", Options(group={"factor": 3})),
@@ -178,20 +178,23 @@ class Guide12TwinReader(FeatureGroup):
 GUIDE12_TWIN_GROUPS = PluginCollector.enabled_feature_groups({Guide12TwinSource, Guide12TwinScaled, Guide12TwinReader})
 
 
-def scaled(factor: int, data_type: str | None = None) -> Feature:
+def _guide12_scaled(factor: int, data_type: str | None = None) -> Feature:
     return Feature("guide12_twin_scaled", Options(group={"factor": factor}), data_type=data_type)
 
 
 def test_twins_fork_in_request_order() -> None:
     twin_reads.clear()
     result = mloda.run_all(
-        [scaled(3), scaled(2)], compute_frameworks=["PandasDataFrame"], plugin_collector=GUIDE12_TWIN_GROUPS
+        [_guide12_scaled(3), _guide12_scaled(2)],
+        compute_frameworks=["PandasDataFrame"],
+        plugin_collector=GUIDE12_TWIN_GROUPS,
     )
     assert len(result) == 2
     assert result[0]["guide12_twin_scaled"].tolist() == [3, 6, 9]
     assert result[1]["guide12_twin_scaled"].tolist() == [2, 4, 6]
+    assert [frame["guide12_twin_scaled"].tolist() for _, frame in result.frames()] == [[3, 6, 9], [2, 4, 6]]
     assert len(twin_reads) == 1
-    assert result.frame_for(scaled(2))["guide12_twin_scaled"].tolist() == [2, 4, 6]
+    assert result.frame_for(_guide12_scaled(2))["guide12_twin_scaled"].tolist() == [2, 4, 6]
 
 
 def test_a_reader_of_both_twins_is_refused() -> None:
@@ -207,7 +210,7 @@ def test_a_reader_of_both_twins_is_refused() -> None:
 def test_two_data_types_are_refused() -> None:
     with pytest.raises(ColumnCollisionError) as excinfo:
         mloda.run_all(
-            [scaled(2, "INT64"), scaled(2, "FLOAT")],
+            [_guide12_scaled(2, "INT64"), _guide12_scaled(2, "FLOAT")],
             compute_frameworks=["PandasDataFrame"],
             plugin_collector=GUIDE12_TWIN_GROUPS,
         )
