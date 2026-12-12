@@ -1989,26 +1989,23 @@ class TestAuditExtenderStructureHash:
 
         assert copy.sink.records[0]["structure_hash"] == self._CONTEXT_HASH
 
-    def test_a_record_carries_the_twin_key_and_content_hash_of_the_hook_context_when_the_switch_is_on(self) -> None:
+    @pytest.mark.parametrize("record_option_hashes", [True, False], ids=["switch_on", "switch_off"])
+    def test_a_record_carries_the_twin_key_and_content_hash_of_the_hook_context_only_when_the_switch_is_on(
+        self, record_option_hashes: bool
+    ) -> None:
         sink = InMemoryAuditSink()
-        extender = AuditExtender(sink=sink, record_option_hashes=True)
+        extender = AuditExtender(sink=sink, record_option_hashes=record_option_hashes)
 
         with make_hook_context(twin_key="0123456789ab", content_hash=self._CONTEXT_HASH).activate():
             extender(lambda: None)
 
         record = sink.records[0]
-        assert record["twin_key"] == "0123456789ab"
-        assert record["content_hash"] == self._CONTEXT_HASH
-        assert set(record) == _EXPECTED_RECORD_KEYS | {"twin_key", "content_hash"}
-
-    def test_a_record_has_neither_key_when_the_switch_is_off(self) -> None:
-        sink = InMemoryAuditSink()
-        extender = AuditExtender(sink=sink, record_option_hashes=False)
-
-        with make_hook_context(twin_key="0123456789ab", content_hash=self._CONTEXT_HASH).activate():
-            extender(lambda: None)
-
-        assert set(sink.records[0]) == _EXPECTED_RECORD_KEYS
+        if record_option_hashes:
+            assert record["twin_key"] == "0123456789ab"
+            assert record["content_hash"] == self._CONTEXT_HASH
+            assert set(record) == _EXPECTED_RECORD_KEYS | {"twin_key", "content_hash"}
+        else:
+            assert set(record) == _EXPECTED_RECORD_KEYS
 
     def test_a_plan_time_match_record_has_no_twin_key_and_the_context_content_hash(self) -> None:
         sink = InMemoryAuditSink()

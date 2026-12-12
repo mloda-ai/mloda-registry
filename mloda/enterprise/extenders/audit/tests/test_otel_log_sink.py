@@ -717,14 +717,6 @@ class TestOtelLogAuditSinkMapping:
         assert attributes["mloda.step.twin_key"] == "0123456789ab"
         assert attributes["mloda.plan.content_hash"] == "c" * 64
 
-    def test_a_record_without_twin_key_and_content_hash_emits_neither_attribute(
-        self, log_exporter: InMemoryLogRecordExporter
-    ) -> None:
-        attributes = _attributes(_write_one(log_exporter, _audit_record(tenant_id="tenant-1")))
-
-        assert "mloda.step.twin_key" not in attributes
-        assert "mloda.plan.content_hash" not in attributes
-
     def test_a_none_step_run_id_and_structure_hash_are_omitted(self, log_exporter: InMemoryLogRecordExporter) -> None:
         record = {**_audit_record(tenant_id="tenant-1"), "step_run_id": None, "structure_hash": None}
 

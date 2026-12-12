@@ -1768,28 +1768,32 @@ class TestOpenLineageExtenderStartEvent:
 
     _TWIN_KEY = "0123456789ab"
 
-    @pytest.mark.parametrize("fails", [False, True], ids=["complete", "fail"])
+    @pytest.mark.parametrize(
+        ("error", "terminal"),
+        [(None, RunState.COMPLETE), (ValueError, RunState.FAIL), (KeyboardInterrupt, RunState.ABORT)],
+        ids=["complete", "fail", "abort"],
+    )
     def test_start_and_terminal_events_carry_the_twin_key_when_on_and_set(
-        self, fails: bool, ol_capture: tuple[OpenLineageClient, RecordingTransport]
+        self,
+        error: type[BaseException] | None,
+        terminal: RunState,
+        ol_capture: tuple[OpenLineageClient, RecordingTransport],
     ) -> None:
         client, transport = ol_capture
         extender = OpenLineageExtender(client=client, record_option_hashes=True)
 
         def func() -> None:
-            if fails:
-                raise ValueError("boom")
+            if error is not None:
+                raise error("boom")
 
         with make_hook_context(twin_key=self._TWIN_KEY).activate():
-            if fails:
-                with pytest.raises(ValueError):
+            if error is not None:
+                with pytest.raises(error):
                     extender(func)
             else:
                 extender(func)
 
-        assert [event.eventType for event in transport.events] == [
-            RunState.START,
-            RunState.FAIL if fails else RunState.COMPLETE,
-        ]
+        assert [event.eventType for event in transport.events] == [RunState.START, terminal]
         assert [_run_facet(event, "mlodaTwin")["twinKey"] for event in transport.events] == [self._TWIN_KEY] * 2
 
     @pytest.mark.parametrize(
