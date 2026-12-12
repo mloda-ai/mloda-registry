@@ -513,7 +513,24 @@ class FrameAggregateTestBase(
         cases.update(
             {case_id: make_feature_set(name, ["region"], "ts") for case_id, name in cls._untyped_names().items()}
         )
+        if "rolling" in cls.supported_frame_types():
+            cases["options"] = make_feature_set(
+                "framed",
+                ["region"],
+                "ts",
+                aggregation_type="count",
+                frame_type="rolling",
+                frame_size=3,
+                in_features="value_int",
+            )
         return cases
+
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The time case reruns under a second time_rule (a group-only key)."""
+        if "time" not in cls.supported_frame_types():
+            return {}
+        return {"time": Options(group={TimeRule.OPTION_KEY: {"month_end": "raise"}})}
 
     @classmethod
     def _untyped_names(cls) -> dict[str, str]:

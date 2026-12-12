@@ -456,10 +456,14 @@ class ResampleTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {
+        cases = {
             agg: make_feature_set(f"value__resample_1_hour_{agg}", ["region"], time_column="ts")
             for agg in ("count", *cls._UNTYPED_RESAMPLE_AGGS)
         }
+        cases["options"] = make_feature_set(
+            "resampled", ["region"], time_column="ts", resample_op="1_hour_count", in_features="value"
+        )
+        return cases
 
     _UNTYPED_RESAMPLE_AGGS = ("max", "mean", "min", "sum")
 

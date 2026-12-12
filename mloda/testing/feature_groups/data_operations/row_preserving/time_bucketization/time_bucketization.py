@@ -273,7 +273,9 @@ class TimeBucketizationTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"timestamp__{op}_1_day") for op in sorted(cls.ALL_OPS)}
+        cases = {op: make_feature_set(f"timestamp__{op}_1_day") for op in sorted(cls.ALL_OPS)}
+        cases["options"] = make_feature_set("bucketed", bucket_op="floor_1_day", in_features="timestamp")
+        return cases
 
     @classmethod
     def supported_ops(cls) -> set[str]:

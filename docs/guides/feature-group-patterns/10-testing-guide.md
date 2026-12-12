@@ -114,7 +114,7 @@ def test_calculate_feature():
     assert result.min() >= 0 and result.max() <= 1
 ```
 
-With `input_data=` the shape check also runs the group through the adapter's compute framework (default `PythonDictAdapter`) and checks the output columns, their types, a zero-row input and determinism. A run the check cannot make, such as an adapter whose framework the group's rule excludes, is a failure unless `require_run=False`.
+With `input_data=` the shape check also runs the group through the adapter's compute framework (default `PythonDictAdapter`) and checks the output columns, their types, a zero-row input and determinism. A run the check cannot make, such as an adapter whose framework the group's rule excludes, is a failure unless `require_run=False`. The run also checks that the group does not change the frame it receives and that two option sets on seeds of one frame each equal their run alone; core takes the second set from `twin_options=`, else from a key's `allowed_values`, so pass `twin_options=` for a group whose option keys have none.
 
 ```python
 from mloda.testing.framework_adapter import PandasAdapter

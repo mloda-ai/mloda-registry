@@ -217,6 +217,9 @@ class WindowAggregationTestBase(
                 for t in sorted(untyped_agg_types(cls.feature_group_class()))
             }
         )
+        cases["options"] = make_feature_set(
+            "windowed", ["region"], window_aggregation_type="count", in_features="value_int"
+        )
         return cases
 
     @classmethod

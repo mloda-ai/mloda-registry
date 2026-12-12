@@ -11,7 +11,7 @@ import inspect
 from typing import ClassVar, NamedTuple
 
 import pytest
-from mloda.provider import FeatureGroup, FeatureSet
+from mloda.provider import DefaultOptionKeys, FeatureGroup, FeatureSet
 from mloda.user import FeatureName, Options
 
 from mloda.testing.feature_group_shape import check_feature_group_shape
@@ -54,6 +54,11 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         return {}
 
     @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """Case id -> twin overlay passed to core's ``twin_options=``. Default: none."""
+        return {}
+
+    @classmethod
     def result_type_data(cls) -> TypedTestData:
         """Source data the cases run on; every input column a case reads must hold a null. Default: source_data()."""
         return cls.source_data()
@@ -70,6 +75,9 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         assert not unknown_findings, (
             f"result_type_known_findings() names ids outside result_type_cases(): {unknown_findings}"
         )
+        twins = self.result_type_twin_options()
+        unknown_twins = sorted(twins.keys() - cases.keys())
+        assert not unknown_twins, f"result_type_twin_options() names ids outside result_type_cases(): {unknown_twins}"
         feature = next(iter(cases[result_type_case].features))
         name = str(feature.name)
         group = self.feature_group_class()
@@ -100,7 +108,9 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
             if str(f.name) in data.types
         ]
         named: set[str] = set()
-        for value in feature.options.context.values():
+        for key, value in feature.options.context.items():
+            if str(getattr(key, "value", key)) == DefaultOptionKeys.in_features.value:
+                continue
             named.update(str(v) for v in (value if isinstance(value, (list, tuple, set, frozenset)) else [value]))
         sources = [col for col in inputs if col not in named]
         has_null = [col for col in sources if None in data.to_python_dict()[col]]
@@ -113,7 +123,13 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
             group_options["allow_variants"] = "nan_as_null"
         options = Options(group=group_options, context=dict(feature.options.context))
         result = check_feature_group_shape(
-            group, options, input_data=data, adapter=self.adapter, requests=[name], require_run=True
+            group,
+            options,
+            input_data=data,
+            adapter=self.adapter,
+            requests=[name],
+            require_run=True,
+            twin_options=twins.get(result_type_case),
         )
 
         bad = list(result.failures)

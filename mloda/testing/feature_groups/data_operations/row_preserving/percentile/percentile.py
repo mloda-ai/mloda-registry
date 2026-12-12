@@ -110,7 +110,10 @@ class PercentileTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {"p50": make_feature_set("value_int__p50_percentile", ["region"])}
+        return {
+            "p50": make_feature_set("value_int__p50_percentile", ["region"]),
+            "options": make_feature_set("quantile", ["region"], percentile=0.5, in_features="value_int"),
+        }
 
     # -- InputValidationTestMixin configuration ---------------------------------
 
