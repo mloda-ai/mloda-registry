@@ -24,6 +24,7 @@ from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate
     FrameAggregateTestBase,
     calendar_zone_case_ids,
     config_frame_options,
+    time_frame_options,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -38,6 +39,8 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
     @classmethod
     def capability_supported(cls) -> tuple[tuple[str, Options], ...]:
         return (
+            ("value_time_frame", time_frame_options("month", {"calendar_units": "fixed_length"})),
+            ("value_time_frame", time_frame_options("year", {"calendar_units": "fixed_length"})),
             ("value__sum_rolling_3", Options()),
             ("value__avg_rolling_3", Options()),
             ("value__count_rolling_3", Options()),
@@ -49,6 +52,7 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
     @classmethod
     def capability_unsupported(cls) -> tuple[tuple[str, Options], ...]:
         return (
+            ("value_time_frame", time_frame_options("month")),
             ("value__median_rolling_3", Options()),
             ("value__std_rolling_3", Options()),
             ("value__var_rolling_3", Options()),
@@ -67,12 +71,17 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
     # -- Regression tests for PR #202 review bugs -----------------------------
 
     def test_sqlite_rejects_month_time_window_at_match_time(self) -> None:
-        """SQLite rejects month/year time windows because its calendar arithmetic diverges from the reference."""
+        """SQLite rejects calendar month/year time windows (its calendar arithmetic diverges); fixed_length runs them."""
         options = Options(context={"partition_by": ["region"], "order_by": "ts"})
         group = self.feature_group_class()
         framework = self.compute_framework_class()
         assert not group.supports_compute_framework("value__sum_1_month_window", options, framework)
         assert not group.supports_compute_framework("value__sum_1_year_window", options, framework)
+        fixed = Options(
+            group={"time_rule": {"calendar_units": "fixed_length"}},
+            context={"partition_by": ["region"], "order_by": "ts"},
+        )
+        assert group.supports_compute_framework("value__sum_1_month_window", fixed, framework)
         # day/week still match
         assert group.supports_compute_framework("value__sum_3_day_window", options, framework)
         assert group.supports_compute_framework("value__sum_1_week_window", options, framework)

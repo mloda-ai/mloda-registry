@@ -352,6 +352,146 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (1, 10), (10, 100)),
         TimeRule(calendar_units="fixed_length"),
     ),
+    # Kolkata has no gap, so a gap="raise" rule changes nothing.
+    WindowCase(
+        "named_zone_without_dst_gap_raise",
+        "Asia/Kolkata",
+        ("2023-01-31 06:30", "2023-02-28 12:30", "2023-03-01 06:30"),
+        1,
+        "day",
+        ((1,), (10,), (10, 100)),
+        TimeRule(gap="raise"),
+    ),
+    # No bound lands in a gap, so gap="raise" computes like the default.
+    WindowCase(
+        "dst_zone_gap_raise_without_a_hit",
+        "America/New_York",
+        ("2023-01-10 12:00", "2023-01-11 11:00", "2023-01-11 13:00"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(gap="raise"),
+    ),
+    # No bound lands in a repeated hour, so repeated="later" computes like the default.
+    WindowCase(
+        "dst_zone_repeated_later_without_a_hit",
+        "America/New_York",
+        ("2023-01-10 12:00", "2023-01-11 11:00", "2023-01-11 13:00"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
+    # Six wall months back from 01:30 EDT is the repeated 01:30, and repeated="later" takes the EST (06:30Z) one.
+    WindowCase(
+        "months_back_into_repeated_hour_later",
+        "America/New_York",
+        ("2023-11-05 05:20", "2023-11-05 05:40", "2024-05-05 05:30"),
+        6,
+        "month",
+        ((1,), (1, 10), (100,)),
+        TimeRule(repeated="later"),
+    ),
+    # The bound (2023-11-05 01:40 wall) is repeated, so repeated="raise" raises.
+    WindowCase(
+        "repeated_raise_bound_in_repeated_hour",
+        "America/New_York",
+        ("2023-11-05 05:40", "2023-11-05 06:40", "2023-11-06 06:30"),
+        1,
+        "day",
+        None,
+        TimeRule(repeated="raise"),
+    ),
+    # No row sits on a day missing a month earlier, so month_end="raise" computes.
+    WindowCase(
+        "month_end_raise_no_missing_day",
+        None,
+        ("2023-01-28 12:00", "2023-02-28 12:00", "2023-03-28 12:00"),
+        1,
+        "month",
+        ((1,), (10,), (100,)),
+        TimeRule(month_end="raise"),
+    ),
+    # The wall day is Mar 31 (UTC day Apr 1), which has no day a month earlier, so month_end="raise" raises.
+    WindowCase(
+        "month_end_raise_missing_wall_day",
+        "America/New_York",
+        ("2023-03-01 00:00", "2023-04-01 00:00"),
+        1,
+        "month",
+        None,
+        TimeRule(month_end="raise"),
+    ),
+    # The wall day is Jun 1 (UTC day May 31), which has a day a month earlier, so month_end="raise" computes.
+    WindowCase(
+        "month_end_raise_wall_day_exists",
+        "Asia/Kolkata",
+        ("2023-05-01 00:00", "2023-05-31 22:00"),
+        1,
+        "month",
+        ((1,), (1, 10)),
+        TimeRule(month_end="raise"),
+    ),
+    # At -03:00 the wall day is May 30 (UTC day May 31), which has an Apr 30 a month earlier, so month_end="raise" computes.
+    WindowCase(
+        "month_end_raise_on_fixed_offset",
+        "-03:00",
+        ("2023-04-30 12:00", "2023-05-31 02:00"),
+        1,
+        "month",
+        ((1,), (10,)),
+        TimeRule(month_end="raise"),
+    ),
+    # 2024-02-29 has no day a year earlier, so month_end="raise" raises.
+    WindowCase(
+        "month_end_raise_missing_day_in_year",
+        None,
+        ("2023-06-01 12:00", "2024-02-29 12:00"),
+        1,
+        "year",
+        None,
+        TimeRule(month_end="raise"),
+    ),
+    # The bound (2023-11-05 01:30 wall) is repeated, and repeated="later" takes the EST (06:30Z) one.
+    WindowCase(
+        "repeated_later_bound_in_repeated_hour",
+        "America/New_York",
+        ("2023-11-05 05:40", "2023-11-05 06:40", "2023-11-06 06:30"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
+    # Kolkata has no repeated hour, so repeated="later" computes like the default.
+    WindowCase(
+        "named_zone_without_dst_repeated_later",
+        "Asia/Kolkata",
+        ("2023-01-31 06:30", "2023-02-28 12:30", "2023-03-01 06:30"),
+        1,
+        "day",
+        ((1,), (10,), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
+    # Six months back from Oct 2 01:50 (+11) is Apr 2 01:50, repeated in Lord Howe's half hour: source takes +11, later +10:30.
+    WindowCase(
+        "repeated_later_on_a_thirty_minute_dst_shift",
+        "Australia/Lord_Howe",
+        ("2023-04-01 14:50", "2023-04-01 15:20", "2023-10-01 14:50"),
+        6,
+        "month",
+        ((1,), (1, 10), (100,)),
+        TimeRule(repeated="later"),
+    ),
+    # A bound in a gap moves forward under repeated="later" like the default.
+    WindowCase(
+        "repeated_later_bound_in_gap",
+        "America/New_York",
+        ("2023-03-12 07:15", "2023-03-12 07:45", "2023-03-13 06:30"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(repeated="later"),
+    ),
 )
 
 TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)
@@ -769,6 +909,12 @@ class FrameAggregateTestBase(
         return True
 
     @classmethod
+    def fixed_length_time_units(cls) -> set[str]:
+        """Units a fixed-length rule can run on: the supported ones, plus month and year once ``day`` is supported."""
+        units = cls.supported_time_units()
+        return units | {"month", "year"} if "day" in units else units
+
+    @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
         """Ids of ``TIME_RULE_WINDOW_CASES`` the framework refuses with a ValueError naming the column (and zone)."""
         return frozenset()
@@ -972,7 +1118,9 @@ class FrameAggregateTestBase(
         """A time window matches the reference, which follows core's time rule; declared and rule-raising cases raise."""
         if "time" not in self.supported_frame_types():
             pytest.skip("This framework does not support time frames")
-        if case.unit not in self.supported_time_units():
+        if case.unit not in self.supported_time_units() and (
+            case.rule.clock(case.unit) != "elapsed" or case.unit not in self.fixed_length_time_units()
+        ):
             pytest.skip(f"This framework does not support {case.unit} time units")
 
         table = time_rule_case_table(case)
