@@ -213,7 +213,7 @@ class PyArrowTestMixin(AdapterTestMixin):
 
     @classmethod
     def rejects_numeric_offset_source(cls) -> bool:
-        """Arrow before 22 rejects numeric fixed-offset zones; mirrors ``pyarrow_helpers.fixed_offset_unsupported``."""
+        """True below Arrow 22, where the PyArrow backends reject numeric fixed-offset zones up front."""
         import pyarrow as pa
 
         return bool(pa.cpp_version_info.major < 22)
