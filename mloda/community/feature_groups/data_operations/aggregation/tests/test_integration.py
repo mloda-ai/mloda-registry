@@ -182,8 +182,7 @@ class TestIntegrationAdditionalAggTypes:
 
     Aggregation reduces rows. Several aggregations with the same ``partition_by``
     can share one run_all call (they are computed together into one result);
-    aggregations with different ``partition_by`` compute in their own call and
-    result frame.
+    aggregations with different ``partition_by`` compute in their own call.
     """
 
     def test_min_agg_through_pipeline(self) -> None:
@@ -402,11 +401,10 @@ class TestIntegrationMultipleFeatures:
     """Test multiple aggregation features, in separate pipeline runs and in one run.
 
     Features that share partition_by are aggregated together from the original
-    input in a single run_all call, giving one result table. Features with a
-    different partition_by compute in their own call, one result frame each.
-    Features may also be requested in separate run_all calls. These tests verify
-    that different aggregation types produce consistent, correct results from the
-    same source data either way.
+    input in a single run_all call, giving one result table; a different
+    partition_by computes in its own call. Features may also be requested in
+    separate run_all calls. These tests verify that different aggregation types
+    produce consistent, correct results from the same source data either way.
     """
 
     def test_sum_and_avg_in_one_run(self) -> None:
