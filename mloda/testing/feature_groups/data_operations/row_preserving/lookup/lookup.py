@@ -241,6 +241,15 @@ class LookupTestBase(
         )
         return cases
 
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """INT64, DOUBLE and BOOLEAN rerun under a second mapping of the same value type (the auto twin needs ``keep``)."""
+        return {
+            "INT64": Options(context={"lookup_mapping": {"A100": 3}}),
+            "DOUBLE": Options(context={"lookup_mapping": {"A100": 3.5}}),
+            "BOOLEAN": Options(context={"lookup_mapping": {"A100": False}}),
+        }
+
     # -- ReservedColumnsTestMixin configuration --------------------------------
 
     @classmethod

@@ -183,6 +183,11 @@ class EmaTestBase(
     def result_type_cases(cls) -> dict[str, FeatureSet]:
         return {"ema": make_feature_set("value__ema_2", partition_by=["region"], order_by="ts")}
 
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The case reruns under a second ``partition_by``: the name binds the op, so no other option set exists."""
+        return {"ema": Options(context={"partition_by": ["id"]})}
+
     # -- ReservedColumnsTestMixin configuration --------------------------------
 
     @classmethod

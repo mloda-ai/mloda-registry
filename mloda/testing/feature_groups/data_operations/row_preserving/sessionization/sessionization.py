@@ -211,6 +211,11 @@ class SessionizationTestBase(
     def result_type_cases(cls) -> dict[str, FeatureSet]:
         return {"sessionize": make_feature_set("ts__sessionize_30_minute", partition_by=["user"], order_by="ts")}
 
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The case reruns under a second ``partition_by``: the name binds the op, so no other option set exists."""
+        return {"sessionize": Options(context={"partition_by": ["id"]})}
+
     # -- ReservedColumnsTestMixin configuration --------------------------------
 
     @classmethod

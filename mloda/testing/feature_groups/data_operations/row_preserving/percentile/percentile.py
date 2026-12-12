@@ -32,7 +32,7 @@ from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMix
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin, name_bound_case_ids
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.percentile.pinning_rows import PERCENTILE_PINNING
 from mloda.testing.typed_data import TypedTestData
@@ -107,6 +107,11 @@ class PercentileTestBase(
         return make_feature_set("value_int__p50_percentile", ["region"])
 
     # -- ResultTypeTestMixin configuration --------------------------------------
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the name binds the op, and the options case twins it."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:

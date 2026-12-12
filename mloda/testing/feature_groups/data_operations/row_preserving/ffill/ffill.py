@@ -223,6 +223,11 @@ class FfillTestBase(
     def result_type_cases(cls) -> dict[str, FeatureSet]:
         return {"ffill": make_feature_set("value__ffill", partition_by=["region"], order_by="ts")}
 
+    @classmethod
+    def result_type_twin_options(cls) -> dict[str, Options]:
+        """The case reruns under a second ``partition_by``: the name binds the op, so no other option set exists."""
+        return {"ffill": Options(context={"partition_by": ["id"]})}
+
     # -- ReservedColumnsTestMixin configuration --------------------------------
 
     @classmethod
