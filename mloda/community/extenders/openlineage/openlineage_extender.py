@@ -182,12 +182,12 @@ def _tenant_facets(context: Any, producer: str) -> dict[str, Any]:
     }
 
 
-def _twin_facets(context: Any, producer: str) -> dict[str, Any]:
+def _twin_facets(context: HookContext, producer: str) -> dict[str, Any]:
     """The mlodaTwin run facet from the context's twin key, {} when it has none."""
     # Lazy: attr is openlineage-python's dependency, not ours; a top-level import would blame us.
     from mloda.community.extenders.openlineage._facets import MlodaTwinRunFacet
 
-    twin_key = getattr(context, "twin_key", None)
+    twin_key = context.twin_key
     if twin_key is None:
         return {}
     return {"mlodaTwin": MlodaTwinRunFacet(twinKey=twin_key, producer=producer)}

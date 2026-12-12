@@ -2007,7 +2007,7 @@ class TestAuditExtenderStructureHash:
         else:
             assert set(record) == _EXPECTED_RECORD_KEYS
 
-    def test_a_plan_time_match_record_has_no_twin_key_and_the_context_content_hash(self) -> None:
+    def test_a_plan_time_match_record_has_no_twin_key_and_no_content_hash(self) -> None:
         sink = InMemoryAuditSink()
         extender = AuditExtender(sink=sink, record_option_hashes=True)
 
@@ -2016,13 +2016,12 @@ class TestAuditExtenderStructureHash:
             feature_group_class=None,
             feature_group_version=None,
             compute_framework_name=None,
-            content_hash=self._CONTEXT_HASH,
         ).activate():
             extender(lambda: None)
 
         assert sink.records[0]["hook"] == "FEATURE_GROUP_MATCHED"
         assert sink.records[0]["twin_key"] is None
-        assert sink.records[0]["content_hash"] == self._CONTEXT_HASH
+        assert sink.records[0]["content_hash"] is None
 
     def test_the_run_start_refusal_record_has_no_twin_key_and_the_run_context_content_hash(self) -> None:
         sink = InMemoryAuditSink()
@@ -4966,18 +4965,32 @@ class TestAuditExtenderRunAll:
             assert record["run_id"] is not None
             assert record["hook"] == ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE.name
 
-    def test_run_all_twins_write_distinct_twin_keys_and_share_one_content_hash(self) -> None:
-        sink = InMemoryAuditSink()
+    @pytest.mark.parametrize(
+        "mode", [ParallelizationMode.SYNC, ParallelizationMode.THREADING, ParallelizationMode.MULTIPROCESSING]
+    )
+    def test_run_all_twins_write_distinct_twin_keys_and_share_one_content_hash(
+        self, mode: ParallelizationMode, tmp_path: Path, request: pytest.FixtureRequest
+    ) -> None:
+        audit_path = tmp_path / "audit.ndjson"
+        # Only MULTIPROCESSING needs the flight_server fixture.
+        flight_server = (
+            request.getfixturevalue("flight_server") if mode == ParallelizationMode.MULTIPROCESSING else None
+        )
 
-        run_twin_features(AuditExtender(sink=sink, record_option_hashes=True))
+        run_twin_features(
+            AuditExtender(sink=NdjsonAuditSink(audit_path), record_option_hashes=True),
+            parallelization_modes={mode},
+            flight_server=flight_server,
+        )
 
+        sink_records = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
         twins = [
             r
-            for r in sink.records
+            for r in sink_records
             if r["hook"] == ExtenderHook.FEATURE_GROUP_CALCULATE_FEATURE.name
             and r["feature_group_class"] == _qualname(MlodaTestingTwinPlusN)
         ]
-        assert len(twins) == 2, sink.records
+        assert len(twins) == 2, sink_records
         assert None not in {r["twin_key"] for r in twins}
         assert len({r["twin_key"] for r in twins}) == 2
         assert len({r["content_hash"] for r in twins}) == 1

@@ -152,8 +152,13 @@ class MlodaTestingTwinPlusN(FeatureGroup):
         return {cls.get_class_name(): [None if v is None else v + n for v in values]}
 
 
-def run_twin_features(*extenders: Extender) -> list[Any]:
-    """Run MlodaTestingTwinPlusN twice, under group options n=1 and n=2; return the result tables."""
+def run_twin_features(
+    *extenders: Extender,
+    parallelization_modes: set[ParallelizationMode] | None = None,
+    flight_server: Any | None = None,
+) -> list[Any]:
+    """Run MlodaTestingTwinPlusN twice, under group options n=1 and n=2; return the result tables.
+    Optional parallelization_modes and flight_server forward straight to mloda.run_all."""
     feature_group = MlodaTestingTwinPlusN
     name = feature_group.get_class_name()
     plugin_collector = PluginCollector.enabled_feature_groups({PyArrowDataOpsTestDataCreator, feature_group})
@@ -163,7 +168,8 @@ def run_twin_features(*extenders: Extender) -> list[Any]:
             compute_frameworks=[PyArrowTable],
             plugin_collector=plugin_collector,
             function_extender=set(extenders),
-            parallelization_modes={ParallelizationMode.SYNC},
+            parallelization_modes=parallelization_modes or {ParallelizationMode.SYNC},
+            flight_server=flight_server,
         )
     )
 

@@ -2527,7 +2527,7 @@ class TestOpenLineageExtenderParentRun:
 
     @pytest.mark.parametrize("record_option_hashes", [True, False])
     @pytest.mark.parametrize("status", ["succeeded", "failed", "cancelled"])
-    def test_start_and_terminal_facets_carry_the_structure_hash_and_origin(
+    def test_start_and_terminal_facets_carry_the_structure_hash_content_hash_and_origin(
         self, status: Any, record_option_hashes: bool, ol_capture: tuple[OpenLineageClient, RecordingTransport]
     ) -> None:
         client, transport = ol_capture
