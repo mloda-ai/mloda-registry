@@ -261,12 +261,13 @@ def _source_columns(context: HookContext, func: Any, args: tuple[Any, ...]) -> l
 
 
 def _pending_describe(context: HookContext, args: tuple[Any, ...]) -> _PendingDescribe:
-    """None without a reader_class or positional data_access; else a deferred describe call."""
+    """None without a reader_class or positional data_access; else a deferred describe call with the load's options."""
     describe = getattr(context.reader_class, "describe_columns", None)
     if describe is None or not args:
         return None
     data_access = args[0]
-    return lambda: describe(data_access)
+    options = Extender.feature_options(args)
+    return lambda: describe(data_access, options=options)
 
 
 def _resolve_pending(pending: _PendingDescribe) -> frozenset[str] | None:

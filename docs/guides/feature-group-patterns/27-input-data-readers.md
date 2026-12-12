@@ -241,15 +241,16 @@ class RotatingUbaAirFG(UbaAirFG):  # UbaAirFG from above
 
 ### Audit Identity
 
-Extenders record the source through `data_access_identity(match)`, a classmethod whose default returns `match.source`. Override it for a finer identity (it names the dataset, not the login). Its value is recorded as given, with no stripping in the registry, and a sealed audit log cannot be redacted, so never return a credential. Build a URI or path based `match.source` or `data_access_identity` with `mloda.provider.source_identity` (the identity core's file groups publish): a URI loses userinfo, query and fragment, credential-shaped segments are masked and `;...` regions cut to `;***`; a local path is made absolute. It ignores registered credential literals. Only text with `://` is scrubbed as a URI; anything else is kept verbatim as a path, and a secret in a bare URI path segment survives, so keep secrets out of what you pass in. It is lossy: URIs that differ only in userinfo, query, fragment or `;...` regions share one identity, so when a query or path parameter selects the dataset, build a finer credential-free label. Use `mloda.provider.scrub_credentials` for error and log text only; it also masks every registered credential literal, so an identity built with it can collapse to `***` inside a credential scope.
+Extenders record the source through `data_access_identity(match)`, a classmethod whose default returns `match.source`. Override it for a finer identity (it names the dataset, not the login). Its value is recorded as given, with no stripping in the registry, and a sealed audit log cannot be redacted, so never return a credential. Build a URI or path based `match.source` or `data_access_identity` with `mloda.provider.source_identity` (the identity core's file groups publish): a URI loses userinfo, query and fragment, credential-shaped segments are masked and `;...` regions cut to `;***`; a local path is made absolute. It ignores registered credential literals. Only text with `://` is scrubbed as a URI; other text is made absolute as a path, and a secret in a bare URI path segment survives, so keep secrets out of what you pass in. A scheme-less locator that is not a file path (`host:7687/db;...`) uses `mloda.provider.locator_identity`: it applies the URI recipe (drops query and fragment, masks credential-shaped segments, cuts `;...` to `;***`) without making it absolute, and drops userinfo only after `scheme://`; it is not for file paths. It is lossy: URIs that differ only in userinfo, query, fragment or `;...` regions share one identity, so when a query or path parameter selects the dataset, build a finer credential-free label. Use `mloda.provider.scrub_credentials` for error and log text only; it also masks every registered credential literal, so an identity built with it can collapse to `***` inside a credential scope.
 
 ```python
 import os
 
-from mloda.provider import source_identity
+from mloda.provider import locator_identity, source_identity
 
 assert source_identity("https://api.example.org/v4;session=1/air?token=t#top") == "https://api.example.org/v4;***/air"
 assert source_identity("data/air.csv") == os.path.abspath("data/air.csv")
+assert locator_identity("host:7687/db;password=S") == "host:7687/db;***"
 ```
 
 ## Credentials: Bound at Match Time or Read at Run Time
@@ -357,6 +358,34 @@ class ScaledUbaAirFG(UbaAirFG):  # UbaAirFG from above
 ## Column Discovery
 
 `describe_columns(match) -> dict[str, DataType | None]` maps each column name to its `DataType` (`None` where unknown). The `SourceFeatureGroup` default maps every name from `columns(match)` to `None` and raises `NotImplementedError` when `columns` returns `None`. `ReadFileFG` lists names from `column_names`; the stock `ParquetFG`, `FeatherFG` and `OrcFG` report the file's stored schema, `JsonFG` pyarrow's inferred types and `SqliteFG` SQLite's declared column types. A non-file group like `UbaAirFG` above enumerates nothing until it overrides `columns` (or `describe_columns`). `count_rows(match, compute_framework)` returns a row count without loading, or `None` when only a read can tell. From a prepared session use `session.describe_columns(step)` and `session.count_rows(step)`.
+
+Both take a keyword-only `options: Options | None = None`: `describe_columns(match, *, options=None)` and `count_rows(match, compute_framework, *, options=None)`. `session.describe_columns(step)`, `session.count_rows(step)` and `LineageFacetsExtender` pass the step's `Options` (the object `load_neutral` receives as `features.options`), so a reader whose layout is a feature option reports what it loads. An override must accept the keyword: one without it fails under `Session` and makes the lineage extender leave the edge unverified.
+
+```python
+from mloda.provider import SourceMatch, property_spec
+from mloda.user import Feature, Options, PluginCollector, mloda
+from mloda.user.python_dict import PythonDictFramework
+
+
+class LabelledUbaAirFG(UbaAirFG):
+    PROPERTY_MAPPING = {"label_column": property_spec("Column that labels each row", default="name")}
+
+    @classmethod
+    def describe_columns(cls, match: SourceMatch, *, options: Options | None = None) -> dict[str, Any]:
+        label = cls.read_option("label_column", options if options is not None else Options())
+        return {"pm10_value": None, label: None}
+
+
+def test_describe_columns_reads_the_steps_option() -> None:
+    session = mloda.prepare(
+        [Feature("pm10_value", options={"UbaAirFG": "https://api.example.org/airdata/v4", "label_column": "station"})],
+        plugin_collector=PluginCollector.enabled_feature_groups({LabelledUbaAirFG}),
+        compute_frameworks=[PythonDictFramework],
+    )
+    (step,) = [s for s in session.resolved_plan() if s.feature_group is LabelledUbaAirFG]
+    assert session.describe_columns(step) == {"pm10_value": None, "station": None}
+    assert LabelledUbaAirFG.describe_columns(SourceMatch(source="uba")) == {"pm10_value": None, "name": None}
+```
 
 ## Test
 

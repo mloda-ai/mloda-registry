@@ -1519,6 +1519,28 @@ class TestLineageFacetsRootSourceColumns:
         assert "src" in message
         assert _LOADED not in message
 
+    def test_describe_columns_receives_the_load_options_so_an_option_dependent_reader_is_checked(
+        self, ol_capture: tuple[OpenLineageClient, RecordingTransport], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def describe_columns(cls: type[_DescribingReader], match: Any, *, options: Options | None = None) -> Any:
+            if options is not None and options.get("columns_key") is not None:
+                return {options.get("columns_key"): None}
+            return {"other": None}
+
+        reader = type(
+            "_OptionDescribingReaderCase",
+            (_DescribingReader,),
+            {"describe_columns": classmethod(describe_columns)},
+        )
+
+        with caplog.at_level(logging.WARNING):
+            event = _calculate_loading_step(
+                ol_capture, _SourceByDict, {"out": Options(group={"columns_key": "src"})}, reader=reader
+            )
+
+        assert _column_lineage(event, "out").fields == {"out": _root_edge(_LOADED, "src")}
+        assert _module_warnings(caplog) == []
+
     def test_a_load_wrapped_without_self_is_still_described_from_the_reader_class(
         self, ol_capture: tuple[OpenLineageClient, RecordingTransport], caplog: pytest.LogCaptureFixture
     ) -> None:
