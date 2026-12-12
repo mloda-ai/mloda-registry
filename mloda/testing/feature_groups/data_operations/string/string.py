@@ -139,7 +139,9 @@ class StringTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"name__{op}") for op in ("length", *cls._UNTYPED_STRING_OPS)}
+        cases = {op: make_feature_set(f"name__{op}") for op in ("length", *cls._UNTYPED_STRING_OPS)}
+        cases["options"] = make_feature_set("measured", string_op="length", in_features="name")
+        return cases
 
     _UNTYPED_STRING_OPS = ("lower", "reverse", "trim", "upper")
 

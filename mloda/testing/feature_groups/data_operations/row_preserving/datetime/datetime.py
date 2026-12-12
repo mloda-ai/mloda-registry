@@ -138,7 +138,11 @@ class DateTimeTestBase(
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:
-        return {op: make_feature_set(f"timestamp__{op}") for op in sorted(cls.feature_group_class().subtype_universe())}
+        cases = {
+            op: make_feature_set(f"timestamp__{op}") for op in sorted(cls.feature_group_class().subtype_universe())
+        }
+        cases["options"] = make_feature_set("extracted", datetime_op="year", in_features="timestamp")
+        return cases
 
     # -- InputValidationTestMixin configuration ---------------------------------
 
