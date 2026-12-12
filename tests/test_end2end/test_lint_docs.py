@@ -34,7 +34,6 @@ REACHING_LINK_FORMS = [
     ),
     # A link with nested brackets in its text must still resolve to the target.
     pytest.param("# Root\n\n[a [nested] label](foo.md)\n", "foo.md", "# Foo\n", id="nested_bracket_link_text"),
-    # Link text that wraps over two lines is still one link.
     pytest.param("# Root\n\nsee [the wrapped\nguide](guide.md)\n", "guide.md", "# Guide\n", id="wrapped_link_text"),
 ]
 
@@ -1015,10 +1014,7 @@ REPOSITORY = "https://github.com/o/r"
 
 
 def _guide_config(root: Path, guide_line: str) -> Path:
-    """Write a one-package config at root/config/packages.toml, the layout the guide and README checks resolve from.
-
-    Next to it, a shared.toml whose Repository is ``REPOSITORY``.
-    """
+    """Write a one-package config at root/config/packages.toml, plus a shared.toml with ``REPOSITORY``."""
     config = root / "config" / "packages.toml"
     _write(config, f'[packages.mloda-x]\npath = "mloda/x"\n{guide_line}')
     _write(root / "config" / "shared.toml", f'[project.urls]\nRepository = "{REPOSITORY}"\n')
@@ -1118,8 +1114,7 @@ def test_check_package_guides(
 def test_check_package_readme_links(
     tmp_path: Path, published: bool, readme_body: str | None, flagged_line: int | None
 ) -> None:
-    """A published package's README must carry no relative link outside a fence, since PyPI resolves none,
-    and a link into the repo must name a file of it and a heading of that file."""
+    """A published README carries no relative link outside a fence, and its repo links resolve."""
     root = tmp_path / "repo"
     config = _guide_config(root, f"published = {'true' if published else 'false'}\n")
     _write(root / "docs" / "g.md", "# Real\n")
@@ -1156,8 +1151,7 @@ def test_package_checks_missing_config_return_empty(tmp_path: Path, check: str) 
 
 
 def test_package_guide_and_readme_link_checks_real_repo_is_clean() -> None:
-    """Regression guard: every configured guide resolves, no published README carries a relative link,
-    and every link into the repo from a published README resolves."""
+    """Regression guard: every guide resolves and published READMEs carry no relative or dead repo link."""
     assert lint_docs._repository_blob_link_re(lint_docs.PACKAGES_CONFIG) is not None
     assert lint_docs.check_package_guides(lint_docs.PACKAGES_CONFIG) == []
     assert lint_docs.check_package_readme_links(lint_docs.PACKAGES_CONFIG) == []

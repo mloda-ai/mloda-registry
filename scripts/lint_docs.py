@@ -25,7 +25,6 @@ README_PATH = REPO_ROOT / "README.md"
 
 PACKAGES_CONFIG = REPO_ROOT / "config" / "packages.toml"
 
-# Holds [project.urls].Repository, the prefix of the links published package READMEs make into this repo.
 SHARED_CONFIG_NAME = "shared.toml"
 
 # Trailing slash excludes the shared base package itself, whose path has no nested segment.
@@ -35,7 +34,7 @@ PLUGINS_SECTION_RE = re.compile(r"^## Plugins\n(.*?)(?=^## |\Z)", re.MULTILINE |
 
 INTERNAL_IMPORT_RE = re.compile(r"from mloda\.core\.")
 
-# Link text: may wrap over lines (never over a blank line) and hold one level of nested brackets, e.g. ``[a [b] c]``.
+# Link text may wrap over lines (not a blank line) and hold one level of nested brackets.
 _TEXT_UNIT = r"(?:[^\[\]\n]|\n(?![ \t\r]*\n))"
 LINK_TEXT = r"\[(?:" + _TEXT_UNIT + r"|\[" + _TEXT_UNIT + r"*\])*\]"
 
@@ -252,10 +251,7 @@ def check_package_guides(packages_config: Path) -> list[str]:
 
 
 def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
-    """The URL ``<Repository>/blob/main/<tail>`` (group 1; group 2 is the tail), Repository from the shared config.
-
-    An optional enclosing ``[text](`` only moves the match start, and so the reported line, to the link text.
-    """
+    """Match ``<Repository>/blob/main/<tail>`` (group 1; group 2 is the tail); an enclosing ``[text](`` sets the line."""
     shared_config = packages_config.parent / SHARED_CONFIG_NAME
     if not shared_config.is_file():
         return None
@@ -268,8 +264,7 @@ def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
 
 
 def check_package_readme_links(packages_config: Path) -> list[str]:
-    """Flag relative links in published packages' READMEs, which PyPI resolves to nothing, and
-    ``<Repository>/blob/main/<path>#<anchor>`` links whose path or anchor does not resolve in the repo.
+    """Flag relative links in published packages' READMEs, and repository blob links that do not resolve.
 
     Blind spots: reference-style links and HTML href attributes.
     """
