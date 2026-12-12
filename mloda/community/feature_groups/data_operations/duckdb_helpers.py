@@ -1,11 +1,8 @@
-"""Shared DuckDB helper utilities for time bucketization, resample, and aggregation.
+"""Shared DuckDB helpers for time bucketization, resample, and aggregation.
 
-Centralizes the epoch-anchored floor expression (and the interval-literal
-building block it depends on) so every DuckDB-based bucket/resample feature
-group floors timestamps identically, wall-clock and instant SQL for a column's recorded non-UTC zone,
-plus a column-type lookup, a cast
-back to a column's type, and a float-only NaN-to-null wrap shared by aggregation
-feature groups.
+Holds the epoch-anchored floor expression (so every DuckDB bucket/resample feature group floors identically),
+wall-clock and instant SQL for a column's recorded non-UTC zone, a column-type lookup, a cast back to a
+column's type, and a float-only NaN-to-null wrap shared by aggregation feature groups.
 """
 
 from __future__ import annotations
