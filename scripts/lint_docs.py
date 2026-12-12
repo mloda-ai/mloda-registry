@@ -26,6 +26,8 @@ README_PATH = REPO_ROOT / "README.md"
 PACKAGES_CONFIG = REPO_ROOT / "config" / "packages.toml"
 
 SHARED_CONFIG_NAME = "shared.toml"
+# Trailing characters GFM autolinking leaves out of a URL.
+GFM_TRAILING_PUNCTUATION = ".,;:!?*_~"
 
 # Trailing slash excludes the shared base package itself, whose path has no nested segment.
 DATA_OPERATIONS_PATH_PREFIX = "mloda/community/feature_groups/data_operations/"
@@ -219,10 +221,6 @@ def check_readme_plugin_table(readme_path: Path, packages_config: Path) -> list[
     return errors
 
 
-# Trailing characters GFM autolinking leaves out of a URL.
-GFM_TRAILING_PUNCTUATION = ".,;:!?*_~"
-
-
 def _repo_target_problem(root: Path, path_and_anchor: str) -> str | None:
     """Why ``<path>#<anchor>`` does not resolve in the repo at root: not a file inside it, or no such heading."""
     path_part, _, anchor = path_and_anchor.partition("#")
@@ -260,13 +258,13 @@ def _repository_blob_link_re(packages_config: Path) -> re.Pattern[str] | None:
     if not isinstance(repository, str) or not repository:
         return None
     prefix = re.escape(repository.rstrip("/") + "/blob/main/")
-    return re.compile(r"(?:" + LINK_TEXT + r"\()?(" + prefix + r"""([^\s)<>\]"']*))""")
+    return re.compile(r"(?:" + LINK_TEXT + r"\()?(" + prefix + r"""([^\s)<>\]"'`]*))""")
 
 
 def check_package_readme_links(packages_config: Path) -> list[str]:
     """Flag relative links in published packages' READMEs, and repository blob links that do not resolve.
 
-    Blind spots: reference-style links and HTML href attributes.
+    Blind spots of the relative-link check: reference-style links and HTML href attributes.
     """
     if not packages_config.is_file():
         return []
@@ -289,8 +287,10 @@ def check_package_readme_links(packages_config: Path) -> list[str]:
         for match in repository_links:
             if any(lo <= match.start() < hi for lo, hi in fenced):
                 continue
-            url = match.group(1).rstrip(GFM_TRAILING_PUNCTUATION)
-            path_query, _, anchor = url[match.start(2) - match.start(1) :].partition("#")
+            url, tail = match.group(1), match.group(2)
+            if not content.startswith("[", match.start()) and content[match.start(1) - 1 : match.start(1)] != "<":
+                url, tail = url.rstrip(GFM_TRAILING_PUNCTUATION), tail.rstrip(GFM_TRAILING_PUNCTUATION)
+            path_query, _, anchor = tail.partition("#")
             target = path_query.partition("?")[0] + (f"#{anchor}" if anchor else "")
             problem = _repo_target_problem(resolved_root, target)
             if problem:

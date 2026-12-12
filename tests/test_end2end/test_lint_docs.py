@@ -1137,6 +1137,14 @@ def test_check_package_guides(
             (3, "has no such heading"),
             id="repo-link-query-dead-anchor",
         ),
+        pytest.param(True, f"# T\n\nRun `{REPOSITORY}/blob/main/docs/g.md` here.\n", None, id="inline-code-url"),
+        pytest.param(
+            True,
+            f"# T\n\n[i]({REPOSITORY}/blob/main/docs/g.md#__init__)\n",
+            None,
+            id="inline-link-keeps-trailing-underscores",
+        ),
+        pytest.param(True, f"# T\n\n<{REPOSITORY}/blob/main/docs/g.md>\n", None, id="autolink-resolving"),
     ],
 )
 def test_check_package_readme_links(
@@ -1145,7 +1153,7 @@ def test_check_package_readme_links(
     """A published README carries no relative link outside a fence, and its repo links resolve."""
     root = tmp_path / "repo"
     config = _guide_config(root, f"published = {'true' if published else 'false'}\n")
-    _write(root / "docs" / "g.md", "# Real\n")
+    _write(root / "docs" / "g.md", "# Real\n\n## `__init__`\n")
     _write(root / "src" / "x.py", "# a comment\nvalue = 1\n")
     _write(tmp_path / "outside.md", "# Outside\n")
     if readme_body is not None:
