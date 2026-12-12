@@ -6,6 +6,7 @@ from mloda._testing.compute_framework_shape import (
     check_compute_framework_shape,
     serves_asof_merge,
     serves_connection,
+    serves_seed,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "check_compute_framework_shape",
     "serves_asof_merge",
     "serves_connection",
+    "serves_seed",
 ]

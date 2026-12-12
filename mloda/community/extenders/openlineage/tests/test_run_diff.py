@@ -167,6 +167,7 @@ class TestRunDiffRunLevelChanges:
 
 
 _RECORDED = object()
+_RECORDED_TUPLE = object()
 _PLUS_ONE_SCHEMA = (("MlodaTestingValueIntPlusOne", "int"),)
 _DIVERGENCE: dict[str, Any] = {
     "kind": "variant",
@@ -198,7 +199,7 @@ _STEP_CHANGES: list[Any] = [
     pytest.param(
         None,
         lambda e: _facets(e)["mlodaStep"].update(divergences=[_DIVERGENCE]),
-        {"divergences": ((), (_DIVERGENCE,))},
+        {"divergences": (_RECORDED_TUPLE, (_DIVERGENCE,))},
         id="divergences",
     ),
     pytest.param(
@@ -261,7 +262,11 @@ class TestRunDiffStepChanges:
             change = found[field]
             assert change.step is not None
             assert _PLUS_ONE in str(change.step)
-            assert (change.before, change.after) == (recorded_step.get(field) if before is _RECORDED else before, after)
+            if before is _RECORDED:
+                before = recorded_step.get(field)
+            elif before is _RECORDED_TUPLE:
+                before = tuple(recorded_step.get(field) or ())
+            assert (change.before, change.after) == (before, after)
 
     @pytest.mark.parametrize(
         ("edit", "expected"),

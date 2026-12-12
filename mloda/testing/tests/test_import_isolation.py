@@ -430,6 +430,19 @@ def test_assert_imports_with_base_deps_passes_a_clean_package(tmp_path: Path, mo
     assert_imports_with_base_deps(package_name, {allowed_dep})
 
 
+def test_assert_imports_with_base_deps_passes_a_module_that_uses_zoneinfo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stdlib module that needs a lazy import (`zoneinfo`) must not fail under the import block."""
+    package_name = f"ii_throwaway_{uuid.uuid4().hex}"
+    _write_module(tmp_path / package_name / "__init__.py")
+    _write_module(tmp_path / package_name / "tz.py", "import zoneinfo\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delenv("PYTHONTZPATH", raising=False)  # the child inherits os.environ; keep the sysconfig path live
+
+    assert_imports_with_base_deps(package_name, set())
+
+
 def test_assert_imports_with_base_deps_reports_every_failing_module_with_its_traceback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -20,7 +20,8 @@
 | Extender package | `ExtenderContractTestMixin` (extra `mloda-testing[pyarrow]`) | `extenders` | [Create an Extender: Testing](../11-create-extender.md#testing) |
 | Extender package with an optional dependency | `OptionalDependencyPackageTestMixin` | `optional_dependency` | [Create an Extender: Optional dependency packages](../11-create-extender.md#optional-dependency-packages) |
 | Any package: what an import loads, a missing dependency, a base install | `block_root`, `evict_root`, `evict_package`, `evict_entry_points`, `fresh_import_report`, `base_import_names`, `assert_imports_with_base_deps` | `import_isolation` | [Testing What an Import Loads](#testing-what-an-import-loads) |
-| Time window Implementation | `TimeWindowRuleSuite`, `assert_time_rule` | `mloda.testing.compute_framework.time_window_suite`, `mloda.testing.time_rule` | core's [Time Zone Computation](https://github.com/mloda-ai/mloda/blob/0.22.0/docs/docs/in_depth/timezone-computation.md) |
+| Time window Implementation | `TimeWindowRuleSuite`, `assert_time_rule` | `mloda.testing.compute_framework.time_window_suite`, `mloda.testing.time_rule` | core's [Time Zone Computation](https://github.com/mloda-ai/mloda/blob/0.23.0/docs/docs/in_depth/timezone-computation.md) |
+| Time window test with `PYARROW_IGNORE_TIMEZONE` unset and set | `IGNORE_TIMEZONE_VALUES`, `set_ignore_timezone` | `mloda.testing.compute_framework.ignore_timezone` | core's [Time Zone Computation](https://github.com/mloda-ai/mloda/blob/0.23.0/docs/docs/in_depth/timezone-computation.md) |
 | Compute framework | `assert_compute_framework_shape`, the suites, `TypedTestData`, `FrameworkAdapter` | `compute_framework_shape`, `compute_framework`, `typed_data`, `framework_adapter` | [Compute Framework Testing Guide](../compute-framework-patterns/09-testing-guide.md) |
 
 The source suites (including column discovery and loads-into-framework), `ExtenderContractTestMixin` and `BinaryModelConformanceBase` are `ConformanceSuite` bases (re-exported with `HookError` and `SwitchedOffError` from `mloda.testing.suite`): name your host class `Test*`, set its hooks, and switch an inherited test off only through `switched_off` (see [ExtenderContractTestMixin](../11-create-extender.md#extendercontracttestmixin)). `FeatureGroupTestBase` (`mloda.testing.base`) only carries a `feature_group_class` attribute and adds no tests.
@@ -173,7 +174,7 @@ def test_my_feature_within_budget():
         assert entry.duration_seconds < BUDGET_SECONDS[name], name
 ```
 
-The duration covers the `calculate_feature` call only, so on a lazy framework such as `PolarsLazyDataFrame` or `DuckDBFramework` it measures building the frame, not executing it; see [the mloda API doc](https://github.com/mloda-ai/mloda/blob/0.22.0/docs/docs/in_depth/mloda-api.md#explain-and-resolved_plan).
+The duration covers the `calculate_feature` call only, so on a lazy framework such as `PolarsLazyDataFrame` or `DuckDBFramework` it measures building the frame, not executing it; see [the mloda API doc](https://github.com/mloda-ai/mloda/blob/0.23.0/docs/docs/in_depth/mloda-api.md#explain-and-resolved_plan).
 
 ### Level 3 Only: The Empty-Result Contract
 
@@ -209,7 +210,7 @@ def test_empty_source_keeps_schema():
 
 ## Subclasses That Take Over on an Option
 
-`assert_subclass_scope(Subclass, Parent, selecting)` from `mloda.testing.subclass_scope` checks that the parent resolves without the selecting options, the subclass resolves with them, and another value of a selecting key does not select the subclass (gating on the key's mere presence fails as a steal). With `input_data=` (a `TypedTestData`) it also runs both groups and compares the output columns; a changed column passes only when a divergence record the subclass declares covers it, and a comparison that cannot run fails unless `require_run=False`; details in [core's doc](https://github.com/mloda-ai/mloda/blob/0.22.0/docs/docs/in_depth/troubleshooting/feature-group-resolution-errors.md#a-loaded-subclass-replaces-its-parent). A pattern-matching parent needs `requests=`. A selecting key that configures the subclass without selecting it also goes in `free=`, which skips its other-value probe.
+`assert_subclass_scope(Subclass, Parent, selecting)` from `mloda.testing.subclass_scope` checks that the parent resolves without the selecting options, the subclass resolves with them, and another value of a selecting key does not select the subclass (gating on the key's mere presence fails as a steal). With `input_data=` (a `TypedTestData`) it also runs both groups and compares the output columns; a changed column passes only when a divergence record the subclass declares covers it, and a comparison that cannot run fails unless `require_run=False`; details in [core's doc](https://github.com/mloda-ai/mloda/blob/0.23.0/docs/docs/in_depth/troubleshooting/feature-group-resolution-errors.md#a-loaded-subclass-replaces-its-parent). A pattern-matching parent needs `requests=`. A selecting key that configures the subclass without selecting it also goes in `free=`, which skips its other-value probe.
 
 ```python
 from mloda.testing.subclass_scope import assert_subclass_scope
@@ -473,7 +474,7 @@ def test_column_total_shape():
 
 `assert_operation_group_shape` (`mloda.testing.operation_group_shape`) checks that the group declares a `CONTRACT_VERSION`, that each Implementation's `supported` and `divergences` stay inside the subtype universe, that every divergence record gives a reason, and that unsupported subtypes are declined; pass `alias_pairs=` to check that two aliased subtypes declare the same divergences and `probe=` for a group that resolves subtypes without an option key. A data-operation family gets the shape check from `OperationGroupTestBase` and the reference comparison from its family test base (see [adding an operation](../data-operation-patterns/10-adding-new-operation.md)).
 
-Assert the chosen implementation with `mloda.explain(...)` (`step.implementation`). See mloda's own [test_aggregated_subtype_declaration.py](https://github.com/mloda-ai/mloda/blob/0.22.0/tests/test_plugins/feature_group/experimental/test_base_aggregated_feature_group/test_aggregated_subtype_declaration.py).
+Assert the chosen implementation with `mloda.explain(...)` (`step.implementation`). See mloda's own [test_aggregated_subtype_declaration.py](https://github.com/mloda-ai/mloda/blob/0.23.0/tests/test_plugins/feature_group/experimental/test_base_aggregated_feature_group/test_aggregated_subtype_declaration.py).
 
 ## Locking a Shipped Plan
 
@@ -502,7 +503,7 @@ def test_recipe_plan_matches_lock() -> None:
     check_plan_lock(plan, LOCK)
 ```
 
-`check_plan_lock` never writes: it raises `PlanLockMismatchError` with a diff when the plan drifts, or with the content to write when the lock is missing. Regenerate with `UPDATE_PLAN_LOCKS=1 pytest ...` (the test's own switch, not an mloda setting), review the diff and commit the lock file. The lock records each feature group, reader and framework by `module:qualname`, so moving a class or upgrading mloda can change it too (mloda 0.16.0 moved the lock format to 5, adding input wiring and join keys, and mloda 0.20.0 moved it to 9, so rewrite each lock once after upgrading); they must live in an importable module, since `write_plan_lock` refuses classes defined in `__main__`.
+`check_plan_lock` never writes: it raises `PlanLockMismatchError` with a diff when the plan drifts, or with the content to write when the lock is missing. Regenerate with `UPDATE_PLAN_LOCKS=1 pytest ...` (the test's own switch, not an mloda setting), review the diff and commit the lock file. The lock records each feature group, reader and framework by `module:qualname`, so moving a class or upgrading mloda can change it too (mloda 0.16.0 moved the lock format to 5, adding input wiring and join keys, mloda 0.20.0 moved it to 9, and mloda 0.23.0 moved it to 11 and changes pinned content hashes once, so rewrite each lock once after upgrading); they must live in an importable module, since `write_plan_lock` refuses classes defined in `__main__`.
 
 ## Refusing a Consumer of a Row-Replacing Output
 

@@ -1,33 +1,43 @@
 """Re-export of mloda._testing.compute_framework.filter_suite."""
 
 from mloda._testing.compute_framework.filter_suite import (
+    DATE_DATA,
     DECIMAL_DATA,
     EXPECTED_IDS_MAX,
     EXPECTED_IDS_MIN,
     EXPECTED_IDS_RANGE_EXCLUSIVE,
+    GAP_KINDS,
     MAX_BOUND,
     MIN_BOUND,
+    NAIVE_TIME_DATA,
     NON_COLLECTION_VALUES,
     NULLABLE_DATA,
     RANGE_MAX,
     RANGE_MIN,
     SAMPLE_DATA,
+    TEXT_DATE_DATA,
     TIME_DATA,
     FilterEngineSuite,
+    gap_value,
 )
 
 __all__ = [
+    "DATE_DATA",
     "DECIMAL_DATA",
     "EXPECTED_IDS_MAX",
     "EXPECTED_IDS_MIN",
     "EXPECTED_IDS_RANGE_EXCLUSIVE",
     "FilterEngineSuite",
+    "GAP_KINDS",
     "MAX_BOUND",
     "MIN_BOUND",
+    "NAIVE_TIME_DATA",
     "NON_COLLECTION_VALUES",
     "NULLABLE_DATA",
     "RANGE_MAX",
     "RANGE_MIN",
     "SAMPLE_DATA",
+    "TEXT_DATE_DATA",
     "TIME_DATA",
+    "gap_value",
 ]

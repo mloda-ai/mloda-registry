@@ -1876,7 +1876,11 @@ class TestOtelExtenderJoinSpanAttributes:
         expected_key: str | None,
         expected_value: float | None,
     ) -> None:
-        config = AsOfJoinConfig(left_time_column="lt", right_time_column="rt", tolerance=tolerance)
+        config = AsOfJoinConfig(
+            left_time_column="lt", right_time_column="rt", tolerance=None if isinstance(tolerance, bool) else tolerance
+        )
+        if isinstance(tolerance, bool):
+            object.__setattr__(config, "tolerance", tolerance)  # the frozen config rejects a bool at construction
 
         attrs = self._join_attributes(otel_capture, join_type="asof", asof_config=config)
 

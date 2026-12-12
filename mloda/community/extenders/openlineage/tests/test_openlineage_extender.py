@@ -3283,7 +3283,7 @@ class TestOpenLineageExtenderInputDataLoadCorrelation:
         assert served
         assert all(s.get("implementationVersion") == CsvPyArrowTable.version() for s in served)
 
-    def test_core_operation_group_step_carries_its_contract_version_and_no_divergence_keys(
+    def test_core_operation_group_step_carries_its_contract_version_and_no_implementation_divergences(
         self, ol_capture: tuple[OpenLineageClient, RecordingTransport]
     ) -> None:
         client, transport = ol_capture
@@ -3308,7 +3308,9 @@ class TestOpenLineageExtenderInputDataLoadCorrelation:
         assert aggregated
         for step in aggregated:
             assert step.get("contractVersion") == 1
-            assert "divergences" not in step
+            divergences = step.get("divergences", [])
+            assert divergences
+            assert all(d.get("source") == "compute_framework" for d in divergences)
             assert "allowedVariants" not in step
 
     @pytest.mark.parametrize(
