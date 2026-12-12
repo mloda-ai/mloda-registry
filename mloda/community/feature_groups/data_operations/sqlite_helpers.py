@@ -90,10 +90,16 @@ def window_temporal_extreme(
     types = hinted_types(rel)
     helper = pick_helper_column_name(taken=set(rel.columns) | {feature_name})
     windowed = rel.window(f"{func}({encoded_sql})", helper, partition_by=partition_by, order_by=order_by, frame=frame)
-    decoded = windowed.select(_raw_sql=f"*, {decode_instant(quote_ident(helper))} AS {quote_ident(feature_name)}")
-    out = decoded.select(*keep, feature_name)
+    kept = ", ".join(quote_ident(c) for c in keep)
+    out = windowed.select(_raw_sql=f"{kept}, {decode_instant(quote_ident(helper))} AS {quote_ident(feature_name)}")
+    # Keep core's zero-row probe and fallback types so unhinted columns stay typed on empty input.
     return SqliteRelation(
-        out.connection, out.table_name, _is_view=True, _types=[*(types[c] for c in keep), source_type]
+        out.connection,
+        out.table_name,
+        _is_view=True,
+        _types=[*(types[c] for c in keep), source_type],
+        _probe=out._probe,
+        _fallback_types=out._fallback_types,
     )
 
 
