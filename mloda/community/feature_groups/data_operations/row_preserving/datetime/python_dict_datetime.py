@@ -43,6 +43,7 @@ class PythonDictDateTimeExtraction(Implementation[DateTimeFeatureGroup]):
     @staticmethod
     def _assert_source_column_is_datetime(col: list[Any], source_col: str, op: str) -> None:
         """Reject non-date values, and bare dates for time-of-day ops."""
+        # Rows carry no dtype, so an all-null or empty column has no value to judge and is not rejected.
         for value in col:
             if value is None:
                 continue
