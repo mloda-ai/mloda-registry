@@ -492,6 +492,15 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (1, 10), (10, 100)),
         TimeRule(repeated="later"),
     ),
+    # Row 2 is 3 s after row 0: the bound sits on row 0 (out), and one microsecond inside it keeps row 1 (in).
+    WindowCase(
+        "second_bound_exact_to_the_microsecond",
+        "UTC",
+        ("2023-01-01 12:00:00", "2023-01-01 12:00:00.000001", "2023-01-01 12:00:03"),
+        3,
+        "second",
+        ((1,), (1, 10), (10, 100)),
+    ),
 )
 
 TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)

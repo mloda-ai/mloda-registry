@@ -12,6 +12,11 @@ from mloda.community.feature_groups.data_operations.mask_utils import build_sql_
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
     WindowAggregationFeatureGroup,
 )
+from mloda.community.feature_groups.data_operations.sqlite_helpers import (
+    encode_instant,
+    is_temporal_extreme,
+    window_temporal_extreme,
+)
 
 # Aggregation types that SQLite supports natively in window functions.
 _SQLITE_AGG_FUNCS: dict[str, str] = {
@@ -71,6 +76,14 @@ class SqliteWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
             raise unsupported_agg_type_error(agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
 
         quoted_source = quote_ident(source_col)
+        source_type = dict(zip(data.columns, data.types, strict=True))[source_col]
+        if is_temporal_extreme(agg_func, source_type):
+            encoded = encode_instant(quoted_source)
+            if mask_spec is not None:
+                encoded = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, encoded)
+            return window_temporal_extreme(
+                data, agg_func, encoded, feature_name, list(data.columns), source_type, partition_by=partition_by
+            )
 
         source_sql = quoted_source
         if mask_spec is not None:

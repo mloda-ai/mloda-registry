@@ -29,6 +29,8 @@ _ALLOWED_INTERNAL_IMPORTS: set[tuple[str, str]] = set()
 # (module, name) pairs with no public mloda.user.<backend> export. A pair nothing imports fails the guard.
 _ALLOWED_DEEP_BACKEND_IMPORTS: set[tuple[str, str]] = {
     (f"{_BASE}.sqlite.sqlite_relation", "_next_table_name"),
+    (f"{_BASE}.sqlite.sqlite_instant", "INSTANT_FN"),
+    (f"{_BASE}.sqlite.sqlite_instant", "register_instant_function"),
 }
 
 

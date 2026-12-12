@@ -15,6 +15,7 @@ from mloda.provider import (
     FeatureSet,
     Implementation,
     TimeRule,
+    TimeUnit,
 )
 from mloda.user import Options
 from mloda.user.sqlite import (
@@ -40,7 +41,14 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
     time_rule_zone,
     unfixed_window_error,
 )
-from mloda.community.feature_groups.data_operations.sqlite_helpers import sqlite_numeric_type
+from mloda.community.feature_groups.data_operations.sqlite_helpers import (
+    decode_instant,
+    encode_instant,
+    instant_expr,
+    is_temporal_extreme,
+    sqlite_numeric_type,
+    window_temporal_extreme,
+)
 
 _SQLITE_AGG_FUNCS: dict[str, str] = {
     "sum": "SUM",
@@ -118,20 +126,19 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             )
 
         quoted_source = quote_ident(source_col)
+        source_type = dict(zip(data.columns, data.types, strict=True))[source_col]
         source_sql = quoted_source
         if mask_spec is not None:
             source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, quoted_source)
-        quoted_order = quote_ident(order_by)
 
         if frame_type == "time":
             return cls._compute_time_frame(
                 data=data,
                 feature_name=feature_name,
                 quoted_source=quoted_source,
-                source_type=dict(zip(data.columns, data.types, strict=True))[source_col],
+                source_type=source_type,
                 partition_by=partition_by,
                 order_by=order_by,
-                quoted_order=quoted_order,
                 agg_func=agg_func,
                 frame_size=frame_size,
                 frame_unit=frame_unit,
@@ -159,11 +166,27 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         # rn breaks order_by ties by input position.
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
         tagged = data.with_row_number(rn)
+        order: list[str | OrderBy] = [OrderBy(order_by, nulls="last"), rn]
+        if is_temporal_extreme(agg_func, source_type):
+            encoded = encode_instant(quoted_source)
+            if mask_spec is not None:
+                encoded = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, encoded)
+            return window_temporal_extreme(
+                tagged,
+                agg_func,
+                encoded,
+                feature_name,
+                original_cols,
+                source_type,
+                partition_by=partition_by,
+                order_by=order,
+                frame=frame,
+            )
         rel = tagged.window(
             f"{agg_func}({source_sql})",
             feature_name,
             partition_by=partition_by,
-            order_by=[OrderBy(order_by, nulls="last"), rn],
+            order_by=order,
             frame=frame,
         )
         return rel.select(*original_cols, feature_name)
@@ -177,7 +200,6 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         source_type: pa.DataType,
         partition_by: list[str],
         order_by: str,
-        quoted_order: str,
         agg_func: str,
         frame_size: int | None,
         frame_unit: str | None,
@@ -190,7 +212,10 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         the inner SELECT aggregates rows ``s`` in the same partition whose
         ``order_by`` value falls in the left-open ``(t.order_by - delta, t.order_by]``.
 
-        The bound is ``julianday(t.order_by, '-N units')``; ``datetime()`` would strip fractional seconds.
+        Order instants and partition keys are precomputed as integer helper columns of the
+        materialized table (core's instant function, once per row), so the correlated subquery
+        compares integers exact to the microsecond and never calls the function per row pair.
+        The span is a fixed count of microseconds from the time rule.
 
         Only second/minute/hour/day/week units and an elapsed (fixed_length) month/year reach this path.
         A calendar month/year is rejected at ``accepts`` time via ``SUPPORTED_TIME_UNITS`` because SQLite's
@@ -211,33 +236,43 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         order_type = dict(zip(data.columns, data.types, strict=True))[order_by]
         zone = None if time_rule.clock(unit) == "elapsed" else time_rule_zone(getattr(order_type, "tz", None))
         # SQLite has no zone database: a span that follows a zone's wall clock cannot be computed.
-        if zone is not None and time_rule.fixed_ns(size, unit, zone) is None:
-            raise unfixed_window_error("SQLite", order_by, zone, unit)
-        # SQLite date modifiers have no weeks: a week is 7N days.
-        modifier = f"-{size * 7 if unit == 'week' else size} {'day' if unit == 'week' else unit}s"
+        span_us = time_rule.fixed_count(size, unit, zone, TimeUnit.MICROSECOND)
+        if span_us is None:
+            raise unfixed_window_error("SQLite", order_by, zone or "UTC", unit)
 
-        # Build the inner aggregate expression with the ``s.`` alias prefix.
-        inner_source = f"s.{quoted_source}"
+        quoted_feature = quote_ident(feature_name)
+        rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
+        quoted_rn = quote_ident(rn)
+        taken = set(data.columns) | {feature_name, rn}
+        inst = pick_helper_column_name(taken=taken)
+        taken.add(inst)
+        quoted_inst = quote_ident(inst)
+        temporal = is_temporal_extreme(agg_func, source_type)
+        enc = pick_helper_column_name(taken=taken)
+        taken.add(enc)
+        quoted_enc = quote_ident(enc)
+        key_names: list[str] = []
+        for _ in partition_by:
+            key = pick_helper_column_name(taken=taken)
+            taken.add(key)
+            key_names.append(quote_ident(key))
+        # Build the inner aggregate expression with the ``s.`` alias prefix; a temporal min/max reads the
+        # encoded helper column and decodes after aggregating.
+        inner_source = f"s.{quoted_enc}" if temporal else f"s.{quoted_source}"
         inner_source_sql = (
             build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, inner_source)
             if mask_spec is not None
             else inner_source
         )
-
-        if partition_by:
-            partition_eq = " AND ".join(
-                f"(s.{quote_ident(col)} = t.{quote_ident(col)} "
-                f"OR (s.{quote_ident(col)} IS NULL AND t.{quote_ident(col)} IS NULL))"
-                for col in partition_by
-            )
+        aggregate_sql = (
+            decode_instant(f"{agg_func}({inner_source_sql})") if temporal else f"{agg_func}({inner_source_sql})"
+        )
+        if key_names:
+            partition_eq = " AND ".join(f"(s.{k} = t.{k} OR (s.{k} IS NULL AND t.{k} IS NULL))" for k in key_names)
         else:
             partition_eq = "1=1"
 
-        quoted_feature = quote_ident(feature_name)
-        rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
-        quoted_rn = quote_ident(rn)
-
-        # Safety: identifiers via quote_ident(); agg_func from whitelist; modifier from an int and a whitelisted unit.
+        # Safety: identifiers via quote_ident(); agg_func from whitelist; span_us is an int.
         #
         # Peer handling: the reference uses ``rows[:pos+1]`` after a stable
         # sort by order_by, so peers at the same order_by but later physical position
@@ -247,7 +282,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         # The position is a ROW_NUMBER() tag (views have no rowid), matching the
         # reference's stable-sort tie-break behaviour.
         #
-        # When the outer row's order_by is NULL, ``julianday(NULL)`` is NULL and the
+        # When the outer row's order instant is NULL, the
         # comparison short-circuits to NULL, which would leave the row with a NULL
         # aggregate. The reference returns the source value of just the current
         # row in that case (see ``_time_window`` in the reference). The OR branch matches the
@@ -258,22 +293,31 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         try:
             tagged = data.with_row_number(rn)
             # Materialize the tag: the correlated subquery would re-run the tag view per outer row.
+            # Partition keys follow core's sort key (instant for hinted timestamps).
+            helper_cols = ", ".join(
+                [
+                    f"{instant_expr(data, order_by)} AS {quoted_inst}",
+                    *([f"{encode_instant(quoted_source)} AS {quoted_enc}"] if temporal else []),
+                    *[f"{data._sort_key(c)} AS {k}" for c, k in zip(partition_by, key_names, strict=True)],
+                ]
+            )
             data.connection.execute(
-                f"CREATE TEMP TABLE {quoted_table} AS SELECT * FROM {quote_ident(tagged.table_name)}"  # nosec
+                f"CREATE TEMP TABLE {quoted_table} AS SELECT *, {helper_cols} "  # nosec
+                f"FROM {quote_ident(tagged.table_name)}"
             )
             sql = " ".join(  # nosec
                 [
                     "SELECT",
                     "(SELECT",
-                    f"{agg_func}({inner_source_sql})",
+                    aggregate_sql,
                     f"FROM {quoted_table} s",
                     f"WHERE {partition_eq}",
                     "AND (",
-                    f"(t.{quoted_order} IS NOT NULL AND s.{quoted_order} IS NOT NULL",
-                    f"AND julianday(s.{quoted_order}) > julianday(t.{quoted_order}, '{modifier}')",
-                    f"AND (julianday(s.{quoted_order}) < julianday(t.{quoted_order})",
-                    f"OR (julianday(s.{quoted_order}) = julianday(t.{quoted_order}) AND s.{quoted_rn} <= t.{quoted_rn})))",
-                    f"OR (t.{quoted_order} IS NULL AND s.{quoted_rn} = t.{quoted_rn})",
+                    f"(t.{quoted_inst} IS NOT NULL AND s.{quoted_inst} IS NOT NULL",
+                    f"AND s.{quoted_inst} > t.{quoted_inst} - {span_us}",
+                    f"AND (s.{quoted_inst} < t.{quoted_inst}",
+                    f"OR (s.{quoted_inst} = t.{quoted_inst} AND s.{quoted_rn} <= t.{quoted_rn})))",
+                    f"OR (t.{quoted_inst} IS NULL AND s.{quoted_rn} = t.{quoted_rn})",
                     ")",
                     f") AS {quoted_feature}",
                     f"FROM {quoted_table} t",
@@ -293,5 +337,9 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if not rows and sql_type is not None:
             # AVG is real, SUM/MIN/MAX keep the source type; a non-null value lets the relation infer it.
             return data.select(_raw_sql=f"*, CAST(0 AS {sql_type}) AS {quoted_feature}")
-        result_values = [row[0] for row in rows]
-        return data.append_column(feature_name, result_values)
+        result = data.append_column(feature_name, [row[0] for row in rows])
+        if temporal:
+            return SqliteRelation(
+                result.connection, result.table_name, _is_view=True, _types=[*data.types, source_type]
+            )
+        return result

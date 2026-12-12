@@ -23,6 +23,7 @@ Provides:
 - ``masked_column``: A table column with rows failing any mask condition set to null.
 - ``sqlite_string_source``: A builder of a SQLite relation with one string ``timestamp`` column.
 - ``sqlite_julian_integer_source``: A SQLite relation whose ``timestamp`` column holds a Julian day integer.
+- ``sqlite_raw_text_relation``: A SqliteRelation over raw text values with explicit type hints (mixed offsets allowed).
 """
 
 from __future__ import annotations
@@ -92,6 +93,28 @@ def masked_column(table: pa.Table, source_col: str, mask_spec: list[tuple[str, s
         mask = engine.combine(mask, getattr(engine, operator)(data, column, value))
     null_scalar = pa.scalar(None, type=table.schema.field(source_col).type)
     return pc.if_else(pa.array(mask, type=pa.bool_()), table.column(source_col), null_scalar)
+
+
+def sqlite_raw_text_relation(columns: Mapping[str, tuple[pa.DataType, Sequence[Any]]]) -> Any:
+    """A SqliteRelation over raw values, each column carrying its hint; ISO text keeps the offsets it was written with.
+
+    ``from_dict`` and ``from_arrow`` reject one timestamp column holding two offsets, so the table is filled directly.
+    """
+    import sqlite3
+
+    import pyarrow as pa
+    from mloda.user.sqlite import SqliteRelation
+
+    def sql_type(arrow_type: pa.DataType) -> str:
+        return "INTEGER" if pa.types.is_integer(arrow_type) else "TEXT"
+
+    conn = sqlite3.connect(":memory:")
+    names = list(columns)
+    defs = ", ".join('"' + n + '" ' + sql_type(columns[n][0]) for n in names)
+    conn.execute("CREATE TABLE t (" + defs + ")")
+    rows = list(zip(*(columns[n][1] for n in names)))
+    conn.executemany("INSERT INTO t VALUES (" + ", ".join("?" for _ in names) + ")", rows)  # nosec
+    return SqliteRelation(conn, "t", _types=[columns[n][0] for n in names])
 
 
 def arrow_table_of(data: TypedTestData, arrow_types: Mapping[str, pa.DataType] | None = None) -> pa.Table:

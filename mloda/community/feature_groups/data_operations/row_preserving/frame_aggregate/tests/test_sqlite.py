@@ -5,7 +5,7 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 import pyarrow as pa
@@ -16,8 +16,11 @@ from mloda.user import DataType, Feature, Options
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.sqlite_frame_aggregate import (
     SqliteFrameAggregate,
 )
-from mloda.testing.feature_groups.data_operations.helpers import arrow_table_of, calculate_with
-from mloda.testing.feature_groups.data_operations.helpers import extract_column as _extract_column
+from mloda.testing.feature_groups.data_operations.helpers import (
+    calculate_with,
+    make_feature_set,
+    sqlite_raw_text_relation,
+)
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import SqliteTestMixin, SqliteViewTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
@@ -104,37 +107,19 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         with pytest.raises(ValueError, match="time:month"):
             calculate_with(self.implementation_class(), self.create_test_data(table), fs)
 
-    def test_sqlite_second_window_preserves_subsecond_precision(self) -> None:
-        """3-second window should respect sub-second precision.
-
-        Row 0 at 12:00:00.000 is 3.5s before row 1 at 12:00:03.500 and must be excluded.
-        """
-        table = TypedTestData(
+    def test_time_frame_partition_on_timestamp_key_merges_same_instant_with_two_offsets(self) -> None:
+        """The same instant written as -04:00 and +00:00 is one partition of a time frame."""
+        ts = pa.timestamp("us", tz="UTC")
+        data = sqlite_raw_text_relation(
             {
-                "region": (DataType.STRING, ["A", "A"]),
-                "ts": (
-                    DataType.TIMESTAMP_MICROS_TZ,
-                    [
-                        datetime(2023, 1, 1, 12, 0, 0, 0, tzinfo=timezone.utc),
-                        datetime(2023, 1, 1, 12, 0, 3, 500_000, tzinfo=timezone.utc),
-                    ],
-                ),
-                "value": (DataType.INT64, [1, 2]),
+                "k": (ts, ["2024-11-03T01:30:00-04:00", "2024-11-03T01:10:00-05:00", "2024-11-03T05:30:00+00:00"]),
+                "ts": (ts, ["2024-11-03T10:00:00+00:00", "2024-11-03T10:00:00+00:00", "2024-11-03T10:10:00+00:00"]),
+                "value": (pa.int64(), [1, 10, 100]),
             }
         )
-        data = self.create_test_data(table)
-        feature_name = "value__sum_3_second_window"
-        feature = Feature(
-            feature_name,
-            options=Options(context={"partition_by": ["region"], "order_by": "ts"}),
-        )
-        fs = FeatureSet()
-        fs.add(feature)
+        fs = make_feature_set("value__sum_1_hour_window", ["k"], "ts")
         result = calculate_with(self.implementation_class(), data, fs)
-        ref = self.reference_calculate(arrow_table_of(table), fs)
-        result_col = self.extract_column(result, feature_name)
-        ref_col = _extract_column(ref, feature_name)
-        assert result_col == ref_col, f"got {result_col}, expected {ref_col}"
+        assert result.to_arrow_table().column("value__sum_1_hour_window").to_pylist() == [1, 10, 101]
 
     def test_time_frame_avg_keeps_double_on_zero_rows(self) -> None:
         """A time-frame avg over an integer source keeps the double type on zero rows."""

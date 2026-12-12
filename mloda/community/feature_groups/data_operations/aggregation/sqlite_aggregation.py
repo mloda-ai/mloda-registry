@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pyarrow as pa
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.sqlite import SqliteFramework, SqliteRelation, quote_ident
 from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_relation import _next_table_name
@@ -14,7 +15,13 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
 )
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
-from mloda.community.feature_groups.data_operations.sqlite_helpers import sqlite_numeric_type
+from mloda.community.feature_groups.data_operations.sqlite_helpers import (
+    decode_instant,
+    encode_instant,
+    is_temporal_extreme,
+    register_instant,
+    sqlite_numeric_type,
+)
 
 # Aggregation types that SQLite supports natively.
 _SQLITE_AGG_FUNCS: dict[str, str] = {
@@ -62,15 +69,30 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
             if spec.agg_type not in _SQLITE_AGG_FUNCS:
                 raise unsupported_agg_type_error(spec.agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
 
-        partition_cols = ", ".join(quote_ident(col) for col in partition_by)
-
         source_types = dict(zip(data.columns, data.types, strict=True))
+        # Group by core's sort key (instant for hinted timestamps); a temporal key is shown as its MIN text.
+        temporal_keys = [col for col in partition_by if data._temporal_hint(col) is not None]
+        group_keys = ", ".join(data._sort_key(col) for col in partition_by)
+        partition_cols = ", ".join(
+            f"MIN({quote_ident(col)}) AS {quote_ident(col)}" if col in temporal_keys else quote_ident(col)
+            for col in partition_by
+        )
+        typed: dict[str, pa.DataType] = {col: source_types[col] for col in temporal_keys}
         agg_parts: list[str] = []
         for spec in specs:
             source_sql = quote_ident(spec.source_col)
+            agg_func = _SQLITE_AGG_FUNCS[spec.agg_type]
+            if is_temporal_extreme(agg_func, source_types[spec.source_col]):
+                register_instant(data.connection)
+                source_sql = encode_instant(source_sql)
+                if spec.mask_spec is not None:
+                    source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
+                typed[spec.feature_name] = source_types[spec.source_col]
+                agg_parts.append(f"{decode_instant(f'{agg_func}({source_sql})')} AS {quote_ident(spec.feature_name)}")
+                continue
             if spec.mask_spec is not None:
                 source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
-            agg_expr = f"{_SQLITE_AGG_FUNCS[spec.agg_type]}({source_sql})"
+            agg_expr = f"{agg_func}({source_sql})"
             if spec.agg_type == "count":
                 agg_expr = f"CAST({agg_expr} AS INTEGER)"  # the declared type survives zero rows
             elif spec.agg_type == "avg" or spec.agg_type == "mean":
@@ -83,7 +105,7 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
             agg_parts.append(f"{agg_expr} AS {quote_ident(spec.feature_name)}")
 
         select_cols = f"{partition_cols}, " if partition_cols else ""
-        group_by_clause = f" GROUP BY {partition_cols}" if partition_cols else ""
+        group_by_clause = f" GROUP BY {group_keys}" if group_keys else ""
         new_name = _next_table_name()
         sql = (
             f"CREATE TEMP VIEW {quote_ident(new_name)} AS "  # nosec
@@ -93,4 +115,9 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
             f"{group_by_clause}"
         )
         data.connection.execute(sql)
-        return SqliteRelation(data.connection, new_name, _is_view=True)
+        result = SqliteRelation(data.connection, new_name, _is_view=True)
+        if not typed:
+            return result
+        # Keep the source timestamp type on temporal keys and min/max; other columns keep their affinity type.
+        types = dict(zip(result.columns, result.types, strict=True)) | typed
+        return SqliteRelation(data.connection, new_name, _is_view=True, _types=[types[col] for col in result.columns])

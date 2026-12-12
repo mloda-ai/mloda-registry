@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Any
 
 import pyarrow as pa
-from mloda.user.sqlite import quote_ident
-
-if TYPE_CHECKING:
-    from mloda.user.sqlite import SqliteRelation
+from mloda.user.sqlite import SqliteRelation, pick_helper_column_name, quote_ident
+from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import (
+    INSTANT_FN,
+    register_instant_function,
+)
 
 
 def sqlite_numeric_type(arrow_type: pa.DataType, *, real: bool = False) -> str | None:
@@ -22,13 +23,70 @@ def sqlite_numeric_type(arrow_type: pa.DataType, *, real: bool = False) -> str |
     return None
 
 
-def column_affinities(data: "SqliteRelation") -> dict[str, str]:
+def instant_expr(data: SqliteRelation, column: str) -> str:
+    """SQL for the instant of an ISO text column in integer microseconds (raises on unparsable text)."""
+    register_instant_function(data.connection)
+    return f"{INSTANT_FN}({quote_ident(column)})"
+
+
+# Offset that keeps the zero-padded 18 digit instant positive from year 1 (+14:00) to year 9999.
+_INSTANT_SHIFT = 10**17
+_ENCODED_PREFIX = 18
+
+
+def register_instant(connection: Any) -> None:
+    """Register core's instant function on ``connection``."""
+    register_instant_function(connection)
+
+
+def is_temporal_extreme(agg_func: str, source_type: pa.DataType) -> bool:
+    """True for MIN/MAX of a timestamp source: text order is not instant order, so the value is encoded."""
+    return agg_func in ("MIN", "MAX") and pa.types.is_timestamp(source_type)
+
+
+def encode_instant(value_sql: str) -> str:
+    """SQL for ``value_sql`` prefixed by its zero-padded shifted instant (NULL stays NULL)."""
+    return f"(printf('%0{_ENCODED_PREFIX}d', {INSTANT_FN}({value_sql}) + {_INSTANT_SHIFT}) || {value_sql})"
+
+
+def decode_instant(encoded_sql: str) -> str:
+    """SQL for the original text of an ``encode_instant`` value."""
+    return f"substr({encoded_sql}, {_ENCODED_PREFIX + 1})"
+
+
+def instant_extreme(func: str, value_sql: str) -> str:
+    """SQL for the ``MIN``/``MAX`` of a timestamp text expression by instant, returning the original text."""
+    return decode_instant(f"{func}({encode_instant(value_sql)})")
+
+
+def window_temporal_extreme(
+    rel: SqliteRelation,
+    func: str,
+    encoded_sql: str,
+    feature_name: str,
+    keep: list[str],
+    source_type: pa.DataType,
+    **window_kwargs: Any,
+) -> SqliteRelation:
+    """Window ``func`` over an encoded timestamp, decode it, and keep ``keep`` plus the feature typed as the source."""
+    register_instant_function(rel.connection)
+    types = dict(zip(rel.columns, rel.types, strict=True))
+    helper = pick_helper_column_name(taken=set(rel.columns) | {feature_name})
+    windowed = rel.window(f"{func}({encoded_sql})", helper, **window_kwargs)
+    decoded = windowed.select(_raw_sql=f"*, {decode_instant(quote_ident(helper))} AS {quote_ident(feature_name)}")
+    out = decoded.select(*keep, feature_name)
+    return SqliteRelation(
+        out.connection, out.table_name, _is_view=True, _types=[*(types[c] for c in keep), source_type]
+    )
+
+
+def column_affinities(data: SqliteRelation) -> dict[str, str]:
     """Column name -> upper-cased declared type from ``PRAGMA table_info``; '' marks a computed column."""
     rows = data.connection.execute(f"PRAGMA table_info({quote_ident(data.table_name)})").fetchall()
     return {row[1]: (row[2] or "").upper() for row in rows}
 
 
-def first_storage_class_outside(data: "SqliteRelation", column: str, allowed: frozenset[str]) -> str | None:
+def first_storage_class_outside(data: SqliteRelation, column: str, allowed: frozenset[str]) -> str | None:
     """First non-null value's ``typeof`` outside ``allowed`` (lower-case classes), or ``None``."""
     ordered = sorted(allowed)
     placeholders = ", ".join("?" for _ in ordered)
