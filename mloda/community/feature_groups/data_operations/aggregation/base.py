@@ -50,8 +50,8 @@ class AggregationFeatureGroup(AggregationFeatureGroupBase, OperationFeatureGroup
     aggregation reduces the table to one row per group key combination.
 
     Several features with the same ``partition_by`` are aggregated together in one result, each with its
-    own ``mask``; a different ``partition_by`` computes in its own call (own result frame). Features that split into separate
-    steps (for example the same name with two data types) each read the unreduced input.
+    own ``mask``; a different ``partition_by`` computes in its own call and result frame. Features that split into
+    separate steps (for example the same name with two data types) each read the unreduced input.
 
     ## Supported Aggregation Types
 

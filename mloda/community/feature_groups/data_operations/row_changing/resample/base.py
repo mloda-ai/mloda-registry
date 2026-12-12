@@ -32,9 +32,8 @@ Output columns are the ``partition_by`` columns, the bucketed ``time_column``
 (SAME NAME, bucket-start value) and one aggregate column per feature named exactly
 ``{src}__resample_{n}_{unit}_{agg}``. Output row order is not guaranteed.
 
-Features sharing one bucket grid are aggregated
-together; a different ``partition_by`` or ``time_column`` computes in its own call, a different bucket size
-needs its own run or Options(group=...).
+Features sharing one bucket grid are aggregated together; a different ``partition_by`` or ``time_column``
+computes in its own call, a different bucket size needs its own run or Options(group=...).
 Each backend is an ``Implementation`` supplying the floor + group + aggregate to ``resample``;
 presence guards are shared via ``assert_source_columns_present``.
 """
@@ -259,9 +258,6 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
         timestamp_type: Callable[[Any, str], object | None],
     ) -> Any:
         """Compute all resample aggregates of ``features`` in one group-by.
-
-        A different ``partition_by`` or ``time_column`` computes in its own call; a different bucket size
-        still needs its own run or ``Options(group=...)``.
 
         Raises:
             ValueError: if the features use more than one bucket grid (partition_by, time_column, n, unit),

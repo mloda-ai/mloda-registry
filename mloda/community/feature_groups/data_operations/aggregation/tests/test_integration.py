@@ -182,8 +182,8 @@ class TestIntegrationAdditionalAggTypes:
 
     Aggregation reduces rows. Several aggregations with the same ``partition_by``
     can share one run_all call (they are computed together into one result);
-    aggregations with different ``partition_by`` compute in their own call, each
-    giving its own result frame (their row counts differ, so they cannot share one).
+    aggregations with different ``partition_by`` compute in their own call and
+    result frame.
     """
 
     def test_min_agg_through_pipeline(self) -> None:
