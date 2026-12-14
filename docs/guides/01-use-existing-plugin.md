@@ -76,3 +76,5 @@ result = mloda.run_all(
     data_access_collection=DataAccessCollection(folders={"path/to/dossier"}),
 )
 ```
+
+The experimental [eforms](../../mloda/community/feature_groups/experimental/eforms/README.md) package registers the same way and answers `tender_lots`, `open_lots` and `stated_total`; `tender_lots` is read only from a folder holding an `xml/` of eForms notices.

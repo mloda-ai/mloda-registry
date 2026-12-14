@@ -46,7 +46,7 @@ _RELEASE_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "release.yaml"
 _BUNDLES = ["mloda-registry", "mloda-testing", "mloda-community", "mloda-enterprise"]
 
 # The released set, in config order: registry, the shared extenders package, the examples, the otel and
-# openlineage extenders, the data-operations base plus its plugin packages, german-ledger, the two bundles, which own
+# openlineage extenders, the data-operations base plus its plugin packages, german-ledger, eforms, the two bundles, which own
 # (dependencies/extras) every published package nested under their path, and finally testing, whose
 # binary-model extra pins the mloda-community-binary-model package.
 _EXPECTED_PUBLISHED = [
@@ -77,6 +77,7 @@ _EXPECTED_PUBLISHED = [
     "mloda-community-resample",
     "mloda-community-lookup",
     "mloda-community-german-ledger",
+    "mloda-community-eforms",
     "mloda-community",
     "mloda-enterprise",
     "mloda-testing",
@@ -1000,10 +1001,16 @@ def test_internal_extra_members_yields_exactly_the_internal_extras() -> None:
         ("mloda-community", "otel", ["mloda-community-otel"]),
         ("mloda-community", "openlineage", ["mloda-community-openlineage"]),
         ("mloda-community", "german-ledger", ["mloda-community-german-ledger"]),
+        ("mloda-community", "eforms", ["mloda-community-eforms"]),
         (
             "mloda-community",
             "all",
-            ["mloda-community-otel", "mloda-community-openlineage", "mloda-community-german-ledger"],
+            [
+                "mloda-community-otel",
+                "mloda-community-openlineage",
+                "mloda-community-german-ledger",
+                "mloda-community-eforms",
+            ],
         ),
         ("mloda-enterprise", "openlineage", ["mloda-community-openlineage"]),
         ("mloda-testing", "binary-model", ["mloda-community-binary-model"]),
@@ -1061,16 +1068,27 @@ def test_verification_jobs_yields_one_bare_job_per_package_then_its_gated_jobs()
             "mloda-community",
             "mloda-community==9.9.9",
             False,
-            ["mloda-community-otel", "mloda-community-openlineage", "mloda-community-german-ledger"],
+            [
+                "mloda-community-otel",
+                "mloda-community-openlineage",
+                "mloda-community-german-ledger",
+                "mloda-community-eforms",
+            ],
         ),
         ("mloda-community", "mloda-community[otel]==9.9.9", True, ["mloda-community-otel"]),
         ("mloda-community", "mloda-community[openlineage]==9.9.9", True, ["mloda-community-openlineage"]),
         ("mloda-community", "mloda-community[german-ledger]==9.9.9", True, ["mloda-community-german-ledger"]),
+        ("mloda-community", "mloda-community[eforms]==9.9.9", True, ["mloda-community-eforms"]),
         (
             "mloda-community",
             "mloda-community[all]==9.9.9",
             True,
-            ["mloda-community-otel", "mloda-community-openlineage", "mloda-community-german-ledger"],
+            [
+                "mloda-community-otel",
+                "mloda-community-openlineage",
+                "mloda-community-german-ledger",
+                "mloda-community-eforms",
+            ],
         ),
         ("mloda-enterprise", "mloda-enterprise==9.9.9", False, ["mloda-community-openlineage"]),
         ("mloda-enterprise", "mloda-enterprise[openlineage]==9.9.9", True, ["mloda-community-openlineage"]),

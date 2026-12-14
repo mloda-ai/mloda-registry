@@ -9,7 +9,7 @@ All community plugins for mloda
 pip install mloda-community
 ```
 
-Extras: `otel`, `openlineage`, `german-ledger`, `all`.
+Extras: `otel`, `openlineage`, `german-ledger`, `eforms`, `all`.
 
 ## Links
 
