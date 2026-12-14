@@ -189,7 +189,7 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
             required_when=always_required,
             split_key=True,
         ),
-        # Not a split key: it carries the aggregation, so declaring it would split aggregations of one grid.
+        # Not a split key: mean and sum of one grid must share a call.
         RESAMPLE_OP: property_spec(
             "Resample token '{n}_{unit}_{agg}' (e.g. '1_hour_mean') when the op is not encoded in the feature name.",
             match_guard=_is_valid_resample_op,
