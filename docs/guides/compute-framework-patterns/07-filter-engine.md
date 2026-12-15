@@ -98,9 +98,9 @@ class MyFilterEngine(BaseFilterEngine):
 
 `filter_feature.name` is the resolved column name. `FilterEngineSuite` (`mloda.testing.compute_framework.filter_suite`) runs the shared contract suite against an engine; see the [Testing Guide](09-testing-guide.md).
 
-## Timezone Validation (Opt-In)
+## Column Classifier
 
-Range/min/max filters with a native `datetime` bound (pandas `Timestamp` counts) can check that bound and column agree on timezone-awareness. Opt in as for the [merge engine](06-merge-engine.md#timezone-validation-opt-in) (`provides_column_semantics = True`, same defaults), but implement `_column_semantics(cls, data, column)` as a classmethod. The guard fires only when the bound is a `datetime` and the column is temporal.
+Set the framework's `column_classifier` on the filter engine too ([merge engine](06-merge-engine.md#column-classifier)). Range, min, max, equal and categorical-inclusion filters then check `date` and `datetime` bounds against the column's kind and timezone awareness. Without a classifier, a `datetime` bound raises `TimeValueError`.
 
 ## FeatureGroup Override
 
