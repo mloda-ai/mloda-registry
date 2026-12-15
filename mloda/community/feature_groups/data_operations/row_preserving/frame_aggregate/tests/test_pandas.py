@@ -94,7 +94,7 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
 
     @pytest.mark.parametrize("repeated", ["earlier", "later", "raise"])
     def test_pandas_repeated_knob_is_checked_on_the_data(self, repeated: str) -> None:
-        """A repeated knob is refused with the knob error only when a window bound lands in the repeated hour."""
+        """A bound in the repeated hour with no offset change raises the knob error (unsupported or raised)."""
         zone = ZoneInfo("America/New_York")
         instants = [datetime(2023, 11, 6, 6, 0, tzinfo=timezone.utc), datetime(2023, 11, 6, 6, 30, tzinfo=timezone.utc)]
         table = TypedTestData(
