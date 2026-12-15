@@ -32,7 +32,7 @@ from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMix
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin, name_bound_case_ids
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.percentile.pinning_rows import PERCENTILE_PINNING
 from mloda.testing.typed_data import TypedTestData
@@ -119,6 +119,11 @@ class PercentileTestBase(
     def result_type_twin_options(cls) -> dict[str, Options]:
         """The options case reruns under a second percentile."""
         return {"options": Options(context={"percentile": 0.9})}
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     # -- InputValidationTestMixin configuration ---------------------------------
 

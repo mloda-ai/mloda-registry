@@ -3,11 +3,13 @@
 Provides ``test_mixin_result_type``: runs core's ``check_feature_group_shape`` per case on source data with
 nulls and fails on its failures; core decides what the group's and Implementation's divergence records excuse.
 Ops a typed group leaves untyped are marked in ``untyped_result_type_ids()`` and still run the shape check.
+A case whose twin check core skips fails unless it has a twin overlay or is listed in ``result_type_twin_free_ids()``.
 """
 
 from __future__ import annotations
 
 import inspect
+from collections.abc import Mapping
 from typing import ClassVar, NamedTuple
 
 import pytest
@@ -18,6 +20,20 @@ from mloda.testing.feature_group_shape import check_feature_group_shape
 from mloda.testing.feature_groups.data_operations.base import DataOpsTestBase, declares_nan_as_null
 from mloda.testing.feature_groups.data_operations.mixins.case_parametrization import CaseParametrizationTestMixin
 from mloda.testing.typed_data import TypedTestData
+
+_TWIN_NOT_CHECKED = "twins: not checked"
+_FRAMEWORK_LIMIT_SUFFIX = "has no seed_frame"
+
+
+def name_bound_case_ids(cases: Mapping[str, FeatureSet]) -> frozenset[str]:
+    """Ids of cases without ``in_features`` in their options: the feature name binds the op."""
+    key = DefaultOptionKeys.in_features.value
+    ids = set()
+    for case, feature_set in cases.items():
+        options = next(iter(feature_set.features)).options
+        if key not in {str(k) for k in (*options.group, *options.context)}:
+            ids.add(case)
+    return frozenset(ids)
 
 
 class KnownFinding(NamedTuple):
@@ -59,6 +75,11 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         return {}
 
     @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Case ids intentionally without a twin check; their skipped twin check passes. Default: none."""
+        return frozenset()
+
+    @classmethod
     def result_type_data(cls) -> TypedTestData:
         """Source data the cases run on; every input column a case reads must hold a null. Default: source_data()."""
         return cls.source_data()
@@ -78,6 +99,9 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         twins = self.result_type_twin_options()
         unknown_twins = sorted(twins.keys() - cases.keys())
         assert not unknown_twins, f"result_type_twin_options() names ids outside result_type_cases(): {unknown_twins}"
+        twin_free = self.result_type_twin_free_ids()
+        unknown_free = sorted(twin_free - cases.keys())
+        assert not unknown_free, f"result_type_twin_free_ids() names ids outside result_type_cases(): {unknown_free}"
         feature = next(iter(cases[result_type_case].features))
         name = str(feature.name)
         group = self.feature_group_class()
@@ -144,3 +168,16 @@ class ResultTypeTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
                 "remove it from result_type_known_findings()"
             )
         assert not bad, f"{name}: " + "; ".join(bad)
+        skipped = [
+            n for n in result.notes if n.startswith(_TWIN_NOT_CHECKED) and not n.endswith(_FRAMEWORK_LIMIT_SUFFIX)
+        ]
+        if skipped and result_type_case not in twin_free:
+            raise AssertionError(
+                f"{name}: {skipped[0]}: pass result_type_twin_options() or list {result_type_case} "
+                "in result_type_twin_free_ids()"
+            )
+        if result_type_case in twin_free and not any(n.startswith(_TWIN_NOT_CHECKED) for n in result.notes):
+            raise AssertionError(
+                f"{result_type_case} ({name}) is twin-free but its twin check ran: "
+                "remove it from result_type_twin_free_ids()"
+            )

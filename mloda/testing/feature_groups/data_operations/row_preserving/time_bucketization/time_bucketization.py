@@ -51,7 +51,7 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin, name_bound_case_ids
 from mloda.testing.feature_groups.data_operations.mixins.tz_aware import TzAwarePinningTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.time_bucketization.pinning_rows import (
@@ -281,6 +281,11 @@ class TimeBucketizationTestBase(
     def result_type_twin_options(cls) -> dict[str, Options]:
         """The options case reruns under a second floor size."""
         return {"options": Options(context={"bucket_op": "floor_2_day"})}
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod
     def supported_ops(cls) -> set[str]:

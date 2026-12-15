@@ -78,7 +78,7 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
 from mloda.testing.feature_groups.data_operations.mixins.integer_overflow import IntegerOverflowTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin, name_bound_case_ids
 from mloda.testing.feature_groups.data_operations.mixins.tz_aware import FIXED_OFFSET_MATCH, TzAwarePinningTestMixin
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_changing.resample.pinning_rows import (
@@ -488,6 +488,11 @@ class ResampleTestBase(
     def result_type_twin_options(cls) -> dict[str, Options]:
         """The options case reruns under a second count op on a wider bucket."""
         return {"options": Options(context={"resample_op": "2_hour_count"})}
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     _UNTYPED_RESAMPLE_AGGS = ("max", "mean", "min", "sum")
 

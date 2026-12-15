@@ -40,7 +40,7 @@ from mloda.testing.feature_groups.data_operations.mixins.mask import MaskTestMix
 from mloda.testing.feature_groups.data_operations.mixins.nan_policy import NanPolicyTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin, name_bound_case_ids
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.feature_groups.data_operations.row_preserving.scalar_aggregate.reference import (
@@ -152,6 +152,11 @@ class ScalarAggregateTestBase(
         return make_feature_set("value_int__sum_scalar")
 
     # -- ResultTypeTestMixin configuration --------------------------------------
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:

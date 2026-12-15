@@ -22,7 +22,7 @@ from mloda.testing.feature_groups.data_operations.mixins.input_validation import
     InputValidationTestMixin,
 )
 from mloda.testing.feature_groups.data_operations.mixins.output_contract import OutputContractTestMixin
-from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import ResultTypeTestMixin, name_bound_case_ids
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_mixin import (
     ArithmeticPinningTestMixin,
@@ -58,6 +58,11 @@ class ScalarArithmeticTestBase(
     ALL_OPS = {"add", "subtract", "multiply", "divide"}
 
     # -- ResultTypeTestMixin configuration --------------------------------------
+
+    @classmethod
+    def result_type_twin_free_ids(cls) -> frozenset[str]:
+        """Name-bound cases: the ``options`` case twin-checks their compute path."""
+        return name_bound_case_ids(cls.result_type_cases())
 
     @classmethod
     def result_type_cases(cls) -> dict[str, FeatureSet]:

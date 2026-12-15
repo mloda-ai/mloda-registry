@@ -29,7 +29,11 @@ from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     SqliteComputedColumnTestMixin,
     SqliteTestMixin,
 )
-from mloda.testing.feature_groups.data_operations.mixins.result_type import KnownFinding, ResultTypeTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.result_type import (
+    KnownFinding,
+    ResultTypeTestMixin,
+    name_bound_case_ids,
+)
 from mloda.testing.feature_groups.data_operations.mixins.tests.test_frameworks import _StubTeardownBase
 from mloda.testing.typed_data import TypedTestData
 
@@ -139,6 +143,7 @@ def _run(
     known_findings: dict[str, KnownFinding] | None = None,
     in_features: bool = False,
     twin_options: dict[str, Options] | None = None,
+    twin_free_ids: frozenset[str] = frozenset({_CASE}),
 ) -> _Outcome:
     """Run ``test_mixin_result_type`` on a stub host over stub plugins, then remove every trace of them."""
     seen: list[Options] = []
@@ -208,6 +213,7 @@ def _run(
     }
     if twin_options is not None:
         namespace["result_type_twin_options"] = classmethod(lambda cls: dict(twin_options))
+    namespace["result_type_twin_free_ids"] = classmethod(lambda cls: twin_free_ids)
     marked = frozenset({_CASE} if untyped else ()) | extra_untyped_ids
     namespace["untyped_result_type_ids"] = classmethod(lambda cls: marked)
     namespace["result_type_known_findings"] = classmethod(lambda cls: dict(known_findings or {}))
@@ -491,7 +497,7 @@ class TestHookContract:
 
     def test_twin_options_entry_reaches_the_run(self) -> None:
         twin = Options(group={"twin_key": "second"})
-        outcome = _run("pyarrow", twin_options={_CASE: twin})
+        outcome = _run("pyarrow", twin_options={_CASE: twin}, twin_free_ids=frozenset())
         assert outcome.state == "passed"
         assert any(options.get("twin_key") == "second" for options in outcome.seen_options)
 
@@ -499,6 +505,43 @@ class TestHookContract:
         outcome = _run("pyarrow", twin_options={"out_ghost": Options(group={"twin_key": "second"})})
         assert outcome.state == "failed"
         assert "out_ghost" in outcome.message
+
+    def test_twin_free_id_outside_the_cases_fails(self) -> None:
+        outcome = _run("pyarrow", twin_free_ids=frozenset({_CASE, "out_ghost"}))
+        assert outcome.state == "failed"
+        assert "out_ghost" in outcome.message
+        assert "result_type_twin_free_ids" in outcome.message
+
+    def test_case_with_a_skipped_twin_check_that_is_not_opted_out_fails(self) -> None:
+        outcome = _run("pyarrow", twin_free_ids=frozenset())
+        assert outcome.state == "failed"
+        assert "out_cnt" in outcome.message
+        assert "twins: not checked: no second option set" in outcome.message
+        assert "result_type_twin_options" in outcome.message
+        assert "result_type_twin_free_ids" in outcome.message
+
+    def test_opted_out_case_whose_twin_check_ran_fails_as_stale(self) -> None:
+        twin = Options(group={"twin_key": "second"})
+        outcome = _run("pyarrow", twin_options={_CASE: twin}, twin_free_ids=frozenset({_CASE}))
+        assert outcome.state == "failed"
+        assert "out_cnt" in outcome.message
+        assert "remove" in outcome.message
+        assert "result_type_twin_free_ids" in outcome.message
+
+    @pytest.mark.parametrize("twin_free_ids", [frozenset(), frozenset({_CASE})], ids=["not_opted_out", "opted_out"])
+    def test_framework_without_seed_frame_passes_with_or_without_opt_out(
+        self, monkeypatch: pytest.MonkeyPatch, twin_free_ids: frozenset[str]
+    ) -> None:
+        framework_class = PyArrowTestMixin.adapter_class().compute_framework()
+        monkeypatch.setattr(framework_class, "seed_frame", classmethod(lambda cls, data: None))
+        assert _run("pyarrow", twin_free_ids=twin_free_ids).state == "passed"
+
+    def test_name_bound_case_ids_returns_the_cases_without_in_features(self) -> None:
+        cases = {
+            "with_source": make_feature_set("with_source", in_features="value_int"),
+            "name_bound": make_feature_set("name_bound"),
+        }
+        assert name_bound_case_ids(cases) == frozenset({"name_bound"})
 
 
 class TestSupportAndVariants:
