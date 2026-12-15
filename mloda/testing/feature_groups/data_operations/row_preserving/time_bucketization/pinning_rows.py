@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone, tzinfo
 from types import MappingProxyType
+from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
@@ -14,7 +15,7 @@ TIME_BUCKETIZATION_RULES: Mapping[str, str] = MappingProxyType(
     {
         "none": "None in gives None out, for every operation.",
         "empty": "An empty input gives an empty column of the input type.",
-        "wall_clock": "All math runs on the local wall-clock value of the column's own zone, never on UTC.",
+        "wall_clock": "Boundaries come from the local wall-clock value of the column's own zone, never from UTC.",
         "unit_kept": "The output keeps the input Arrow type: the unit (ms or us) and the timezone.",
         "sub_second": "Microseconds count: a value one microsecond past a boundary is not aligned.",
         "floor": "floor gives the start of the enclosing bucket of minute, hour or day.",
@@ -31,6 +32,11 @@ TIME_BUCKETIZATION_RULES: Mapping[str, str] = MappingProxyType(
         "round_length": (
             "round compares elapsed time, so bucket length matters: Jan 31 days, Feb 28 or 29, year 365 or 366."
         ),
+        "dst": (
+            "In a zone with DST, boundaries come from the wall clock, a boundary in a gap moves forward, a repeated "
+            "wall time keeps the value's offset, and round compares elapsed time (a 23 hour day's midpoint is 12:30, "
+            "a 25 hour day's 11:30)."
+        ),
         "leap_day": "2024-02-29 exists: ceil of the day gives 2024-03-01 and the month has 29 days.",
         "row_order": "Output rows keep the input order.",
     }
@@ -44,6 +50,11 @@ _UTC = timezone.utc
 _PLUS_5 = timezone(timedelta(hours=5))
 _MINUS_5 = timezone(timedelta(hours=-5))
 _MINUS_3_30 = timezone(timedelta(hours=-3, minutes=-30))
+
+_NEW_YORK = ZoneInfo("America/New_York")
+_BERLIN = ZoneInfo("Europe/Berlin")
+_KOLKATA = ZoneInfo("Asia/Kolkata")
+_SYDNEY = ZoneInfo("Australia/Sydney")
 
 _Pair = tuple[datetime | None, datetime | None]
 
@@ -79,6 +90,22 @@ def _f(*fields: int) -> datetime:
 
 def _m(*fields: int) -> datetime:
     return _at(_MINUS_3_30, *fields)
+
+
+def _ny(*fields: int) -> datetime:
+    return _at(_NEW_YORK, *fields)
+
+
+def _be(*fields: int) -> datetime:
+    return _at(_BERLIN, *fields)
+
+
+def _in(*fields: int) -> datetime:
+    return _at(_KOLKATA, *fields)
+
+
+def _sy(*fields: int) -> datetime:
+    return _at(_SYDNEY, *fields)
 
 
 def _row(case: str, token: str, pairs: Sequence[_Pair], data_type: DataType = _NAIVE) -> PinningRow:
@@ -482,6 +509,72 @@ TIME_BUCKETIZATION_PINNING = PinningTable(
                 (_n(2023, 1, 1, 5), _n(2023, 1, 1)),
                 (_n(2024, 3, 14, 23), _n(2024, 3, 14)),
             ],
+        ),
+        # DST zones: wall-clock boundaries, elapsed-time midpoint
+        _row(
+            "dst",
+            "round_1_day",
+            [
+                (_ny(2023, 3, 12, 12), _ny(2023, 3, 12)),
+                (_ny(2023, 3, 12, 12, 29), _ny(2023, 3, 12)),
+                (_ny(2023, 3, 12, 12, 30), _ny(2023, 3, 13)),
+            ],
+            _AWARE,
+        ),
+        _row("dst", "floor_1_day", [(_ny(2023, 3, 12, 12), _ny(2023, 3, 12))], _AWARE),
+        _row("dst", "ceil_1_day", [(_ny(2023, 3, 12, 12), _ny(2023, 3, 13))], _AWARE),
+        _row(
+            "dst",
+            "round_1_day",
+            [(_ny(2023, 11, 5, 11, 29), _ny(2023, 11, 5)), (_ny(2023, 11, 5, 11, 30), _ny(2023, 11, 6))],
+            _AWARE,
+        ),
+        _row("dst", "floor_1_day", [(_ny(2023, 11, 5, 11), _ny(2023, 11, 5))], _AWARE),
+        _row("dst", "ceil_1_day", [(_ny(2023, 11, 5, 11), _ny(2023, 11, 6))], _AWARE),
+        _row(
+            "dst",
+            "floor_1_hour",
+            [
+                (_ny(2023, 3, 12, 1, 30), _ny(2023, 3, 12, 1)),
+                (_ny(2023, 3, 12, 3, 30), _ny(2023, 3, 12, 3)),
+                (None, None),
+            ],
+            _AWARE,
+        ),
+        _row(
+            "dst",
+            "round_1_month",
+            [(_be(2023, 3, 16, 11, 29), _be(2023, 3, 1)), (_be(2023, 3, 16, 11, 30), _be(2023, 4, 1))],
+            _AWARE,
+        ),
+        _row("dst", "floor_1_month", [(_be(2023, 3, 16, 11, 30), _be(2023, 3, 1))], _AWARE),
+        _row("dst", "ceil_1_month", [(_be(2023, 3, 16, 11, 30), _be(2023, 4, 1))], _AWARE),
+        _row(
+            "dst",
+            "round_1_month",
+            [(_be(2023, 10, 16, 12, 29), _be(2023, 10, 1)), (_be(2023, 10, 16, 12, 30), _be(2023, 11, 1))],
+            _AWARE,
+        ),
+        _row(
+            "dst",
+            "round_1_year",
+            [(_be(2023, 7, 2, 12, 59), _be(2023, 1, 1)), (_be(2023, 7, 2, 13), _be(2024, 1, 1))],
+            _AWARE,
+        ),
+        _row("dst", "floor_1_hour", [(_in(2024, 1, 1, 10, 45), _in(2024, 1, 1, 10))], _AWARE),
+        _row("dst", "ceil_1_week", [(_be(2023, 3, 23, 11, 30), _be(2023, 3, 27))], _AWARE),
+        _row(
+            "dst",
+            "round_1_week",
+            [(_be(2023, 3, 23, 11, 29), _be(2023, 3, 20)), (_be(2023, 3, 23, 11, 30), _be(2023, 3, 27))],
+            _AWARE,
+        ),
+        _row("dst", "ceil_1_week", [(_be(2023, 10, 26, 11, 30), _be(2023, 10, 30))], _AWARE),
+        _row(
+            "dst",
+            "round_1_month",
+            [(_sy(2023, 4, 15, 23, 29), _sy(2023, 4, 1)), (_sy(2023, 4, 15, 23, 30), _sy(2023, 5, 1))],
+            _AWARE,
         ),
     ),
 )

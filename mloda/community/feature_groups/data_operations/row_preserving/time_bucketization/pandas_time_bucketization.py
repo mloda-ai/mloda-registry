@@ -40,10 +40,10 @@ _PERIOD_FREQ: dict[str, str] = {
 _CALENDAR_CEIL_ALWAYS_ADVANCES: frozenset[str] = frozenset({"week", "month", "year"})
 
 
-def _calendar_offset(unit: str) -> pd.DateOffset | pd.Timedelta:
-    """One-bucket DateOffset / Timedelta for a calendar unit."""
+def _calendar_offset(unit: str) -> pd.DateOffset:
+    """One-bucket DateOffset for a calendar unit (stepped on the wall clock)."""
     if unit == "week":
-        return pd.Timedelta(days=7)
+        return pd.DateOffset(weeks=1)
     if unit == "month":
         return pd.DateOffset(months=1)
     if unit == "year":

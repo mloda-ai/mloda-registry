@@ -403,7 +403,10 @@ class TimeBucketizationTestBase(
         column = next(iter(row.inputs))
         values = row.inputs[column][1]
         offsets = [v.utcoffset() for v in values if v is not None and v.utcoffset() is not None]
-        if not self.holds_sub_hour_offset() and any(o.total_seconds() % 3600 for o in offsets):
+        fixed_offsets = [
+            v.utcoffset() for v in values if v is not None and isinstance(v.tzinfo, timezone) and v.utcoffset()
+        ]
+        if not self.holds_sub_hour_offset() and any(o.total_seconds() % 3600 for o in fixed_offsets):
             pytest.skip("framework cannot hold a sub-hour fixed offset")
         if self.rejects_non_utc_source() and any(o != timedelta(0) for o in offsets):
             return "non-UTC"

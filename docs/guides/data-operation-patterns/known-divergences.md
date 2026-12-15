@@ -894,25 +894,6 @@ regression_test:
 - **Mitigation kind**: Accepted divergence, declared as `gap` records so the sum steps do not move to DuckDB or SQLite.
 - **Regression signal**: `test_mixin_integer_overflow` fails if a backend starts raising.
 
-### DuckDB datetime extraction reads a non-UTC zone as UTC
-
-<!-- machine-checked
-operation: datetime
-framework: duckdb
-condition: a tz-aware source column in a non-UTC zone yields the UTC fields
-mitigation_location:
-- mloda/community/feature_groups/data_operations/row_preserving/datetime/duckdb_datetime.py
-regression_test:
-- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_duckdb.py::TestDuckdbDateTimeExtraction::test_divergent_flags_are_declared
-- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_duckdb.py::TestDuckdbDateTimeExtraction::test_mixin_pinned_row
--->
-
-- **Operations**: `datetime` field extraction.
-- **Reference behavior**: Fields come from the column's own zone.
-- **Native DuckDB behavior**: `DuckdbRelation.from_arrow` keeps the column's zone, but DuckDB computes TIMESTAMPTZ in the session time zone, which mloda pins to UTC, so the UTC fields are extracted.
-- **Mitigation kind**: Accepted divergence, declared as a `GAP` record.
-- **Regression signal**: `tz_aware_source_reads_utc()` pins the UTC fields.
-
 ### PyArrow `round_temporal` shifts the month and year midpoint by the UTC offset
 
 <!-- machine-checked
@@ -977,7 +958,7 @@ regression_test:
 - mloda/community/feature_groups/data_operations/tests/test_pyarrow_helpers.py::test_fixed_offset_unsupported_by_zone
 - mloda/community/feature_groups/data_operations/row_preserving/time_bucketization/tests/test_pyarrow.py::TestPyArrowTimeBucketization::test_mixin_pinned_row
 - mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_pyarrow.py::TestPyArrowDateTimeExtraction::test_mixin_pinned_row
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pyarrow.py::TestPyArrowResample::test_non_utc_zone_bucket
+- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_pyarrow.py::TestPyArrowResample::test_mixin_pinned_row
 -->
 
 - **Operations**: `time_bucketization`, `datetime` extraction and `resample`.
@@ -985,46 +966,6 @@ regression_test:
 - **Native PyArrow behavior**: Releases before 22 raise a timezone-database error for numeric-zone columns (empty ones pass). Naive, UTC and named zones such as `Etc/GMT-5` work. [Arrow 22.0.0](https://arrow.apache.org/release/22.0.0.html) first includes numeric timezone support.
 - **Mitigation kind**: Up-front `ValueError` (for `resample`, on the time column) naming the offset and required PyArrow version, decided from the column type so empty and all-null inputs behave alike.
 - **Regression signal**: `tox -e pyarrow14` runs the PyArrow suites at 14.0.1; older releases must reject only numeric-zone inputs.
-
-### DuckDB time bucketization buckets a non-UTC zone on the UTC wall clock
-
-<!-- machine-checked
-operation: time_bucketization
-framework: duckdb
-condition: a tz-aware source column in a non-UTC zone is bucketed on the UTC wall clock and returned in UTC
-mitigation_location:
-- mloda/community/feature_groups/data_operations/row_preserving/time_bucketization/duckdb_time_bucketization.py
-regression_test:
-- mloda/community/feature_groups/data_operations/row_preserving/time_bucketization/tests/test_duckdb.py::TestDuckdbTimeBucketization::test_divergent_flags_are_declared
-- mloda/community/feature_groups/data_operations/row_preserving/time_bucketization/tests/test_duckdb.py::TestDuckdbTimeBucketization::test_mixin_pinned_row
--->
-
-- **Operations**: `time_bucketization` (`floor`, `ceil`, `round`).
-- **Reference behavior**: Bucket math runs on the column's own wall clock and the result keeps the zone.
-- **Native DuckDB behavior**: `DuckdbRelation.from_arrow` keeps the column's zone, but DuckDB computes TIMESTAMPTZ in the session time zone, which mloda pins to UTC, so the group buckets on the UTC wall clock and returns UTC.
-- **Scope**: The record has no subtype or output scope, so it also covers type checks on naive and UTC inputs (no record field scopes by input zone).
-- **Mitigation kind**: Accepted divergence, declared as a `GAP` record.
-- **Regression signal**: `test_mixin_pinned_row` pins the UTC result; `test_divergent_flags_are_declared` checks the record.
-
-### DuckDB resample buckets a non-UTC zone on the UTC wall clock
-
-<!-- machine-checked
-operation: resample
-framework: duckdb
-condition: DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone is resampled on the UTC wall clock and labelled in the column's zone
-mitigation_location:
-- mloda/community/feature_groups/data_operations/row_changing/resample/duckdb_resample.py
-regression_test:
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_divergent_flags_are_declared
-- mloda/community/feature_groups/data_operations/row_changing/resample/tests/test_duckdb.py::TestDuckdbResample::test_non_utc_zone_bucket
--->
-
-- **Operations**: `resample`.
-- **Reference behavior**: Bucket math runs on the column's own wall clock and the result keeps the zone.
-- **Native DuckDB behavior**: `DuckdbRelation.from_arrow` keeps the column's zone, but DuckDB computes TIMESTAMPTZ in the session time zone, which mloda pins to UTC, so the group buckets on the UTC wall clock and labels the buckets in the column's zone.
-- **Scope**: The record has no subtype or output scope, so it also covers type checks on naive and UTC inputs (no record field scopes by input zone).
-- **Mitigation kind**: Accepted divergence, declared as a `GAP` record.
-- **Regression signal**: `test_non_utc_zone_bucket` pins the UTC wall clock buckets; `test_divergent_flags_are_declared` checks the record.
 
 ### Polars lazy cannot hold a sub-hour fixed offset
 
@@ -1191,12 +1132,6 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 | SQLite | variant | `nan_as_null` | backend | `count` | does not count NaN |
 | Python dict | gap |  | backend | `sum` | returns the unbounded integer sum because rows carry no integer width instead of raising |
 
-### datetime
-
-| Framework | Kind | Variant | Cause | Applies to | Reason |
-|---|---|---|---|---|---|
-| DuckDB | gap |  | backend | (all) | DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone gives the UTC fields ([details](https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/known-divergences.md#duckdb-datetime-extraction-reads-a-non-utc-zone-as-utc)) |
-
 ### frame_aggregate
 
 | Framework | Kind | Variant | Cause | Applies to | Reason |
@@ -1256,12 +1191,6 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 | SQLite | value |  | backend | `divide` | returns NULL on divide by zero |
 | Python dict | gap |  | backend | `add`, `multiply`, `subtract` | returns the unbounded integer result because rows carry no integer width instead of raising |
 
-### time_bucketization
-
-| Framework | Kind | Variant | Cause | Applies to | Reason |
-|---|---|---|---|---|---|
-| DuckDB | gap |  | backend | (all) | DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone is bucketed on the UTC wall clock and returned in UTC ([details](https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/known-divergences.md#duckdb-time-bucketization-buckets-a-non-utc-zone-on-the-utc-wall-clock)) |
-
 ### lookup
 
 | Framework | Kind | Variant | Cause | Applies to | Reason |
@@ -1300,7 +1229,6 @@ Rendered from each Implementation's `divergences`, queryable through `DataOperat
 | Pandas | variant | `nan_as_null` | backend | `count` | does not count NaN |
 | Pandas | gap |  | backend | `sum` | wraps an integer sum outside int64 or uint64 instead of raising |
 | Polars lazy | gap |  | backend | `sum` | wraps an integer sum outside int64 or uint64 instead of raising |
-| DuckDB | gap |  | backend | (all) | DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone is resampled on the UTC wall clock and labelled in the column's zone ([details](https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/known-divergences.md#duckdb-resample-buckets-a-non-utc-zone-on-the-utc-wall-clock)) |
 | Python dict | gap |  | backend | `sum` | returns the unbounded integer sum because rows carry no integer width instead of raising |
 
 <!-- END GENERATED: declared-divergences -->

@@ -71,7 +71,7 @@ Cells reflect each operation group's Implementations, queryable via `DataOperati
 |---|---|---|---|---|---|---|---|
 | aggregation | partial (15/17) | full | full | full | partial (6/17) | full | PyArrow, Pandas, Polars lazy, SQLite, Python dict |
 | binning | full | full | full | full | full | full | none |
-| datetime | full | full | full | full | full | full | DuckDB |
+| datetime | full | full | full | full | full | full | none |
 | frame_aggregate | -- | partial (8/10) | full | full | partial (8/10) | full | Pandas, Polars lazy, SQLite, Python dict |
 | offset | -- | full | full | full | full | full | Pandas, SQLite |
 | percentile | -- | full | full | full | -- | full | none |
@@ -79,14 +79,14 @@ Cells reflect each operation group's Implementations, queryable via `DataOperati
 | scalar_aggregate | full | full | full | full | partial (6/13) | full | PyArrow, Pandas, Polars lazy, SQLite, Python dict |
 | scalar_arithmetic | full | full | full | full | full | full | Pandas, Polars lazy, SQLite, Python dict |
 | point_arithmetic | full | full | full | full | full | full | Pandas, Polars lazy, SQLite, Python dict |
-| time_bucketization | full | full | full | full | full | full | DuckDB |
+| time_bucketization | full | full | full | full | full | full | none |
 | ffill | full | full | full | full | full | full | none |
 | lookup | full | full | full | full | full | full | Pandas, DuckDB, Python dict |
 | ema | -- | full | full | -- | -- | full | none |
 | sessionization | full | full | full | full | full | full | none |
 | window_aggregation | partial (15/17) | full | full | full | partial (6/17) | full | PyArrow, Pandas, Polars lazy, SQLite, Python dict |
 | string | full | full | full | full | partial (2/5) | full | Polars lazy |
-| resample | full | full | full | full | -- | full | PyArrow, Pandas, Polars lazy, DuckDB, Python dict |
+| resample | full | full | full | full | -- | full | PyArrow, Pandas, Polars lazy, Python dict |
 
 ## Per-operation detail
 

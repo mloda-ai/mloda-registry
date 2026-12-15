@@ -1,13 +1,15 @@
-"""DuckDB implementation for datetime extraction feature groups."""
+"""DuckDB implementation for datetime extraction feature groups.
+
+A tz-aware column with a recorded non-UTC zone (fixed offset or IANA name) yields the fields of its own wall clock."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
+from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import column_types
+from mloda.community.feature_groups.data_operations.duckdb_helpers import column_types, wall_clock_sql
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.base import (
     DateTimeFeatureGroup,
 )
@@ -32,14 +34,6 @@ _DUCKDB_DATETIME_EXPRS: dict[str, str] = {
 class DuckdbDateTimeExtraction(Implementation[DateTimeFeatureGroup]):
     feature_group = DateTimeFeatureGroup
     compute_framework = DuckDBFramework
-    divergences = (
-        Divergence(
-            kind=DivergenceKind.GAP,
-            cause=Cause.BACKEND,
-            reason="DuckDB computes a tz-aware column in the UTC session zone, so a non-UTC zone gives the UTC fields",
-            docs="https://github.com/mloda-ai/mloda-registry/blob/main/docs/guides/data-operation-patterns/known-divergences.md#duckdb-datetime-extraction-reads-a-non-utc-zone-as-utc",
-        ),
-    )
 
     @classmethod
     def calculate(
@@ -66,7 +60,9 @@ class DuckdbDateTimeExtraction(Implementation[DateTimeFeatureGroup]):
             raise ValueError(f"Unsupported datetime operation for DuckDB: {op}")
 
         quoted_source = quote_ident(source_col)
-        expr = expr_template.format(col=quoted_source)
+        zone = data.time_zone(source_col)
+        column = quoted_source if zone is None or zone == "UTC" else wall_clock_sql(quoted_source, zone)
+        expr = expr_template.format(col=column)
         quoted_feature = quote_ident(feature_name)
 
         raw_sql = f"*, {expr} AS {quoted_feature}"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -27,10 +27,6 @@ from mloda.testing.feature_groups.data_operations.row_changing.resample.resample
 
 class TestDuckdbResample(DuckdbTestMixin, ResampleTestBase):
     """All tests inherited from the base class."""
-
-    @classmethod
-    def tz_aware_source_reads_utc(cls) -> bool:
-        return True
 
     @classmethod
     def implementation_class(cls) -> Any:
@@ -128,3 +124,40 @@ class TestDuckdbResampleNonUtcSession:
                 assert got is None, f"bucket {k!r}: expected None got {got!r}"
             else:
                 assert got == pytest.approx(exp, rel=1e-6), f"bucket {k!r}: {got!r} != {exp!r}"
+
+
+class TestDuckdbResampleDstZone:
+    """A 1_day bucket on a DST zone starts at local midnight and is labelled in the zone."""
+
+    def test_resample_1_day_keys_on_local_midnight(self) -> None:
+        import pyarrow as pa
+
+        from mloda.testing.feature_groups.data_operations.mixins.frameworks import pin_connection_utc_via_core
+
+        con = duckdb.connect()
+        pin_connection_utc_via_core(con)
+        # 23:30 EST on 03-11, 00:30 EST and 12:00 EDT on 03-12 (the spring-forward day)
+        instants = [
+            datetime(2023, 3, 12, 4, 30, tzinfo=timezone.utc),
+            datetime(2023, 3, 12, 5, 30, tzinfo=timezone.utc),
+            datetime(2023, 3, 12, 16, 0, tzinfo=timezone.utc),
+        ]
+        table = pa.table(
+            {
+                "ts": pa.array(instants, type=pa.timestamp("us", tz="America/New_York")),
+                "value": pa.array([1, 2, 4], type=pa.int64()),
+            }
+        )
+        rel = DuckdbRelation.from_arrow(con, table)
+        feature_name = "value__resample_1_day_sum"
+        fs = make_feature_set(feature_name, partition_by=[], time_column="ts")
+        result = calculate_with(DuckdbResample, rel, fs).to_arrow_table()
+
+        buckets = [datetime.fromisoformat(b) if isinstance(b, str) else b for b in result.column("ts").to_pylist()]
+        sums = result.column(feature_name).to_pylist()
+        by_instant = {b.astimezone(timezone.utc): (s, b.utcoffset()) for b, s in zip(buckets, sums)}
+
+        assert by_instant == {
+            datetime(2023, 3, 11, 5, 0, tzinfo=timezone.utc): (1, timedelta(hours=-5)),
+            datetime(2023, 3, 12, 5, 0, tzinfo=timezone.utc): (6, timedelta(hours=-5)),
+        }
