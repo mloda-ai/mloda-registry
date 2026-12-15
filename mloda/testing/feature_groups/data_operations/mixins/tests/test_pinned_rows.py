@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, ClassVar
+from zoneinfo import ZoneInfo
 
 import pytest
 from mloda.provider import Cause, Divergence, DivergenceKind, Implementation
@@ -294,6 +295,20 @@ class TestStrictComparison:
         _make_host(_returns({"f": [expected]}), None, table=table).test_mixin_pinned_row(_CASE_ID)
         with pytest.raises(AssertionError):
             _make_host(_returns({"f": [same_instant]}), None, table=table).test_mixin_pinned_row(_CASE_ID)
+
+    def test_timestamp_in_the_repeated_hour_compares_by_instant_and_offset_across_tzinfo_types(self) -> None:
+        ny = ZoneInfo("America/New_York")
+        # 01:20 EDT is 05:20Z, 01:20 EST is 06:20Z: one wall clock, two instants
+        edt = datetime(2024, 11, 3, 5, 20, tzinfo=timezone.utc).astimezone(ny)
+        est = datetime(2024, 11, 3, 6, 20, tzinfo=timezone.utc).astimezone(ny)
+        est_fixed = est.astimezone(timezone(timedelta(hours=-5)))
+        edt_fixed = edt.astimezone(timezone(timedelta(hours=-4)))
+        table = _one_row(DataType.INT64, (1,), DataType.TIMESTAMP_MICROS_TZ, (est,))
+        for same in (est, est_fixed):
+            _make_host(_returns({"f": [same]}), None, table=table).test_mixin_pinned_row(_CASE_ID)
+        for other in (edt, edt_fixed):
+            with pytest.raises(AssertionError):
+                _make_host(_returns({"f": [other]}), None, table=table).test_mixin_pinned_row(_CASE_ID)
 
     def test_boolean_accepts_integers_only_when_declared(self) -> None:
         table = _one_row(DataType.INT64, (1,), DataType.BOOLEAN, (True,))

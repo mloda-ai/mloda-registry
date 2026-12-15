@@ -846,6 +846,17 @@ class TestOffsetDiffTimestamp:
         # 00:01:30 - 00:00:00 is 90 seconds
         assert column.to_pylist() == [None, timedelta(seconds=90)]
 
+    def test_diff_across_dst_fall_back_is_elapsed_time(self) -> None:
+        # 05:50Z (01:50 EDT) then 06:10Z (01:10 EST) in New York: 20 minutes elapse, the wall clock reads -40
+        stamps = [datetime(2024, 11, 3, 5, 50, tzinfo=timezone.utc), datetime(2024, 11, 3, 6, 10, tzinfo=timezone.utc)]
+        table = _typed_table(
+            p=(pa.string(), ["a", "a"]),
+            o=(pa.int64(), [1, 2]),
+            v=(pa.timestamp("us", tz="America/New_York"), stamps),
+        )
+        result = reference_offset(OffsetFeatureGroup, table, make_feature_set("v__diff_1_offset", **_OFFSET_CTX))
+        assert result.column("v__diff_1_offset").to_pylist() == [None, timedelta(minutes=20)]
+
 
 class TestResampleReference:
     def test_two_features_on_one_grid_give_one_row_per_bucket(self) -> None:

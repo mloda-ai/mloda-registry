@@ -19,6 +19,7 @@ from mloda.user.python_dict import (
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     group_key_value,
+    instant_key,
     is_null_like,
     nulls_last_sort_key,
     order_values_equal,
@@ -149,7 +150,7 @@ class PythonDictRank(Implementation[RankFeatureGroup]):
             # Stable DESC sort keeps input order among ties; null-likes (None/NaN) last
             non_null = [(idx, val) for idx, val in sorted_rows if not is_null_like(val)]
             nulls = [(idx, val) for idx, val in sorted_rows if is_null_like(val)]
-            desc_rows = sorted(non_null, key=lambda x: x[1], reverse=True) + nulls
+            desc_rows = sorted(non_null, key=lambda x: instant_key(x[1]), reverse=True) + nulls
             for pos, (idx, _) in enumerate(desc_rows):
                 result_values[idx] = pos + 1 <= top_n
 

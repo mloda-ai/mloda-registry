@@ -70,6 +70,7 @@ Aggregation, window aggregation, frame aggregate and scalar aggregate share one 
 | Signed zero | `0.0` and `-0.0` are one value (nunique, mode) and one partition key. |
 | std, var | Population for `std`, `var`, `std_pop`, `var_pop`; `ddof=1` for `*_samp`. Fewer than `ddof+1` values gives None. |
 | mode | Ties keep the first occurrence. |
+| Aware timestamps | Compare, sort, group (partition keys, nunique, mode) and subtract by instant, not wall clock: two values sharing one zone are told apart in a DST fall-back's repeated hour. min, max, mode, first and last return the source value. |
 | Partition keys | NaN keys form one group, None is its own key, groups come in first-occurrence order. `partition_by=[]` is one whole-table group, also on an empty table. |
 | Dtype | count and nunique int64; avg, mean, median, std*, var* float64; sum widens signed integers to int64, unsigned integers and bool to uint64, floats to float64 (a null-typed source gives float64, any other type raises `ValueError`); avg, mean, median, std* and var* accept only integer, floating or null sources and raise `ValueError` naming the type otherwise; an int64 sum that overflows raises; min, max, first, last and mode keep the source type. |
 

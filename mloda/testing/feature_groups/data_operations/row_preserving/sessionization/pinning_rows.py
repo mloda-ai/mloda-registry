@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
+from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
@@ -25,6 +26,7 @@ SESSIONIZATION_RULES: Mapping[str, str] = MappingProxyType(
         "whole_table": "Without partition_by the whole table is one partition.",
         "dtype": "The session id is int64, whatever the timestamp resolution.",
         "empty": "An empty input gives an empty int64 column.",
+        "instant": "Aware order and partition values sort, gap and group by instant, also in a repeated DST hour.",
     }
 )
 
@@ -39,6 +41,17 @@ _M30 = "ts__sessionize_30_minute"
 def _t(hour: int, minute: int = 0, second: int = 0, microsecond: int = 0) -> datetime:
     return datetime(2023, 1, 1, hour, minute, second, microsecond, tzinfo=timezone.utc)
 
+
+_NY = ZoneInfo("America/New_York")
+
+
+def _ny(hour_utc: int, minute: int) -> datetime:
+    """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
+    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(_NY)
+
+
+_EDT_130 = _ny(5, 30)  # 01:30 EDT, 05:30Z
+_EST_110 = _ny(6, 10)  # 01:10 EST, 06:10Z, 40 minutes after _EDT_130 though its wall clock is earlier
 
 SESSIONIZATION_PINNING = PinningTable(
     operation="sessionization",
@@ -155,6 +168,33 @@ SESSIONIZATION_PINNING = PinningTable(
             inputs={"p": (_S, ("a",) * 3), "ts": (_TS, (_t(10), _t(10, 30, 0, 1), _t(11, 0, 0, 1)))},
             # gaps 30m + 1us (new), 30m exactly (stays)
             expected={_M30: (_I, (0, 1, 1))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature=_M30,
+            inputs={"p": (_S, ("a", "a")), "ts": (_TS, (_EDT_130, _EST_110))},
+            # instant gap 40m (new session); by wall clock the order would flip and the gap read 20m
+            expected={_M30: (_I, (0, 1))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature=_M30,
+            inputs={"p": (_S, ("a", "a")), "ts": (_TS, (_EST_110, _EDT_130))},
+            # sorted by instant _EDT_130 (idx 1) comes first: 40m gap, so idx 0 starts the second session
+            expected={_M30: (_I, (1, 0))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature=_M30,
+            inputs={
+                "p": (_TS, (_EST_110, _EDT_130, _EST_110)),
+                "ts": (_TS, (_t(10), _t(10), _t(10, 10))),
+            },
+            # partitions by key instant: _EDT_130 (idx 1) first, then _EST_110 (idx 0 and 2)
+            expected={_M30: (_I, (1, 0, 1))},
             context=_CTX,
         ),
     ),

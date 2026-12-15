@@ -8,7 +8,6 @@ are left-open: they start at core's ``TimeRule.shift`` and compare UTC instants.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
 
 from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
@@ -25,6 +24,7 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_mask_from_spec
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     group_key_value,
+    instant_key,
     is_nan,
     partition_sort_key,
     reduce_agg,
@@ -36,13 +36,6 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
 # Frame aggregation's order-independent aggregation-type subset (no mode/nunique/
 # first/last, no ddof-variant spellings); mirrors base.py's ``_AGGREGATION_TYPES``.
 _SUPPORTED_AGG_TYPES: frozenset[str] = frozenset({"sum", "avg", "count", "min", "max", "std", "var", "median"})
-
-
-def _instant(value: Any) -> Any:
-    """An aware datetime as its UTC instant (same-zone aware values compare by wall time); anything else unchanged."""
-    if isinstance(value, datetime) and value.tzinfo is not None:
-        return value.astimezone(timezone.utc)
-    return value
 
 
 class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
@@ -102,7 +95,7 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             groups.setdefault(key, []).append((i, order_vals[i], source_values[i]))
 
         for rows in groups.values():
-            rows.sort(key=lambda t: partition_sort_key(_instant(t[1])))
+            rows.sort(key=lambda t: partition_sort_key(t[1]))
 
         result_values: list[Any] = [None] * num_rows
 
@@ -146,9 +139,9 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if current_order is None or is_nan(current_order):
             return [rows[pos][2]]
 
-        window_start = _instant(time_rule.shift(current_order, -size, unit))
+        window_start = instant_key(time_rule.shift(current_order, -size, unit))
 
-        return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) > window_start]
+        return [r[2] for r in rows[: pos + 1] if r[1] is not None and instant_key(r[1]) > window_start]
 
     @classmethod
     def _reduce_window(cls, values: list[Any], agg_type: str) -> Any:

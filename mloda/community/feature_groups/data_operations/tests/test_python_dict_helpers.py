@@ -7,6 +7,7 @@ import statistics
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -17,6 +18,7 @@ from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     mode,
     nulls_last_sort_key,
     order_values_equal,
+    partition_sort_key,
     reduce_agg,
     values_equal,
     variance,
@@ -372,3 +374,34 @@ class TestOrderValuesEqual:
         """Tuple recursion still works, since non-null pairs fall through to values_equal."""
         assert order_values_equal((1, "a"), (1, "a")) is True
         assert order_values_equal((1, 2), (1, 3)) is False
+
+
+def _ny(hour_utc: int, minute: int) -> datetime:
+    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(ZoneInfo("America/New_York"))
+
+
+# one wall clock (01:20) at 05:20Z (EDT) and 06:20Z (EST); 01:50 EDT (05:50Z) sorts before 01:10 EST (06:10Z)
+_EDT_120, _EST_120 = _ny(5, 20), _ny(6, 20)
+_EDT_150, _EST_110 = _ny(5, 50), _ny(6, 10)
+
+
+class TestInstantValues:
+    """Aware values sharing one ZoneInfo compare by instant, also next to None and NaN."""
+
+    @pytest.mark.parametrize("equal", [values_equal, order_values_equal])
+    def test_fold_pair_is_unequal_and_one_instant_is_equal(self, equal: Any) -> None:
+        assert equal(_EDT_120, _EST_120) is False
+        assert equal(_EDT_120, _EDT_120.replace()) is True
+        assert equal(_EDT_120, None) is False
+        assert equal(_EST_120, float("nan")) is False
+
+    @pytest.mark.parametrize("key", [nulls_last_sort_key, partition_sort_key])
+    def test_sort_orders_a_flip_pair_by_instant_before_the_null_tiers(self, key: Any) -> None:
+        values: list[Any] = [None, _EST_110, float("nan"), _EDT_150]
+        ordered = sorted(values, key=key)
+        assert ordered[:2] == [_EDT_150, _EST_110]
+        assert [v is None or is_nan(v) for v in ordered[2:]] == [True, True]
+
+    def test_group_key_keeps_a_fold_pair_apart(self) -> None:
+        assert group_key_value(_EDT_120) != group_key_value(_EST_120)
+        assert group_key_value(_EDT_120) == group_key_value(_ny(5, 20))

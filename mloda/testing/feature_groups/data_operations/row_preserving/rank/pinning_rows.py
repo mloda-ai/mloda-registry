@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime, timezone
 from types import MappingProxyType
+from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
@@ -25,6 +27,7 @@ RANK_RULES: Mapping[str, str] = MappingProxyType(
         "single_row": "percent_rank of a single-row partition is 0.0.",
         "dtype": "row_number, rank, dense_rank and ntile_N are int64; percent_rank is float64; top_N and bottom_N are bool.",
         "empty": "An empty input gives an empty column of the declared type.",
+        "instant": "Aware order values tie and order by instant: the repeated hour of a DST fall-back is two values.",
     }
 )
 
@@ -32,7 +35,20 @@ _I = DataType.INT64
 _D = DataType.DOUBLE
 _S = DataType.STRING
 _B = DataType.BOOLEAN
+_TS = DataType.TIMESTAMP_MICROS_TZ
 _CTX = {"partition_by": ["p"], "order_by": "o"}
+_NY = ZoneInfo("America/New_York")
+
+
+def _ny(hour_utc: int, minute: int) -> datetime:
+    """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
+    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(_NY)
+
+
+_EDT_150 = _ny(5, 50)  # 01:50 EDT, 05:50Z
+_EDT_120 = _ny(5, 20)  # 01:20 EDT, 05:20Z
+_EST_120 = _ny(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
+_EST_110 = _ny(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
 
 RANK_PINNING = PinningTable(
     operation="rank",
@@ -262,6 +278,37 @@ RANK_PINNING = PinningTable(
             inputs={"p": (_S, ("a",) * 4), "o": (_D, (2.0, 2.0, 1.0, 2.0))},
             # order idx 2, 0, 1, 3: the bucket boundary splits the 2.0 tie by input position
             expected={"o__ntile_2_ranked": (_I, (1, 2, 1, 2))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__rank_ranked",
+            inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EDT_120, _EST_120))},
+            # same wall clock, 60 minutes apart: not a tie
+            expected={"o__rank_ranked": (_I, (1, 2))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__dense_rank_ranked",
+            inputs={"p": (_S, ("a", "a", "a")), "o": (_TS, (_EST_120, _EDT_120, _EST_120))},
+            expected={"o__dense_rank_ranked": (_I, (2, 1, 2))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__row_number_ranked",
+            inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EST_110, _EDT_150))},
+            # _EDT_150 (05:50Z) is earlier than _EST_110 (06:10Z)
+            expected={"o__row_number_ranked": (_I, (2, 1))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__top_1_ranked",
+            inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EST_110, _EDT_150))},
+            # the latest instant is _EST_110
+            expected={"o__top_1_ranked": (_B, (True, False))},
             context=_CTX,
         ),
     ),

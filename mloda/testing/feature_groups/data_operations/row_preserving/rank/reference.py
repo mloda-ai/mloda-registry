@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from mloda.provider import FeatureSet
 
-from mloda.testing.feature_groups.data_operations.aggregation_helpers import order_key, ordered_groups
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import instant_key, order_key, ordered_groups
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -79,7 +79,7 @@ def _compute_rank(
             top_n = int(rank_type[len("top_") :])
             real = [i for i in rows if order_key(order_vals[i])[0] == 0]
             others = [i for i in rows if order_key(order_vals[i])[0] != 0]
-            for pos, idx in enumerate(sorted(real, key=lambda i: order_vals[i], reverse=True) + others):
+            for pos, idx in enumerate(sorted(real, key=lambda i: instant_key(order_vals[i]), reverse=True) + others):
                 result_values[idx] = pos + 1 <= top_n
 
         elif rank_type.startswith("bottom_"):

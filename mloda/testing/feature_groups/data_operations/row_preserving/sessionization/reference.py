@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
-from mloda.provider import FeatureSet
+from mloda.provider import FeatureSet, elapsed
 
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import order_key, ordered_groups
 
@@ -39,7 +39,7 @@ def _compute_session(
         prev: Any = None
         for pos, i in enumerate(rows):
             cur = order_vals[i]
-            if pos == 0 or cur is None or prev is None or cur - prev > threshold:
+            if pos == 0 or cur is None or prev is None or elapsed(cur, prev) > threshold:
                 counter += 1
             result[i] = counter
             prev = cur

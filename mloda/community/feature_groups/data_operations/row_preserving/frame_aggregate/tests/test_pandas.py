@@ -86,6 +86,8 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
             r"bool_null__(expanding_(min|max)|(min|max)_rolling_2|(min|max)_2_day_window)$", row.feature
         ):
             return r"cannot compute .* over bool column"
+        if row.case == "instant" and re.match(r"value__(min|max)_rolling_2$", row.feature):
+            return r"cannot compute .* over datetime column"
         return None
 
     # -- Regression tests for PR #202 review bugs -----------------------------

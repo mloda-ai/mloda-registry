@@ -5,7 +5,6 @@ pa.Table is only the I/O container; grouping, ordering and windowing run on ``to
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, TimeRule
@@ -14,6 +13,7 @@ from mloda.testing.feature_groups.data_operations.aggregation_helpers import (
     SUPPORTED_AGG_TYPES,
     aggregate,
     declared_type,
+    instant_key,
     ordered_groups,
     unsupported_agg_type_error,
 )
@@ -49,8 +49,7 @@ def _compute_frame(
     source_vals = source.to_pylist()
 
     result_values: list[Any] = [None] * num_rows
-    instants = [_instant(v) for v in order_vals]
-    for indices in ordered_groups(keys, instants, num_rows):
+    for indices in ordered_groups(keys, order_vals, num_rows):
         rows = [(i, order_vals[i], source_vals[i]) for i in indices]
         for pos, (orig_idx, order_val, _) in enumerate(rows):
             if frame_type == "rolling":
@@ -68,13 +67,6 @@ def _compute_frame(
     return table.append_column(feature_name, pa.array(result_values, type=out_type))
 
 
-def _instant(value: Any) -> Any:
-    """An aware datetime as its UTC instant (same-zone aware values compare by wall time); anything else unchanged."""
-    if isinstance(value, datetime) and value.tzinfo is not None:
-        return value.astimezone(timezone.utc)
-    return value
-
-
 def _time_window(
     rows: list[tuple[int, Any, Any]],
     pos: int,
@@ -87,8 +79,8 @@ def _time_window(
     if current_order is None:
         return [rows[pos][2]]
 
-    window_start = _instant(time_rule.shift(current_order, -size, unit))
-    return [r[2] for r in rows[: pos + 1] if r[1] is not None and _instant(r[1]) > window_start]
+    window_start = instant_key(time_rule.shift(current_order, -size, unit))
+    return [r[2] for r in rows[: pos + 1] if r[1] is not None and instant_key(r[1]) > window_start]
 
 
 def reference_frame_aggregate(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:

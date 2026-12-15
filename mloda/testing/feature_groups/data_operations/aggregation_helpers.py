@@ -9,9 +9,11 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
+from mloda.provider import instant_micros
 from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.helpers import masked_column
@@ -49,6 +51,13 @@ def unsupported_agg_type_error(agg_type: str, supported: Iterable[str], *, frame
 
 def _is_nan(v: Any) -> bool:
     return isinstance(v, float) and math.isnan(v)
+
+
+def instant_key(v: Any) -> Any:
+    """An aware datetime as its UTC microsecond instant (same-zone aware values compare by wall time); else unchanged."""
+    if isinstance(v, datetime) and v.utcoffset() is not None:
+        return instant_micros(v)
+    return v
 
 
 SUPPORTED_AGG_TYPES = {
@@ -93,7 +102,7 @@ def aggregate(values: list[Any], agg_type: str) -> Any:
             # non_null was non-empty and entirely NaN: pc.min/pc.max skip NaN but an
             # all-NaN group still returns NaN (unlike median/quantile, which return null).
             return float("nan")
-        return min(non_nan) if agg_type == "min" else max(non_nan)
+        return min(non_nan, key=instant_key) if agg_type == "min" else max(non_nan, key=instant_key)
     if agg_type in ("std", "std_pop"):
         return std(non_null, ddof=0)
     if agg_type in ("var", "var_pop"):
@@ -107,7 +116,7 @@ def aggregate(values: list[Any], agg_type: str) -> Any:
     if agg_type == "mode":
         return mode(non_null)
     if agg_type == "nunique":
-        return len({_NAN_KEY if _is_nan(v) else v for v in non_null})
+        return len({_NAN_KEY if _is_nan(v) else instant_key(v) for v in non_null})
     if agg_type == "first":
         return non_null[0]
     if agg_type == "last":
@@ -162,16 +171,18 @@ def mode(values: list[Any]) -> Any:
     """Mode, counting NaN as one value like pc.mode; ties keep first occurrence."""
     if not values:
         return None
-    counts = Counter(_NAN_KEY if _is_nan(v) else v for v in values)
-    winner = counts.most_common(1)[0][0]
-    return float("nan") if winner is _NAN_KEY else winner
+    keys = [_NAN_KEY if _is_nan(v) else instant_key(v) for v in values]
+    winner = Counter(keys).most_common(1)[0][0]
+    if winner is _NAN_KEY:
+        return float("nan")
+    return values[keys.index(winner)]
 
 
 def group_rows(key_columns: list[list[Any]], num_rows: int) -> dict[tuple[Any, ...], list[int]]:
     """Row indices per key tuple in first-occurrence order; NaN keys merge, None stays distinct, no keys gives ()."""
     groups: dict[tuple[Any, ...], list[int]] = {}
     for i in range(num_rows):
-        key = tuple(_NAN_KEY if _is_nan(col[i]) else col[i] for col in key_columns)
+        key = tuple(_NAN_KEY if _is_nan(col[i]) else instant_key(col[i]) for col in key_columns)
         groups.setdefault(key, []).append(i)
     if not key_columns:
         groups.setdefault((), [])
@@ -184,7 +195,7 @@ def order_key(value: Any) -> tuple[int, Any]:
         return (2, 0)
     if _is_nan(value):
         return (1, 0)
-    return (0, value)
+    return (0, instant_key(value))
 
 
 def ordered_groups(key_columns: list[list[Any]], order_values: list[Any], num_rows: int) -> list[list[int]]:
