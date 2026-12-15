@@ -266,8 +266,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     def _assert_time_rule_supported(
         cls, order: pd.Series, order_by: str, size: int, unit: str, time_rule: TimeRule
     ) -> None:
-        """Reject a ``repeated`` knob only when a calendar bound lands in a repeated hour, and a wall-clock
-        day/week window when a row's UTC offset differs from one span of elapsed time earlier."""
+        """Reject ``repeated`` if a bound lands in a repeated hour, and a wall-clock window over an offset jump."""
         if time_rule.clock(unit) == "elapsed" or not pd.api.types.is_datetime64_any_dtype(order):
             return
         zone = time_rule_zone(order.dt.tz)
