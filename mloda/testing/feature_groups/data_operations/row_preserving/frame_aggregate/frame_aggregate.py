@@ -1150,8 +1150,10 @@ class FrameAggregateTestBase(
             return
 
         if case.members is None:
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError) as exc:
                 calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+            assert "'ts'" in str(exc.value)
+            assert _case_knobs_in_effect(case)[0] in str(exc.value)
             return
 
         result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)

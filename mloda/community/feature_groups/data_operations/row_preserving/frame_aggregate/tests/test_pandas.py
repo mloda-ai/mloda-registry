@@ -9,18 +9,24 @@ import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pyarrow as pa
 import pytest
 
 pytest.importorskip("pandas")
 
+from mloda.provider import TimeRule
 from mloda.user import DataType, Options
 
+from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
+    raised_time_rule_error,
+    unsupported_time_rule_error,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.pandas_frame_aggregate import (
     PandasFrameAggregate,
 )
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, feature_set_for, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     PandasNullableIntTestMixin,
@@ -31,7 +37,6 @@ from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate
     FrameAggregateTestBase,
     offset_change_case_ids,
     time_frame_options,
-    time_rule_knob_case_ids,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -71,9 +76,8 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
 
     @classmethod
     def time_rule_rejected_cases(cls) -> frozenset[str]:
-        # A fixed rolling window cannot follow a wall-clock day or week across a UTC offset change,
-        # nor a repeated-hour knob.
-        return offset_change_case_ids() | time_rule_knob_case_ids(frozenset({"repeated"}))
+        # Pandas rejects a wall-clock day or week across a UTC offset change; the repeated knob is checked on the data.
+        return offset_change_case_ids()
 
     @classmethod
     def supports_datetime_min_max_source(cls) -> bool:
@@ -87,6 +91,28 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         ):
             return r"cannot compute .* over bool column"
         return None
+
+    @pytest.mark.parametrize("repeated", ["earlier", "later", "raise"])
+    def test_pandas_repeated_knob_is_checked_on_the_data(self, repeated: str) -> None:
+        """A repeated knob is refused with the knob error only when a window bound lands in the repeated hour."""
+        zone = ZoneInfo("America/New_York")
+        instants = [datetime(2023, 11, 6, 6, 0, tzinfo=timezone.utc), datetime(2023, 11, 6, 6, 30, tzinfo=timezone.utc)]
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A", "A"]),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, [i.astimezone(zone) for i in instants]),
+                "value": (DataType.INT64, [1, 10]),
+            }
+        )
+        options = Options(
+            group={TimeRule.OPTION_KEY: {"repeated": repeated}}, context={"partition_by": ["region"], "order_by": "ts"}
+        )
+        fs = feature_set_for("value__sum_1_day_window", options)
+        build = raised_time_rule_error if repeated == "raise" else unsupported_time_rule_error
+        expected = str(build("Pandas", "ts", zone, "day", "repeated", repeated))
+        with pytest.raises(ValueError) as exc:
+            calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        assert str(exc.value) == expected
 
     # -- Regression tests for PR #202 review bugs -----------------------------
 

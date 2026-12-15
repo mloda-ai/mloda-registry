@@ -34,6 +34,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     ELAPSED_DAYS,
     FrameAggregateFeatureGroup,
+    raised_time_rule_error,
     time_rule_knob_in_effect,
     time_rule_zone,
     unfixed_window_error,
@@ -265,16 +266,22 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     def _assert_time_rule_supported(
         cls, order: pd.Series, order_by: str, size: int, unit: str, time_rule: TimeRule
     ) -> None:
-        """Reject a ``repeated`` knob that moves the bound, and a wall-clock day/week window when a row's UTC
-        offset differs from one span of elapsed time earlier."""
+        """Reject a ``repeated`` knob only when a calendar bound lands in a repeated hour, and a wall-clock
+        day/week window when a row's UTC offset differs from one span of elapsed time earlier."""
         if time_rule.clock(unit) == "elapsed" or not pd.api.types.is_datetime64_any_dtype(order):
             return
         zone = time_rule_zone(order.dt.tz)
+        span = pd.Timedelta(days=size * (7 if unit == "week" else 1))
         if time_rule_knob_in_effect(TimeRule(repeated=time_rule.repeated), unit, zone) == "repeated":
-            raise unsupported_time_rule_error("Pandas", order_by, zone, unit, "repeated", time_rule.repeated)
+            # The wall bound differs on purpose from the elapsed bound of the offset check below.
+            bound = order.dt.tz_localize(None) - span
+            placed = bound.dt.tz_localize(order.dt.tz, ambiguous="NaT", nonexistent="shift_forward")
+            if placed.isna().any():
+                if time_rule.repeated == "raise":
+                    raise raised_time_rule_error("Pandas", order_by, zone, unit, "repeated", time_rule.repeated)
+                raise unsupported_time_rule_error("Pandas", order_by, zone, unit, "repeated", time_rule.repeated)
         if zone is None or time_rule.fixed_ns(size, unit, zone) is not None:
             return
-        span = pd.Timedelta(days=size * (7 if unit == "week" else 1))
         if ((order.dt.tz_localize(None) - (order - span).dt.tz_localize(None)) != span).any():
             raise unfixed_window_error("Pandas", order_by, zone, unit)
 
