@@ -23,10 +23,7 @@ from mloda.testing.typed_data import TypedTestData
 
 
 def _instant_and_offset(value: Any) -> Any:
-    """Normalize a datetime-like value to (instant, utcoffset) so instant and zone are both compared.
-
-    Aware values compare by instant, so the tzinfo type does not matter in a repeated hour.
-    """
+    """Normalize a datetime-like value to (instant, utcoffset) so instant and zone are both compared."""
     if value is None:
         return None
     as_datetime = value.to_pydatetime() if hasattr(value, "to_pydatetime") else value

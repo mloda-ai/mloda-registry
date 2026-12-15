@@ -1133,7 +1133,7 @@ regression_test:
 -->
 
 - **Operations**: `aggregation` (`min`, `max`, `mode`), `window_aggregation` (`min`, `max`, `mode`), `scalar_aggregate` (`min`, `max`) and `frame_aggregate` (rolling `min`, `max`), over a named-zone timestamp column.
-- **Native behavior**: DuckDB stores `TIMESTAMPTZ` as a UTC instant and returns it in UTC, so the value is the right instant but loses its named zone (and so its offset) on the way out. The reference returns the source value.
+- **Native behavior**: DuckDB stores `TIMESTAMPTZ` as a UTC instant and returns it in UTC, so the value is the right instant but loses its named zone. The reference returns the source value.
 - **Mitigation kind**: Accepted divergence. The instant is correct, including in the repeated hour of a DST fall-back.
 - **Regression signal**: each twin's `test_mixin_pinned_row` pins the UTC values.
 

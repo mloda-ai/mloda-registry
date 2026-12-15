@@ -284,7 +284,7 @@ RANK_PINNING = PinningTable(
             case="instant",
             feature="o__rank_ranked",
             inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EDT_120, _EST_120))},
-            # same wall clock, 60 minutes apart: not a tie
+            # same wall clock, different instants: not a tie
             expected={"o__rank_ranked": (_I, (1, 2))},
             context=_CTX,
         ),
