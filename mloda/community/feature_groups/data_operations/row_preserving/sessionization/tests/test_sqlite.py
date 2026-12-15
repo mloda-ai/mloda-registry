@@ -30,8 +30,8 @@ _NY = ZoneInfo("America/New_York")
 _M30 = "ts__sessionize_30_minute"
 
 
-def _utc(minute: int, second: int = 0, micro: int = 0) -> datetime:
-    return datetime(2023, 1, 1, 10, minute, second, micro, tzinfo=timezone.utc)
+def _utc(minute: int, second: int = 0) -> datetime:
+    return datetime(2023, 1, 1, 10, minute, second, tzinfo=timezone.utc)
 
 
 def _ny_fall_back(minute: int, *, repeat: bool) -> datetime:
@@ -46,12 +46,6 @@ _EST_10 = _ny_fall_back(10, repeat=True)
 _INSTANT_CASES = {
     # 01:30 EDT (05:30Z) then 01:10 EST (06:10Z): the instant gap is 40 minutes, text order would see none
     "dst_order": (None, [_EDT_30, _EST_10], [0, 1]),
-    # gaps 30m + 1us (new session), then 30m exactly (stays)
-    "microsecond_gap": (
-        None,
-        [_utc(0, 0), _utc(30, 0, 1), datetime(2023, 1, 1, 11, 0, 0, 1, tzinfo=timezone.utc)],
-        [0, 1, 1],
-    ),
     # partitions ordered by key instant: 01:30 EDT idx 1 first, then 01:10 EST idx 0 and 2
     "dst_partition_keys": ([_EST_10, _EDT_30, _EST_10], [_utc(0, 0), _utc(0, 0), _utc(10, 0)], [1, 0, 1]),
 }
@@ -66,7 +60,7 @@ class TestSqliteSessionization(SqliteTestMixin, SessionizationTestBase):
 
     @pytest.mark.parametrize("case", list(_INSTANT_CASES), ids=list(_INSTANT_CASES))
     def test_sessions_follow_instant_order(self, case: str) -> None:
-        """Sessions order, gap and partition by instant: DST fall-back and an exact microsecond gap."""
+        """Sessions order, gap and partition by instant: DST fall-back."""
         keys, ts, expected = _INSTANT_CASES[case]
         columns = {"p": (DataType.STRING, ["a"] * len(ts)) if keys is None else (DataType.TIMESTAMP_MICROS_TZ, keys)}
         table = TypedTestData({**columns, "ts": (DataType.TIMESTAMP_MICROS_TZ, ts)})

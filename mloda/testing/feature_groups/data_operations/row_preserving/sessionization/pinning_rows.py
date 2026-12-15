@@ -16,7 +16,8 @@ SESSIONIZATION_RULES: Mapping[str, str] = MappingProxyType(
     {
         "order": "Rows are sorted by [*partition_by, order_by] ascending; the gap is measured on order_by.",
         "ties": "Rows tied on order_by have gap zero and share a session.",
-        "gap": "A row starts a new session when its gap to the previous row is greater than the threshold; an equal gap stays.",
+        "gap": "A row starts a new session when its gap to the previous row is greater than the threshold; an equal gap stays. "
+        "The gap is compared exactly, to the microsecond.",
         "none": "A None order value starts its own session; None sorts last within its partition.",
         "partition_keys": "A partition's first row starts a session; session ids are one global counter over the sorted frame, "
         "partitions ordered by key value (real values, then NaN, then None).",
@@ -35,8 +36,8 @@ _CTX = {"partition_by": ["p"], "order_by": "ts"}
 _M30 = "ts__sessionize_30_minute"
 
 
-def _t(hour: int, minute: int = 0, second: int = 0) -> datetime:
-    return datetime(2023, 1, 1, hour, minute, second, tzinfo=timezone.utc)
+def _t(hour: int, minute: int = 0, second: int = 0, microsecond: int = 0) -> datetime:
+    return datetime(2023, 1, 1, hour, minute, second, microsecond, tzinfo=timezone.utc)
 
 
 SESSIONIZATION_PINNING = PinningTable(
@@ -146,6 +147,14 @@ SESSIONIZATION_PINNING = PinningTable(
             feature=_M30,
             inputs={"p": (_S, ()), "ts": (_TS, ())},
             expected={_M30: (_I, ())},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="gap",
+            feature=_M30,
+            inputs={"p": (_S, ("a",) * 3), "ts": (_TS, (_t(10), _t(10, 30, 0, 1), _t(11, 0, 0, 1)))},
+            # gaps 30m + 1us (new), 30m exactly (stays)
+            expected={_M30: (_I, (0, 1, 1))},
             context=_CTX,
         ),
     ),

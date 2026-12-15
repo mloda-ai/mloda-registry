@@ -1,11 +1,12 @@
 """DuckDB implementation of gap-threshold sessionization.
 
 The session id is computed natively with two stacked window functions: an
-inner ``LAG``/``date_diff`` produces the per-row ``is_new`` flag (1 when the
+inner ``LAG`` over ``epoch_us`` produces the per-row ``is_new`` flag (1 when the
 row begins a new session; a null timestamp always does, nulls sort last), and
 an outer running ``SUM`` over the same ordering turns the flags into a 0-based
-session id. ``date_diff('second', ...)`` is exact integer second arithmetic, so
-the strict ``gap > threshold`` boundary needs no rounding.
+session id. The gap is compared in integer microseconds (``epoch_us`` is
+instant-based for TIMESTAMPTZ), so the strict ``gap > threshold`` boundary is
+exact: threshold plus one microsecond starts a new session.
 """
 
 from __future__ import annotations
@@ -49,7 +50,8 @@ class DuckdbSessionization(Implementation[SessionizationFeatureGroup]):
 
             # Safety: every identifier (column names, helper is_new, feature name,
             # view name) is quoted via quote_ident(); the only interpolated literal
-            # is the integer threshold_seconds. No user-controlled string is inlined unquoted.
+            # is the integer threshold_us. No user-controlled string is inlined unquoted.
+            threshold_us = threshold_seconds * 1_000_000
             q_order = quote_ident(order_col)
             q_is_new = quote_ident(is_new)
             q_feature = quote_ident(feature_name)
@@ -63,7 +65,7 @@ class DuckdbSessionization(Implementation[SessionizationFeatureGroup]):
 
             is_new_expr = (
                 f"CASE WHEN {q_order} IS NULL OR LAG({q_order}) OVER w IS NULL "
-                f"OR date_diff('second', LAG({q_order}) OVER w, {q_order}) > {threshold_seconds} "
+                f"OR epoch_us({q_order}) - epoch_us(LAG({q_order}) OVER w) > {threshold_us} "
                 f"THEN 1 ELSE 0 END"
             )
             session_expr = (

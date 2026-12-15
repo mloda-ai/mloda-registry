@@ -4,7 +4,7 @@ Sessionization groups a stream of timestamped events into sessions and assigns e
 
 **What**: `SessionizationFeatureGroup` accepts feature names of the form `{ts}__sessionize_{n}_{unit}`, where `n` is a positive integer and `unit` is one of `minute` / `hour` / `day` / `week`. It reads optional `partition_by` and `order_by` from `Options(context=...)` and emits a new `{ts}__sessionize_{n}_{unit}` integer column.
 **When**: You want to segment per-user (or per-entity) event streams into visits or sessions for downstream features such as session length, events-per-session, or within-session ordering.
-**Why**: The rule (sort, diff consecutive timestamps, flag gaps over a threshold, cumulative-sum the flags) is mechanical but easy to get subtly wrong across backends (boundary handling, partition isolation, row-order preservation, floating-point gap math on SQLite). The cross-framework contract pins one semantic.
+**Why**: The rule (sort, diff consecutive timestamps, flag gaps over a threshold, cumulative-sum the flags) is mechanical but easy to get subtly wrong across backends (boundary handling, partition isolation, row-order preservation, exact sub-second gap math). The cross-framework contract pins one semantic.
 **Where**: `mloda/community/feature_groups/data_operations/row_preserving/sessionization/`.
 **How**: The feature name carries the threshold; the ordering timestamp and partitions come from Options. Rows are sorted by `[*partition_by, order_by]`, a new-session flag is computed per partition in time order, and a globally-unique session id is the cumulative count of those flags. The original row order is restored on output.
 
@@ -62,11 +62,11 @@ Example with a 30-minute threshold for one user whose events are at `10:00, 10:2
 | PyArrow | native: sort indices, sliced timestamp diff, `cumulative_sum`, scatter back. |
 | Pandas | native `groupby(partition_by)[ts].diff()` + `cumsum`. |
 | Polars (lazy) | native `diff().over(partition_by)` + `cum_sum`. |
-| DuckDB | native SQL: `LAG` + `date_diff('second', ...)` over a window, then a running `SUM`. |
+| DuckDB | native SQL: `LAG` over `epoch_us` (integer microseconds) in a window, then a running `SUM`. |
 | Python dict | stable-sorts row indices by `[*partition_by, order_by]` (nulls last), walks them (a null timestamp always starts a session) comparing each row with the previous one for a partition change or a gap over the threshold, then scatters session ids back to the original row positions. |
 | SQLite | native SQL window functions: `LAG` over the order column's instant in integer microseconds for the gap, then a running `SUM`. |
 
-The gap-diff plus cumulative-sum is expressible natively on every backend, so none rejects the operation. The SQLite backend orders and subtracts integer-microsecond instants (core's instant function), so mixed offsets order by instant and the gap test is exact: a gap of the threshold plus one microsecond starts a new session.
+The gap-diff plus cumulative-sum is expressible natively on every backend, so none rejects the operation. The SQLite backend orders and subtracts integer-microsecond instants (core's instant function), so mixed offsets order by instant and the gap test is exact: a gap of the threshold plus one microsecond starts a new session. DuckDB compares integer microseconds too, so its gap test is exact as well.
 
 ---
 
