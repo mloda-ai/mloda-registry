@@ -48,6 +48,7 @@ DATES: dict[datetime, date] = {
     EARLY: date(2024, 11, 3),
     LATE: date(2024, 11, 4),
 }
+_MOMENTS = {day: moment for moment, day in DATES.items()}
 
 # (g, c, v): the plain table has an all-NULL group b; the masked one hides the rows that would win and fills b.
 PLAIN_ROWS: list[tuple[str, str, datetime | None]] = [("a", "X", LATE), ("a", "X", EARLY), ("b", "X", None)]
@@ -101,8 +102,7 @@ def _column(result: Any, name: str) -> list[Any]:
     """The column as UTC datetimes (the cast keeps the instant, whatever offset the text carries)."""
     column = result.to_arrow_table().column(name)
     if pa.types.is_date32(column.type):
-        back = {day: moment for moment, day in DATES.items()}
-        return [None if d is None else back[d] for d in column.to_pylist()]
+        return [None if d is None else _MOMENTS[d] for d in column.to_pylist()]
     if pa.types.is_timestamp(column.type):
         column = column.cast(UTC_TYPE)
     return list(column.to_pylist())
@@ -206,6 +206,9 @@ class TestInstantExtreme:
             pytest.param([YEAR_1, None, YEAR_9999], YEAR_1, YEAR_9999, id="extremes_with_null"),
             pytest.param([None, None], None, None, id="all_null"),
             pytest.param([], None, None, id="empty"),
+            pytest.param(
+                ["1970-01-01", "1969-12-31", "0001-01-01", "9999-12-31", None], "0001-01-01", "9999-12-31", id="dates"
+            ),
         ],
     )
     def test_min_and_max(self, values: list[str | None], low: str | None, high: str | None) -> None:

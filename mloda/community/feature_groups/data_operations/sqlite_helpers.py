@@ -41,7 +41,7 @@ def register_instant(connection: Any) -> None:
 
 
 def is_temporal_extreme(agg_func: str, source_type: pa.DataType) -> bool:
-    """True for MIN/MAX of a date or timestamp source, which is instant-encoded to keep the source type."""
+    """True for MIN/MAX of a date or timestamp source, ordered by instant and typed as the source."""
     return agg_func in ("MIN", "MAX") and (pa.types.is_timestamp(source_type) or pa.types.is_date(source_type))
 
 

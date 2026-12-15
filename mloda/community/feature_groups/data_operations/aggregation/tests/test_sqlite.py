@@ -96,7 +96,7 @@ class TestSqliteAggregation(CapabilityHookTestMixin, SqliteTestMixin, Aggregatio
         }
 
     def test_group_by_date_key_keeps_the_date_type(self) -> None:
-        """A date32 key comes back typed date32; same-day rows merge and a NULL key is its own group."""
+        """A date32 key comes back typed date32; a repeated day is one group and a NULL key is its own group."""
         data = sqlite_raw_text_relation(
             {
                 "k": (pa.date32(), ["2024-11-03", "2024-11-04", "2024-11-03", None]),
