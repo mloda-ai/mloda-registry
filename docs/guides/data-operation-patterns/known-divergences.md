@@ -1106,6 +1106,27 @@ regression_test:
 - **How**: A date hint rejects and a timestamp hint accepts. Any other column (no hint, a string hint) is rejected for `hour`, `minute` and `second` when a non-null value lacks an `HH:` time of day after the date, the same check time bucketization uses; a null type hint is rejected. An all-null hint-less column has no value to judge and yields nulls. Not declared in `divergences`, since a `gap` record would flag every SQLite datetime plan ([When to add](#when-to-add-to-this-page)).
 - **Regression signal**: `test_string_timestamp_accepted` fails if such text stops being extracted, `test_source_without_time_of_day_rejected` fails if date-only or non-text values start being accepted, and the computed-input `test_all_null_timestamp_column` fails if an all-null hint-less column starts being rejected.
 
+### Python dict datetime extraction cannot judge an all-null or empty source
+
+<!-- machine-checked
+operation: datetime
+framework: python_dict
+condition: rows carry no dtype, so an all-null or empty column of any type yields nulls or no rows where the reference rejects a DATE source for hour, minute and second and a non-temporal source for every op
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/python_dict_datetime.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_python_dict.py::TestPythonDictDateTimeExtraction::test_all_null_or_empty_source_yields_nulls
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_python_dict.py::TestPythonDictDateTimeExtraction::test_time_of_day_op_on_date_source_raises_value_error
+- mloda/community/feature_groups/data_operations/row_preserving/datetime/tests/test_python_dict.py::TestPythonDictDateTimeExtraction::test_non_datetime_source_year_raises_value_error
+-->
+
+- **Operations**: `datetime` field extraction.
+- **Reference behavior**: `hour`, `minute` and `second` raise on a DATE source, and every op raises on a non-temporal source.
+- **Native Python dict behavior**: Rows carry no dtype, so an all-null DATE column, or one of any other type, looks like an all-null timestamp column, for which nulls are correct.
+- **Mitigation kind**: Rejection where the values show it, accepted divergence otherwise.
+- **How**: A non-null non-date value is rejected for every op, and a non-null bare date for `hour`, `minute` and `second`; an all-null or empty column yields nulls. Not declared in `divergences`, since a `gap` record would flag every Python dict datetime plan ([When to add](#when-to-add-to-this-page)).
+- **Regression signal**: `test_all_null_or_empty_source_yields_nulls` fails if such a column starts being rejected, and `test_time_of_day_op_on_date_source_raises_value_error` and `test_non_datetime_source_year_raises_value_error` fail if a non-null bare date or non-date value stops being rejected.
+
 ### Pandas offset rejects a uint64 diff or pct_change source of 2**63 or more
 
 <!-- machine-checked

@@ -11,6 +11,7 @@ from mloda.user import DataType
 from mloda.community.feature_groups.data_operations.row_preserving.datetime.python_dict_datetime import (
     PythonDictDateTimeExtraction,
 )
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import PythonDictTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.datetime.datetime import (
     DateTimeTestBase,
@@ -44,3 +45,24 @@ class TestPythonDictDateTimeExtraction(PythonDictTestMixin, DateTimeTestBase):
 
         with pytest.raises(ValueError, match=r"(?i)date|datetime|timestamp"):
             self.implementation_class()._compute_datetime(data, "d__hour", "d", "hour")
+
+    # -- All-null or empty source (accepted divergence) ----------------------
+    #
+    # Rows carry no dtype, so these pass where the reference rejects.
+
+    @pytest.mark.parametrize("op", ["year", "hour", "minute", "second"])
+    @pytest.mark.parametrize(
+        "dtype, values",
+        [
+            pytest.param(DataType.DATE, [None, None], id="all_null_date"),
+            pytest.param(DataType.DATE, [], id="empty_date"),
+            pytest.param(DataType.STRING, [None, None], id="all_null_string"),
+        ],
+    )
+    def test_all_null_or_empty_source_yields_nulls(self, op: str, dtype: DataType, values: list[Any]) -> None:
+        """Accepted divergence: rows carry no dtype, so the reference's DATE or non-temporal rejection cannot apply."""
+        data = self.create_test_data(TypedTestData({"d": (dtype, values)}))
+
+        result = calculate_with(self.implementation_class(), data, make_feature_set(f"d__{op}"))
+
+        assert self.extract_column(result, f"d__{op}") == values
