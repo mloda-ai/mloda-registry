@@ -17,7 +17,7 @@ import pytest
 from mloda.community.extenders.openlineage.openlineage_extender import OpenLineageExtender
 from mloda.community.extenders.openlineage.run_diff import Change, RunDiff, diff_run_events, read_runs
 from mloda.testing.extenders.openlineage import make_recording_client
-from mloda.testing.extenders.runners import run_two_features
+from mloda.testing.extenders.runners import run_twin_features, run_two_features
 from openlineage.client.serde import Serde
 
 Events = list[dict[str, Any]]
@@ -25,12 +25,13 @@ Edit = Callable[[dict[str, Any]], object]
 
 _ROOT = "mloda.run_all"
 _PLUS_ONE = "MlodaTestingValueIntPlusOne"
+_TWIN = "MlodaTestingTwinPlusN"
 _SENTINEL = "SENTINEL-must-not-leak"
 
 
-def _record(**options: Any) -> Events:
+def _record(runner: Callable[..., Any] = run_two_features, **options: Any) -> Events:
     client, transport = make_recording_client()
-    run_two_features(OpenLineageExtender(client=client, **options))
+    runner(OpenLineageExtender(client=client, **options))
     return [json.loads(Serde.to_json(event)) for event in transport.events]
 
 
@@ -42,6 +43,11 @@ def recorded() -> Events:
 @pytest.fixture(scope="module")
 def recorded_hashed() -> Events:
     return _record(record_option_hashes=True)
+
+
+@pytest.fixture(scope="module")
+def recorded_twins() -> Events:
+    return _record(run_twin_features, record_option_hashes=True)
 
 
 def _variant(
@@ -83,6 +89,31 @@ def _with_duplicate(events: Events, framework: str | None) -> tuple[Events, str]
         if framework is not None:
             _facets(event)["mlodaStep"]["computeFramework"] = framework
     return events + copies, run_id
+
+
+def _twin_key(event: dict[str, Any]) -> Any:
+    return _facets(event).get("mlodaTwin", {}).get("twinKey")
+
+
+def _twin_keys(events: Events) -> list[str]:
+    twins = (e for e in events if e["job"]["name"].endswith(_TWIN))
+    return list(dict.fromkeys(key for key in map(_twin_key, twins) if key is not None))
+
+
+def _mark_twin(events: Events, key: str) -> Events:
+    def edit(event: dict[str, Any]) -> None:
+        if _twin_key(event) == key:
+            event["outputs"][0]["outputFacets"]["outputStatistics"].update(rowCount=99)
+
+    return _variant(events, edit, kind="COMPLETE")
+
+
+def _without_twin(events: Events, key: str) -> Events:
+    return [e for e in events if _twin_key(e) != key]
+
+
+def _strip_twin_keys(events: Events) -> Events:
+    return _variant(events, lambda e: _facets(e).pop("mlodaTwin", None))
 
 
 def _write(path: Path, lines: list[str]) -> Path:
@@ -440,6 +471,63 @@ class TestRunDiffStepKeys:
 
         assert diff_run_events(recorded, recorded + extra).changes == ()
 
+    @pytest.mark.parametrize("keys_on_both", [True, False], ids=["keyed", "stripped-after"])
+    def test_twins_are_keyed_by_their_twin_key_across_a_swapped_order(
+        self, recorded_twins: Events, keys_on_both: bool
+    ) -> None:
+        first, second = _twin_keys(recorded_twins)
+        before = _mark_twin(recorded_twins, first)
+        # A fresh recording, so the twin keys must hold across plannings.
+        after = _mark_twin(_record(run_twin_features, record_option_hashes=True), first)
+        first_events = [e for e in after if _twin_key(e) == first]
+        after = [e for e in after if _twin_key(e) != first] + first_events
+        if not keys_on_both:
+            after = _strip_twin_keys(after)
+
+        diff = diff_run_events(before, after)
+
+        if keys_on_both:
+            assert diff.changes == ()
+            labels = [str(d.step) for d in diff.durations if d.step is not None]
+            assert any(first in label for label in labels)
+            assert any(second in label for label in labels)
+        else:
+            assert [c.field for c in diff.changes] == ["rowCount", "rowCount"]
+            labels = [str(c.step) for c in diff.changes]
+            assert any("#1" in label for label in labels)
+            assert any("#2" in label for label in labels)
+
+    @pytest.mark.parametrize("keys_on_both", [True, False], ids=["keyed", "stripped-reduced-side"])
+    def test_a_twin_missing_on_one_side_is_reported_by_its_twin_key_else_by_order(
+        self, recorded_twins: Events, keys_on_both: bool
+    ) -> None:
+        first, dropped = _twin_keys(recorded_twins)
+        before = _mark_twin(recorded_twins, first)
+        after = _without_twin(before, dropped)
+        if not keys_on_both:
+            after = _strip_twin_keys(after)
+
+        diff = diff_run_events(before, after)
+
+        found = _changes(diff.changes)
+        assert set(found) == {"step"}
+        assert (found["step"].before, found["step"].after) == ("present", "absent")
+        if keys_on_both:
+            assert dropped in str(found["step"].step)
+        else:
+            assert "#2" in str(found["step"].step)
+            labels = [str(c.step) for c in (*diff.changes, *diff.durations)]
+            assert not any(key in label for key in (first, dropped) for label in labels)
+
+    def test_a_repeated_twin_key_falls_back_to_order(self, recorded_hashed: Events) -> None:
+        before = _with_duplicate(recorded_hashed, None)[0]
+
+        found = _changes(diff_run_events(before, recorded_hashed).changes)
+
+        assert set(found) == {"step"}
+        assert (found["step"].before, found["step"].after) == ("present", "absent")
+        assert "#2" in str(found["step"].step)
+
 
 class TestRunDiffAddedAndRemovedSteps:
     @pytest.mark.parametrize("removed", [True, False], ids=["removed", "added"])
@@ -626,6 +714,7 @@ class TestRunDiffOddShapes:
             lambda e: _facets(e)["mlodaStep"].update(
                 contractVersion=[1], allowedVariants="oops", divergences=[1, {"a": [1]}]
             ),
+            lambda e: _facets(e).update(mlodaTwin={"twinKey": ["unhashable"]}),
         ],
         ids=[
             "job-null",
@@ -637,6 +726,7 @@ class TestRunDiffOddShapes:
             "input-items",
             "schema-fields",
             "step-contract-fields",
+            "twin-key",
         ],
     )
     def test_a_valid_json_event_of_an_odd_shape_never_raises(self, recorded: Events, edit: Edit) -> None:
