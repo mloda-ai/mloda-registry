@@ -236,6 +236,8 @@ Core's [Declaring a credential handle](https://github.com/mloda-ai/mloda/blob/0.
 
 A `PROPERTY_MAPPING` entry declares one parameter: its accepted values plus its metadata. Build every value with `property_spec(...)`, which returns a typed `PropertySpec`; a raw dict raises `ValueError` at class definition. Throughout this page the builder's `strict=` kwarg sets the spec field named `strict_validation`.
 
+`PROPERTY_MAPPING` and `PUBLIC_CREDENTIAL_KEYS` freeze when the class registers; set them in the class body or in `__init_subclass__` before `super().__init_subclass__()`.
+
 ### Accepted values: `allowed_values`
 
 `allowed_values` is the kwarg that declares a key's accepted value space:

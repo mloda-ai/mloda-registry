@@ -98,9 +98,63 @@ assert sorted(sorted(c) for c in calls) == [["guide12_cols"], ["guide12_label", 
 
 ### Which Features Share a Working Frame
 
-A step writes into a working frame, the compute framework instance holding its data; one working frame can give several result frames, the frames `run_all` returns. A working frame starts at a root call, at a `replaces_rows()` step with inputs, at a change of compute framework and at a private copy made for a join. Every other step appends to the working frame that holds its inputs, so an appending group's calls under differing group options share the working frame that holds their inputs, unless the differing key forwards to the root and splits it there (see [Forwarding and Frames](26-input-feature-forwarding.md#forwarding-and-frames)).
+A step writes into a working frame, the compute framework instance holding its data; one working frame can give several result frames, the frames `run_all` returns. A working frame starts at a root call, at a `replaces_rows()` step with inputs, at a change of compute framework, at a private copy made for a join and at a forked twin. Every other step appends to the working frame that holds its inputs, so an appending group's calls under differing group options share the working frame that holds their inputs, unless the differing key forwards to the root and splits it there (see [Forwarding and Frames](26-input-feature-forwarding.md#forwarding-and-frames)).
 
-Twins are two requests of one feature name that differ in group options or data type (not the per-framework test classes the data-operations guides call twins). Twins that differ only in context and would share a working frame raise `ValueError` before any read. Twins of an appending group whose differing group option does not forward, or that differ only in data type, write one column into one working frame: PyArrow raises after the source read, and other frameworks can return the other twin's values with no error. Let the key forward if the input accepts it; otherwise, and for data type twins, request them in separate runs.
+Twins are two requests of one feature name that differ in group options or data type (not the per-framework test classes the data-operations guides call twins). Twins of an appending group whose difference does not reach their input fork: each gets its own working frame seeded from its input's, the source is read once, and they come back in request order. Where the plan cannot fork (a feature reading both twins, a framework without `ComputeFramework.seed_frame`), or twins differ only in data type, artifact or plain context, it raises `ColumnCollisionError` before any read; its `reason` names the case.
+
+```python
+from typing import Any, ClassVar
+
+from mloda.provider import DataCreatorFeatureGroup, FeatureGroup, FeatureSet, property_spec
+from mloda.user import Feature, FeatureName, Options, PluginCollector, PluginLoader, mloda
+
+PluginLoader.all()
+
+twin_reads: list[int] = []
+
+
+class Guide12TwinSource(DataCreatorFeatureGroup):
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {"guide12_twin_price"}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        twin_reads.append(1)
+        return {"guide12_twin_price": [1, 2, 3]}
+
+
+class Guide12TwinScaled(FeatureGroup):
+    PROPERTY_MAPPING: ClassVar = {"factor": property_spec("Multiplier", context=False, forward_to_inputs=False)}
+
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {"guide12_twin_scaled"}
+
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
+        return {Feature("guide12_twin_price")}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        factor = next(iter(features.features)).options.get("factor")
+        data["guide12_twin_scaled"] = data["guide12_twin_price"] * factor
+        return data
+
+
+def test_twins_fork_in_request_order() -> None:
+    twin_reads.clear()
+    result = mloda.run_all(
+        [
+            Feature("guide12_twin_scaled", Options(group={"factor": 3})),
+            Feature("guide12_twin_scaled", Options(group={"factor": 2})),
+        ],
+        compute_frameworks=["PandasDataFrame"],
+        plugin_collector=PluginCollector.enabled_feature_groups({Guide12TwinSource, Guide12TwinScaled}),
+    )
+    assert result[0]["guide12_twin_scaled"].tolist() == [3, 6, 9]
+    assert result[1]["guide12_twin_scaled"].tolist() == [2, 4, 6]
+    assert len(twin_reads) == 1
+```
 
 ## What a Group May Do With Its Input
 
