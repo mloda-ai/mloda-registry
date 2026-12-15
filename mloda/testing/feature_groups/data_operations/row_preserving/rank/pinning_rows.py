@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime, timezone
 from types import MappingProxyType
-from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import ny_instant
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
 
 NAN = float("nan")
@@ -37,18 +36,10 @@ _S = DataType.STRING
 _B = DataType.BOOLEAN
 _TS = DataType.TIMESTAMP_MICROS_TZ
 _CTX = {"partition_by": ["p"], "order_by": "o"}
-_NY = ZoneInfo("America/New_York")
-
-
-def _ny(hour_utc: int, minute: int) -> datetime:
-    """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
-    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(_NY)
-
-
-_EDT_150 = _ny(5, 50)  # 01:50 EDT, 05:50Z
-_EDT_120 = _ny(5, 20)  # 01:20 EDT, 05:20Z
-_EST_120 = _ny(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
-_EST_110 = _ny(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
+_EDT_150 = ny_instant(5, 50)  # 01:50 EDT, 05:50Z
+_EDT_120 = ny_instant(5, 20)  # 01:20 EDT, 05:20Z
+_EST_120 = ny_instant(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
+_EST_110 = ny_instant(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
 
 RANK_PINNING = PinningTable(
     operation="rank",

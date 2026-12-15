@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
-from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import ny_instant
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
 
 NAN = float("nan")
@@ -42,16 +42,8 @@ def _t(hour: int, minute: int = 0, second: int = 0, microsecond: int = 0) -> dat
     return datetime(2023, 1, 1, hour, minute, second, microsecond, tzinfo=timezone.utc)
 
 
-_NY = ZoneInfo("America/New_York")
-
-
-def _ny(hour_utc: int, minute: int) -> datetime:
-    """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
-    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(_NY)
-
-
-_EDT_130 = _ny(5, 30)  # 01:30 EDT, 05:30Z
-_EST_110 = _ny(6, 10)  # 01:10 EST, 06:10Z, 40 minutes after _EDT_130 though its wall clock is earlier
+_EDT_130 = ny_instant(5, 30)  # 01:30 EDT, 05:30Z
+_EST_110 = ny_instant(6, 10)  # 01:10 EST, 06:10Z, 40 minutes after _EDT_130 though its wall clock is earlier
 
 SESSIONIZATION_PINNING = PinningTable(
     operation="sessionization",

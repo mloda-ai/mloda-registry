@@ -58,24 +58,21 @@ def _utc(year: int, month: int, day: int, hour: int = 0) -> datetime:
     return datetime(year, month, day, hour, tzinfo=timezone.utc)
 
 
-_NY = ZoneInfo("America/New_York")
-
-
 def utc_instant(hour_utc: int, minute: int) -> datetime:
     """The instant 2024-11-03 hour_utc:minute UTC, as a UTC value (what DuckDB returns for a named-zone column)."""
     return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc)
 
 
-def _ny(hour_utc: int, minute: int) -> datetime:
+def ny_instant(hour_utc: int, minute: int) -> datetime:
     """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
-    return utc_instant(hour_utc, minute).astimezone(_NY)
+    return utc_instant(hour_utc, minute).astimezone(ZoneInfo("America/New_York"))
 
 
-_EDT_150 = _ny(5, 50)  # 01:50 EDT, 05:50Z
-_EDT_120 = _ny(5, 20)  # 01:20 EDT, 05:20Z
-_EST_120 = _ny(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
-_EST_110 = _ny(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
-_EST_200 = _ny(7, 0)  # 02:00 EST, 07:00Z
+_EDT_150 = ny_instant(5, 50)  # 01:50 EDT, 05:50Z
+_EDT_120 = ny_instant(5, 20)  # 01:20 EDT, 05:20Z
+_EST_120 = ny_instant(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
+_EST_110 = ny_instant(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
+_EST_200 = ny_instant(7, 0)  # 02:00 EST, 07:00Z
 _INSTANT_MINMAX = (_EST_200, _EDT_150, _EST_110)  # earliest instant _EDT_150, latest _EST_200
 _INSTANT_MAX = (_EDT_150, _EST_110, _EDT_120)  # latest instant _EST_110, though _EDT_150 is the latest wall clock
 _FOLD_PAIR = (_EDT_120, _EST_120, _EDT_120)  # two distinct instants

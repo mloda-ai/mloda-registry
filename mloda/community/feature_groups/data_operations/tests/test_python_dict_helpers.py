@@ -13,6 +13,7 @@ import pytest
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     group_key_value,
+    instant_key,
     is_nan,
     is_null_like,
     mode,
@@ -402,6 +403,7 @@ class TestInstantValues:
         assert ordered[:2] == [_EDT_150, _EST_110]
         assert [v is None or is_nan(v) for v in ordered[2:]] == [True, True]
 
-    def test_group_key_keeps_a_fold_pair_apart(self) -> None:
-        assert group_key_value(_EDT_120) != group_key_value(_EST_120)
-        assert group_key_value(_EDT_120) == group_key_value(_ny(5, 20))
+    def test_a_naive_datetime_passes_through_unchanged(self) -> None:
+        naive = datetime(2024, 11, 3, 1, 20)
+        assert instant_key(naive) == naive
+        assert group_key_value(naive) == naive

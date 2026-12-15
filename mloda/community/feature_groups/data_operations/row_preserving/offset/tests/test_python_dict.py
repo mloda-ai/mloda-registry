@@ -11,6 +11,7 @@ from mloda.user import DataType
 from mloda.community.feature_groups.data_operations.row_preserving.offset.python_dict_offset import (
     PythonDictOffset,
 )
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, extract_column, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import PythonDictTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.offset.offset import OffsetTestBase
 from mloda.testing.typed_data import TypedTestData
@@ -23,15 +24,7 @@ class TestPythonDictOffset(PythonDictTestMixin, OffsetTestBase):
     def implementation_class(cls) -> Any:
         return PythonDictOffset
 
-
-class TestPythonDictOffsetDstFallBack:
     def test_diff_across_fall_back_is_elapsed_time(self) -> None:
-        from mloda.testing.feature_groups.data_operations.helpers import (
-            calculate_with,
-            extract_column,
-            make_feature_set,
-        )
-
         # 05:50Z (01:50 EDT) then 06:10Z (01:10 EST) in New York: 20 minutes elapse, the wall clock reads -40
         ny = ZoneInfo("America/New_York")
         stamps = [
