@@ -16,7 +16,7 @@ from typing import Any
 
 import pyarrow as pa
 import pyarrow.compute as pc
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import MICROS_PER_SECOND, ComputeFramework, FeatureSet, Implementation
 from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.data_operations.pyarrow_helpers import nan_safe_not_equal
@@ -65,7 +65,7 @@ class PyArrowSessionization(Implementation[SessionizationFeatureGroup]):
         col = sorted_tbl.column(order_col)
         col_us = pc.cast(col, pa.timestamp("us", tz=col.type.tz))
         ts_int = pc.cast(col_us, pa.int64())
-        threshold_us = threshold_seconds * 1_000_000
+        threshold_us = threshold_seconds * MICROS_PER_SECOND
 
         if n == 1:
             is_new = pa.array([True], type=pa.bool_())

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule, TimeUnit
 from mloda.user.duckdb import (
     CurrentRow,
     DuckDBFramework,
@@ -257,9 +257,9 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         zone = None if zone_name is None or time_rule.clock(unit.lower()) != "calendar" else time_rule_zone(zone_name)
         interval = f"INTERVAL '{size}' {unit}"
         elapsed = f"t.{quoted_order} - {interval}"
-        fixed_ns = time_rule.fixed_ns(size, unit.lower(), None)
-        if time_rule.clock(unit.lower()) == "elapsed" and fixed_ns is not None:
-            return f"t.{quoted_order} - INTERVAL '{fixed_ns // 1000}' MICROSECOND"
+        fixed_us = time_rule.fixed_count(size, unit.lower(), None, TimeUnit.MICROSECOND)
+        if time_rule.clock(unit.lower()) == "elapsed" and fixed_us is not None:
+            return f"t.{quoted_order} - INTERVAL '{fixed_us}' MICROSECOND"
         if zone_name is None:
             return elapsed
         if time_rule.fixed_ns(size, unit.lower(), zone) is not None:

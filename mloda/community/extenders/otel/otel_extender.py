@@ -10,9 +10,10 @@ import reprlib
 import threading
 from collections import OrderedDict, deque
 from collections.abc import Callable, Mapping
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any, Literal
 
+from mloda.provider import instant_micros
 from mloda.steward import (
     Extender,
     ExtenderHook,
@@ -64,8 +65,6 @@ _TRUTHY_ENV_VALUES = {"true", "1"}
 
 # Plan span contexts kept for parenting run roots (LRU eviction); read at call time.
 _MAX_PLAN_SPANS = 1024
-
-_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 _SpanInts = tuple[int, int, int]  # (trace_id, span_id, trace_flags)
 
@@ -382,7 +381,7 @@ class OtelExtender(Extender):
             if outcome.status != "succeeded":
                 self._plan_ints.pop(plan.plan_id, None)
         if span is None and failed and self.trace_scope == "run" and not preflight:
-            start_ns = (plan.created_at - _EPOCH) // timedelta(microseconds=1) * 1000
+            start_ns = instant_micros(plan.created_at) * 1000
             span = self._tracer().start_span(
                 "mloda.plan", attributes=self._plan_span_attributes(plan), start_time=start_ns
             )

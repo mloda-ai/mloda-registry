@@ -16,6 +16,7 @@ from mloda.provider import (
     OperationFeatureGroup,
     SubtypeDeclaration,
     TimeRule,
+    TimeUnit,
     escalate_match_abort,
     property_spec,
     record_match_rejection,
@@ -89,9 +90,17 @@ _FRAME_OPTIONS_USED: dict[str, frozenset[str]] = {
     "cumulative": frozenset(),
     "expanding": frozenset(),
 }
-_TIME_UNITS = {"second", "minute", "hour", "day", "week", "month", "year"}
-# Days in an elapsed (calendar_units="fixed_length") month and year.
-ELAPSED_DAYS = {"month": 30, "year": 365}
+_TIME_UNITS = set(TimeRule.UNITS)
+
+
+def _elapsed_days(unit: str) -> int:
+    seconds = TimeRule(calendar_units="fixed_length").fixed_count(1, unit, None, TimeUnit.SECOND)
+    assert seconds is not None
+    return seconds // 86_400
+
+
+# Days in an elapsed (calendar_units="fixed_length") month and year, from core's rule.
+ELAPSED_DAYS = {unit: _elapsed_days(unit) for unit in ("month", "year")}
 
 
 def time_rule_zone(zone: str | tzinfo | None) -> tzinfo | None:

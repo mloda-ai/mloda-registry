@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import MICROS_PER_SECOND, ComputeFramework, FeatureSet, Implementation
 from mloda.user.sqlite import SqliteFramework, SqliteRelation, pick_helper_column_name, quote_ident
 
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization.base import (
@@ -72,7 +72,7 @@ class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
         # Null timestamps sort last, so a null LAG (first in partition, or previous row null) means new.
         is_new_expr = (
             f"CASE WHEN {q_inst} IS NULL OR LAG({q_inst}) OVER w IS NULL "
-            f"OR {gap_us} > {threshold_seconds * 1_000_000} THEN 1 ELSE 0 END"
+            f"OR {gap_us} > {threshold_seconds * MICROS_PER_SECOND} THEN 1 ELSE 0 END"
         )
 
         # Partition keys follow core's sort key (instant for hinted timestamps); computed once here.

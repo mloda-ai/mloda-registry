@@ -11,14 +11,20 @@ import re
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
-from mloda.provider import DEFAULT_TIME_RULE, TimeValueError, localize, zone_info
+from mloda.provider import (
+    DEFAULT_TIME_RULE,
+    MICROS_PER_SECOND,
+    TimeValueError,
+    localize,
+    wall_from_micros,
+    wall_micros,
+    zone_info,
+)
 
 if TYPE_CHECKING:
     import pyarrow as pa
 
-_EPOCH = datetime(1970, 1, 1)
-_MICRO = timedelta(microseconds=1)
-_UNIT_MICROS = {"minute": 60 * 10**6, "hour": 3600 * 10**6, "day": 86400 * 10**6}
+_UNIT_MICROS = {"minute": 60 * MICROS_PER_SECOND, "hour": 3600 * MICROS_PER_SECOND, "day": 86400 * MICROS_PER_SECOND}
 _FIXED_OFFSET = re.compile(r"^[+-]\d{2}:\d{2}$")
 
 
@@ -67,9 +73,8 @@ def _bounds(wall: datetime, n: int, unit: str) -> tuple[datetime, datetime]:
     """The floor and the next boundary of the bucket holding ``wall``."""
     if unit in _UNIT_MICROS:
         width = n * _UNIT_MICROS[unit]
-        micros = (wall - _EPOCH) // _MICRO
-        floor = _EPOCH + bucket_index(micros, width) * width * _MICRO
-        return floor, floor + width * _MICRO
+        floor = wall_from_micros(bucket_index(wall_micros(wall), width) * width)
+        return floor, floor + timedelta(microseconds=width)
     if unit == "week":
         floor = wall.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=wall.weekday())
         return floor, floor + timedelta(days=7)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import calendar
 import hashlib
 import hmac
 import json
@@ -10,6 +9,8 @@ import logging
 import threading
 from collections.abc import Mapping
 from typing import Any
+
+from mloda.provider import instant_micros
 
 from mloda.community.extenders.shared.teardown import CLOSE_TIMEOUT, flush_on_close
 from mloda.enterprise.extenders.audit._records import _is_blank, _parse_event_time
@@ -57,7 +58,7 @@ _no_sdk_lock = threading.Lock()
 def _epoch_ns(event_time: str) -> int:
     # Integer arithmetic: a float timestamp loses microsecond precision.
     parsed = _parse_event_time(event_time)
-    return calendar.timegm(parsed.utctimetuple()) * 10**9 + parsed.microsecond * 1000
+    return instant_micros(parsed) * 1000
 
 
 def _attributes(record: Mapping[str, Any], key: bytes | None) -> dict[str, Any]:

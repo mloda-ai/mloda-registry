@@ -53,7 +53,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import MICROS_PER_SECOND, ComputeFramework, FeatureSet, Implementation
 from mloda.user.sqlite import SqliteFramework, SqliteRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.base import (
@@ -76,7 +76,7 @@ _SQLITE_TIMESTAMP_AFFINITIES: frozenset[str] = frozenset({"TEXT", "DATETIME", "T
 _TIMESTAMP_STORAGE_CLASSES: frozenset[str] = frozenset({"text"})
 
 
-_MICROS = 1_000_000
+_MICROS = MICROS_PER_SECOND
 _FIXED_UNIT_MICROS: dict[str, int] = {"minute": 60 * _MICROS, "hour": 3600 * _MICROS, "day": 86400 * _MICROS}
 
 
