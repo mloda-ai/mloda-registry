@@ -41,7 +41,7 @@ def register_instant(connection: Any) -> None:
 
 
 def is_temporal_extreme(agg_func: str, source_type: pa.DataType) -> bool:
-    """True for MIN/MAX of a date or timestamp source: the value is instant-encoded so the output keeps the source type."""
+    """True for MIN/MAX of a date or timestamp source, which is instant-encoded to keep the source type."""
     return agg_func in ("MIN", "MAX") and (pa.types.is_timestamp(source_type) or pa.types.is_date(source_type))
 
 
@@ -85,7 +85,7 @@ def window_temporal_extreme(
     order_by: Sequence[str | OrderBy] = (),
     frame: WindowFrame | None = None,
 ) -> SqliteRelation:
-    """Window ``func`` over an encoded date or timestamp, decode it, and keep ``keep`` plus the feature typed as the source."""
+    """Window ``func`` over an encoded date or timestamp, decode it, and keep ``keep`` plus the typed feature."""
     register_instant_function(rel.connection)
     types = hinted_types(rel)
     helper = pick_helper_column_name(taken=set(rel.columns) | {feature_name})
