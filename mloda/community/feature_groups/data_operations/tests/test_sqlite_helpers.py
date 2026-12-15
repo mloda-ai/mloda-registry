@@ -2,12 +2,13 @@
 
 The feature-group tests are SQLite-only: the shared pinning tables cannot name an IANA zone (``DataType`` has no zone
 parameter), and in UTC text order is instant order, so a shared row could not tell the two orders apart.
+A date source is covered too; its case pins the type and values (ISO date text already sorts by day).
 """
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import pyarrow as pa
@@ -38,8 +39,15 @@ BEFORE = datetime(2024, 11, 3, 4, 0, tzinfo=UTC)
 OTHER = datetime(2024, 11, 3, 5, 0, tzinfo=UTC)
 _MASK = ("c", "equal", "X")
 NAIVE = pa.timestamp("us")
-# source -> the arrow type of the min/max source column: a zoned timestamp and a naive one.
-SOURCE_TYPES: dict[str, pa.DataType] = {"zoned": NEW_YORK, "naive": NAIVE}
+# source -> the arrow type of the min/max source column: a zoned timestamp, a naive one and a date.
+SOURCE_TYPES: dict[str, pa.DataType] = {"zoned": NEW_YORK, "naive": NAIVE, "date": pa.date32()}
+# The shared datetimes share one UTC day, so a date source maps each to its own day, in the same order.
+DATES: dict[datetime, date] = {
+    BEFORE: date(2024, 11, 1),
+    OTHER: date(2024, 11, 2),
+    EARLY: date(2024, 11, 3),
+    LATE: date(2024, 11, 4),
+}
 
 # (g, c, v): the plain table has an all-NULL group b; the masked one hides the rows that would win and fills b.
 PLAIN_ROWS: list[tuple[str, str, datetime | None]] = [("a", "X", LATE), ("a", "X", EARLY), ("b", "X", None)]
@@ -66,9 +74,13 @@ def _counts(rows: list[tuple[str, str, datetime | None]], masked: bool, i: int) 
     return len(_members(rows, masked, i, None))
 
 
-def _naive(value: Any, source: str) -> Any:
-    """A naive source holds the wall clock of the UTC value; a zoned one holds it as given."""
-    return value.replace(tzinfo=None) if source == "naive" and value is not None else value
+def _source_value(value: Any, source: str) -> Any:
+    """A naive source holds the wall clock of the UTC value, a date source its mapped day, a zoned one the value."""
+    if value is None:
+        return None
+    if source == "date":
+        return DATES[value]
+    return value.replace(tzinfo=None) if source == "naive" else value
 
 
 def _relation(rows: list[tuple[str, str, Any]], order: str | None, step: timedelta, source: str = "zoned") -> Any:
@@ -76,7 +88,7 @@ def _relation(rows: list[tuple[str, str, Any]], order: str | None, step: timedel
     columns: dict[str, Any] = {
         "g": pa.array([r[0] for r in rows], type=pa.string()),
         "c": pa.array([r[1] for r in rows], type=pa.string()),
-        "v": pa.array([_naive(r[2], source) for r in rows], type=SOURCE_TYPES[source]),
+        "v": pa.array([_source_value(r[2], source) for r in rows], type=SOURCE_TYPES[source]),
     }
     if order == "int":
         columns["o"] = pa.array(range(len(rows)), type=pa.int64())
@@ -88,6 +100,9 @@ def _relation(rows: list[tuple[str, str, Any]], order: str | None, step: timedel
 def _column(result: Any, name: str) -> list[Any]:
     """The column as UTC datetimes (the cast keeps the instant, whatever offset the text carries)."""
     column = result.to_arrow_table().column(name)
+    if pa.types.is_date32(column.type):
+        back = {day: moment for moment, day in DATES.items()}
+        return [None if d is None else back[d] for d in column.to_pylist()]
     if pa.types.is_timestamp(column.type):
         column = column.cast(UTC_TYPE)
     return list(column.to_pylist())
@@ -107,7 +122,7 @@ KINDS: dict[str, tuple[Any, str, str | None, timedelta, int | None]] = {
 class TestSqliteTemporalExtremeAcrossDst:
     """min and max of a timestamp source return the instant-earliest and latest original value, keeping its type.
 
-    A naive timestamp has no offset, and zero rows keep the column types.
+    A naive timestamp has no offset, a date source only pins type and values, and zero rows keep the column types.
     """
 
     @pytest.mark.parametrize("source", list(SOURCE_TYPES))

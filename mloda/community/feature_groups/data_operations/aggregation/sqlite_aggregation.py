@@ -20,7 +20,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     is_temporal_extreme,
     register_instant,
     sqlite_numeric_type,
-    timestamp_source_type,
+    temporal_source_type,
 )
 
 # Aggregation types that SQLite supports natively.
@@ -70,24 +70,24 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
                 raise unsupported_agg_type_error(spec.agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
 
         source_types = dict(zip(data.columns, data.types, strict=True))
-        # Group by core's sort key (instant for hinted timestamps); a temporal key is shown as its MIN text.
-        temporal_keys = [col for col in partition_by if timestamp_source_type(data, col) is not None]
+        # Group by core's sort key (instant for hinted dates and timestamps); a temporal key is shown as its MIN text.
+        temporal_keys = [col for col in partition_by if temporal_source_type(data, col) is not None]
         group_keys = ", ".join(data._sort_key(col) for col in partition_by)
         partition_cols = ", ".join(
             f"MIN({quote_ident(col)}) AS {quote_ident(col)}" if col in temporal_keys else quote_ident(col)
             for col in partition_by
         )
-        typed: dict[str, pa.DataType] = {col: ts for col in temporal_keys if (ts := timestamp_source_type(data, col))}
+        typed: dict[str, pa.DataType] = {col: ts for col in temporal_keys if (ts := temporal_source_type(data, col))}
         agg_parts: list[str] = []
         for spec in specs:
             source_sql = quote_ident(spec.source_col)
             agg_func = _SQLITE_AGG_FUNCS[spec.agg_type]
-            source_ts = timestamp_source_type(data, spec.source_col)
-            if source_ts is not None and is_temporal_extreme(agg_func, source_ts):
+            source_temporal = temporal_source_type(data, spec.source_col)
+            if source_temporal is not None and is_temporal_extreme(agg_func, source_temporal):
                 register_instant(data.connection)
                 if spec.mask_spec is not None:
                     source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
-                typed[spec.feature_name] = source_ts
+                typed[spec.feature_name] = source_temporal
                 agg_parts.append(f"{instant_extreme(agg_func, source_sql)} AS {quote_ident(spec.feature_name)}")
                 continue
             if spec.mask_spec is not None:

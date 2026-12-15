@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 import pyarrow as pa
@@ -94,6 +94,20 @@ class TestSqliteAggregation(CapabilityHookTestMixin, SqliteTestMixin, Aggregatio
             datetime(2024, 11, 3, 5, 30, tzinfo=timezone.utc): 101,
             datetime(2024, 11, 3, 6, 10, tzinfo=timezone.utc): 10,
         }
+
+    def test_group_by_date_key_keeps_the_date_type(self) -> None:
+        """A date32 key comes back typed date32; same-day rows merge and a NULL key is its own group."""
+        data = sqlite_raw_text_relation(
+            {
+                "k": (pa.date32(), ["2024-11-03", "2024-11-04", "2024-11-03", None]),
+                "v": (pa.int64(), [1, 10, 100, 1000]),
+            }
+        )
+        result = calculate_with(self.implementation_class(), data, make_feature_set("v__sum_agg", ["k"]))
+        assert result.types[result.columns.index("k")] == pa.date32()
+        table = result.to_arrow_table()
+        sums = dict(zip(table.column("k").to_pylist(), table.column("v__sum_agg").to_pylist()))
+        assert sums == {date(2024, 11, 3): 101, date(2024, 11, 4): 10, None: 1000}
 
     @pytest.mark.parametrize(
         ("shape", "feature", "keys", "expected"),

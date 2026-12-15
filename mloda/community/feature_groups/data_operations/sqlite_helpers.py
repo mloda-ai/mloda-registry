@@ -41,8 +41,8 @@ def register_instant(connection: Any) -> None:
 
 
 def is_temporal_extreme(agg_func: str, source_type: pa.DataType) -> bool:
-    """True for MIN/MAX of a timestamp source: text order is not instant order, so the value is encoded."""
-    return agg_func in ("MIN", "MAX") and pa.types.is_timestamp(source_type)
+    """True for MIN/MAX of a date or timestamp source: the value is instant-encoded so the output keeps the source type."""
+    return agg_func in ("MIN", "MAX") and (pa.types.is_timestamp(source_type) or pa.types.is_date(source_type))
 
 
 def encode_instant(value_sql: str) -> str:
@@ -56,7 +56,7 @@ def decode_instant(encoded_sql: str) -> str:
 
 
 def instant_extreme(func: str, value_sql: str) -> str:
-    """SQL for the ``MIN``/``MAX`` of a timestamp text expression by instant, returning the original text."""
+    """SQL for the ``MIN``/``MAX`` of a date or timestamp text expression by instant, returning the original text."""
     return decode_instant(f"{func}({encode_instant(value_sql)})")
 
 
@@ -68,10 +68,10 @@ def hinted_types(data: SqliteRelation) -> dict[str, pa.DataType | None]:
     return dict(zip(data.columns, hints, strict=True))
 
 
-def timestamp_source_type(data: SqliteRelation, column: str) -> pa.DataType | None:
-    """The hinted timestamp type of ``column``, else ``None`` (unhinted text is never a timestamp)."""
+def temporal_source_type(data: SqliteRelation, column: str) -> pa.DataType | None:
+    """The hinted date or timestamp type of ``column``, else ``None`` (unhinted text is never temporal)."""
     hint = hinted_types(data)[column]
-    return hint if hint is not None and pa.types.is_timestamp(hint) else None
+    return hint if hint is not None and (pa.types.is_timestamp(hint) or pa.types.is_date(hint)) else None
 
 
 def window_temporal_extreme(
@@ -85,7 +85,7 @@ def window_temporal_extreme(
     order_by: Sequence[str | OrderBy] = (),
     frame: WindowFrame | None = None,
 ) -> SqliteRelation:
-    """Window ``func`` over an encoded timestamp, decode it, and keep ``keep`` plus the feature typed as the source."""
+    """Window ``func`` over an encoded date or timestamp, decode it, and keep ``keep`` plus the feature typed as the source."""
     register_instant_function(rel.connection)
     types = hinted_types(rel)
     helper = pick_helper_column_name(taken=set(rel.columns) | {feature_name})
