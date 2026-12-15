@@ -43,7 +43,7 @@ value__resample_1_day_count
 ## Semantics
 
 - **Bucket anchor.** The `time_column` is floored to its `n * unit` bucket using the same epoch-anchored fixed-frequency floor as [time bucketization](11-time-bucketization.md), so buckets align identically across backends for naive and UTC columns.
-- **Temporal inputs.** `mean` and `sum` over any temporal source (timestamp, date, time of day, duration) raise `ValueError`, and a `time_column` that is not a timestamp raises for every agg. A column with no type to read (a PythonDict column holding no value, a null-typed column) is not rejected up front.
+- **Temporal inputs.** `mean` and `sum` over any temporal source (timestamp, date, time of day, duration) raise `ValueError`, and a `time_column` that is not a timestamp raises for every agg. A null-typed `time_column` raises on the typed backends (a Pandas object column of Python datetimes raises too, convert it with `pd.to_datetime`); a PythonDict column holding no value is not rejected up front. `min` / `max` over a duration source raise on PyArrow and DuckDB (use `count`).
 - **Source equal to `time_column`.** Aggregates the floored bucket start, so `min` / `max` equal the bucket label. To aggregate raw event times, copy the time column under another name.
 - **One row per non-empty bucket.** Empty (gap) buckets are not emitted. The pandas backend groups by the floored timestamp rather than using `.resample()`, which would otherwise materialize gap rows that the group-by backends omit.
 - **Output columns.** The `partition_by` columns, the bucketed `time_column` (same name, holding the bucket start, keeping the source column's type), and the aggregated column named exactly `{col}__resample_{n}_{unit}_{agg}`. Output row order is not guaranteed.
@@ -52,7 +52,7 @@ value__resample_1_day_count
 
 The all-null `sum` cell is the one place backends disagree by default (pandas → `0.0`, PyArrow → `None`); the implementation forces every backend to the reference `None` (pandas `min_count=1`, polars `when(count > 0)` guard, DuckDB/SQL `SUM` returns `NULL` natively).
 
-The reference takes ms and us timestamps with no zone, UTC or a fixed offset; named zones and ns are not judged. Buckets follow the column's own wall clock and are labelled in the column's zone. DuckDB does the same on its recorded zone.
+The reference takes ms and us timestamps with no zone, UTC or a fixed offset; named zones and ns are not judged. A ns `time_column` buckets exactly on PyArrow, Pandas, Polars and PythonDict; DuckDB rejects it (it rounds ns to us before flooring), so cast it to microseconds. Buckets follow the column's own wall clock and are labelled in the column's zone. DuckDB does the same on its recorded zone.
 
 ---
 
@@ -60,10 +60,10 @@ The reference takes ms and us timestamps with no zone, UTC or a fixed offset; na
 
 | Backend | Mechanism |
 |---|---|
-| PyArrow | `floor_temporal` → `group_by([*partition, bucket]).aggregate(...)`. |
-| Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` and `mean` widen their source to the reference sum type, as `widen_source` does for aggregation, window and scalar; `sum` uses `min_count=1`; `min`/`max` over an object string column run on the pandas string dtype and return object; an object column mixing value types is rejected with a `ValueError`). |
+| PyArrow | `floor_temporal` → `group_by([*partition, bucket]).aggregate(...)` (rejects a null-typed `time_column` and `min` / `max` over a duration source). |
+| Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` and `mean` widen their source to the reference sum type, as `widen_source` does for aggregation, window and scalar; `sum` uses `min_count=1`; `min`/`max` over an object string column run on the pandas string dtype and return object; an object column mixing value types is rejected with a `ValueError`; a `time_column` that is not datetime64 is rejected). |
 | Polars (lazy) | floor via `dt.truncate` → `group_by(maintain_order=True)` with an all-null `sum` guard (a Float32 `mean` source widens to Float64). |
-| DuckDB | epoch-anchored floor (not the native `time_bucket` 2000-01-03 anchor) → `GROUP BY`. |
+| DuckDB | epoch-anchored floor (not the native `time_bucket` 2000-01-03 anchor) → `GROUP BY` (rejects a null-typed or ns `time_column` and `min` / `max` over an INTERVAL source). |
 | Python dict | epoch-anchored floor (shared with time bucketization) → row indices grouped by `(*partition_by, bucket_start)` in first-occurrence order, each group reduced skipping nulls. |
 | SQLite | not implemented in v1. |
 

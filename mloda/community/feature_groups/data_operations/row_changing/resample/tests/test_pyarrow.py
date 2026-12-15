@@ -28,6 +28,10 @@ class TestPyArrowResample(PyArrowTestMixin, ResampleTestBase):
         return PyArrowResample
 
     @classmethod
+    def rejects_duration_extrema(cls) -> bool:
+        return True
+
+    @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
         utc_hour = datetime(2023, 1, 1, 8, 0, tzinfo=timezone.utc)
         # Arrow groups -0.0 and +0.0 separately, creating two buckets instead of one.

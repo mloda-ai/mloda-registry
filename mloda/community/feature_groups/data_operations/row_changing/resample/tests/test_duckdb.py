@@ -33,6 +33,14 @@ class TestDuckdbResample(DuckdbTestMixin, ResampleTestBase):
         return DuckdbResample
 
     @classmethod
+    def rejects_duration_extrema(cls) -> bool:
+        return True
+
+    @classmethod
+    def rejects_nanosecond_time_column(cls) -> bool:
+        return True
+
+    @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
         divergences: dict[str, Mapping[str, list[Any]]] = dict(RESAMPLE_SORTED_BUCKET_DIVERGENCES)
         # The NaN partition is emitted before the first-seen None partition.

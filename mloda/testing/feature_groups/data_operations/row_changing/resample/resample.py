@@ -54,8 +54,9 @@ partitions ``region`` A / B)::
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -379,6 +380,26 @@ class ResampleTestBase(
         """The default plus ``min`` and ``max``, which a framework holding NaN as null returns as null for 1-day buckets."""
         divergent = super().nan_divergent_agg_types()
         return divergent | {"min", "max"} if cls.framework_nan_is_null() else divergent
+
+    @classmethod
+    def rejects_duration_extrema(cls) -> bool:
+        """True when min or max over a duration source raises a ValueError naming the column."""
+        return False
+
+    @classmethod
+    def rejects_null_typed_time_column(cls) -> bool:
+        """False when a null-typed time column computes into one null bucket instead of raising."""
+        return True
+
+    @classmethod
+    def rejects_nanosecond_time_column(cls) -> bool:
+        """True when a nanosecond time column raises a ValueError naming the column and the type."""
+        return False
+
+    @classmethod
+    def holds_nanosecond_timestamps(cls) -> bool:
+        """False when the framework cannot hold a sub-microsecond timestamp."""
+        return True
 
     # -- OutputContractTestMixin configuration ----------------------------------
 
@@ -827,6 +848,88 @@ class ResampleTestBase(
             assert "min" not in message
         else:
             assert "use min, max or count." in message
+
+    @pytest.mark.parametrize("agg", ["min", "max", "count"])
+    def test_duration_source_extrema_and_count(self, agg: str) -> None:
+        """min / max over a duration source compute or raise per backend; count computes everywhere."""
+        data = _temporal_source_data(self, ["dur"])
+        feature_name = f"dur__resample_1_hour_{agg}"
+        fs = self._resample_fs(feature_name, ["region"])
+        if agg != "count" and self.rejects_duration_extrema():
+            with pytest.raises(ValueError, match="'dur'"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
+        s = timedelta
+        expected: dict[str, dict[tuple[Any, ...], Any]] = {
+            "min": {
+                ("A", _h(8)): s(seconds=1),  # ids 0, 2, 10
+                ("A", _h(9)): s(seconds=5),  # ids 4, 6
+                ("A", _h(10)): s(seconds=9),  # id 8
+                ("B", _h(8)): s(seconds=2),  # ids 1, 3, 11
+                ("B", _h(9)): s(seconds=6),  # ids 5, 7
+                ("B", _h(10)): s(seconds=10),  # id 9
+            },
+            "max": {
+                ("A", _h(8)): s(seconds=11),
+                ("A", _h(9)): s(seconds=7),
+                ("A", _h(10)): s(seconds=9),
+                ("B", _h(8)): s(seconds=12),
+                ("B", _h(9)): s(seconds=8),
+                ("B", _h(10)): s(seconds=10),
+            },
+            "count": {
+                ("A", _h(8)): 3,
+                ("A", _h(9)): 2,
+                ("A", _h(10)): 1,
+                ("B", _h(8)): 3,
+                ("B", _h(9)): 2,
+                ("B", _h(10)): 1,
+            },
+        }
+        result = calculate_with(self.implementation_class(), data, fs)
+        actual = self._build_resample_map(result, feature_name, "ts", ["region"])
+        self._assert_map_equals(actual, expected[agg])
+
+    def test_null_typed_time_column(self) -> None:
+        """An all-null null-typed time column raises ValueError, or computes one null bucket with the full sum."""
+        pa = pytest.importorskip("pyarrow")
+        typed = TypedTestData({"ts": (DataType.INT64, [None, None, None]), "v": (DataType.INT64, [1, 2, 3])})
+        data = self.create_test_data(typed, arrow_types={"ts": pa.null()})
+        feature_name = "v__resample_1_hour_sum"
+        fs = make_feature_set(feature_name, partition_by=[], time_column="ts")
+        if self.rejects_null_typed_time_column():
+            with pytest.raises(ValueError, match="time_column 'ts' must be a timestamp"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert self.get_row_count(result) == 1
+        assert self.extract_column(result, "ts") == [None]
+        assert self.extract_column(result, feature_name) == [6]
+
+    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    def test_nanosecond_time_column(self, tz: str | None) -> None:
+        """A ns time column floors exactly (1 ns before the hour stays in the earlier bucket), or is rejected."""
+        pa = pytest.importorskip("pyarrow")
+        base_ns = 1_672_567_200 * 1_000_000_000  # 2023-01-01 10:00:00 UTC
+        hour_ns = 3_600_000_000_000
+        last = hour_ns - 1 if self.holds_nanosecond_timestamps() else hour_ns - 1000  # 10:59:59.999999(999)
+        typed = TypedTestData(
+            {"ts": (DataType.INT64, [base_ns, base_ns + last, base_ns + hour_ns]), "v": (DataType.INT64, [1, 2, 3])}
+        )
+        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
+        feature_name = "v__resample_1_hour_count"
+        fs = make_feature_set(feature_name, partition_by=[], time_column="ts")
+        if self.rejects_nanosecond_time_column():
+            with pytest.raises(ValueError, match="'ts'") as exc_info:
+                calculate_with(self.implementation_class(), data, fs)
+            assert re.search(r"(?i)timestamp(tz)?_ns", str(exc_info.value))
+            assert re.search(r"(?i)microsecond", str(exc_info.value))
+            return
+        zone = timezone.utc if tz else None
+        result = calculate_with(self.implementation_class(), data, fs)
+        actual = self._build_resample_map(result, feature_name, "ts", [])
+        expected = {(datetime(2023, 1, 1, 10, tzinfo=zone),): 2, (datetime(2023, 1, 1, 11, tzinfo=zone),): 1}
+        self._assert_map_equals(actual, expected)
 
     @pytest.mark.parametrize(
         "names, partition_by",

@@ -84,6 +84,11 @@ class PandasResample(Implementation[ResampleFeatureGroup]):
                     f"Unsupported resample agg {spec.agg!r} for Pandas; supported: {sorted(RESAMPLE_AGGS)}."
                 )
 
+        if not pd.api.types.is_datetime64_any_dtype(data[time_column].dtype):
+            raise ResampleFeatureGroup.time_column_error(
+                time_column, f"{data[time_column].dtype} (convert it with pd.to_datetime)"
+            )
+
         data = data.copy()
         # Floor the time column in place (bucket start keeps the original name).
         data[time_column] = data[time_column].dt.floor(f"{n}{FIXED_FREQ_ALIASES[unit]}")
