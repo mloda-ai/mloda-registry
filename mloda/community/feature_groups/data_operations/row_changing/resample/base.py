@@ -13,7 +13,7 @@ bucket that has rows but whose source values are ALL null still emits a row,
 with ``count = 0`` and ``mean / sum / min / max = None`` (the reference contract).
 A source column equal to ``time_column`` aggregates the bucket start.
 ``mean`` / ``sum`` over a temporal source column and a non-timestamp ``time_column`` raise ValueError.
-Backends also reject a null-typed ``time_column``, ``min`` / ``max`` over a duration (PyArrow, DuckDB) and a ns
+Typed backends also reject a null-typed ``time_column``, ``min`` / ``max`` over a duration (PyArrow, DuckDB) and a ns
 ``time_column`` (DuckDB); see the resample guide.
 
 Pattern: ``{src}__resample_{n}_{unit}_{agg}``
@@ -256,6 +256,13 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
     def time_column_error(cls, time_column: str, got: str) -> ValueError:
         """The ValueError for a ``time_column`` that is not a timestamp."""
         return ValueError(f"Resample time_column {time_column!r} must be a timestamp; got {got}.")
+
+    @classmethod
+    def duration_min_max_error(cls, agg: str, source_col: str, backend: str) -> ValueError:
+        """The ValueError for ``min`` / ``max`` over a duration source column."""
+        return ValueError(
+            f"Resample {agg!r} over duration source column {source_col!r} is not supported by {backend}; use count."
+        )
 
     @classmethod
     def resample(

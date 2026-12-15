@@ -62,7 +62,7 @@ The reference takes ms and us timestamps with no zone, UTC or a fixed offset; na
 |---|---|
 | PyArrow | `floor_temporal` → `group_by([*partition, bucket]).aggregate(...)` (rejects a null-typed `time_column` and `min` / `max` over a duration source). |
 | Pandas | `dt.floor` → `groupby([*partition, bucket], dropna=False).agg(...)` (`sum` and `mean` widen their source to the reference sum type, as `widen_source` does for aggregation, window and scalar; `sum` uses `min_count=1`; `min`/`max` over an object string column run on the pandas string dtype and return object; an object column mixing value types is rejected with a `ValueError`; a `time_column` that is not datetime64 is rejected). |
-| Polars (lazy) | floor via `dt.truncate` → `group_by(maintain_order=True)` with an all-null `sum` guard (a Float32 `mean` source widens to Float64). |
+| Polars (lazy) | floor via `dt.truncate` → `group_by(maintain_order=True)` with an all-null `sum` guard (a Float32 `mean` source widens to Float64; rejects a null-typed `time_column`). |
 | DuckDB | epoch-anchored floor (not the native `time_bucket` 2000-01-03 anchor) → `GROUP BY` (rejects a null-typed or ns `time_column` and `min` / `max` over an INTERVAL source). |
 | Python dict | epoch-anchored floor (shared with time bucketization) → row indices grouped by `(*partition_by, bucket_start)` in first-occurrence order, each group reduced skipping nulls. |
 | SQLite | not implemented in v1. |

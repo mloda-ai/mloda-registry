@@ -392,13 +392,13 @@ class ResampleTestBase(
         return True
 
     @classmethod
-    def rejects_nanosecond_time_column(cls) -> bool:
-        """True when a nanosecond time column raises a ValueError naming the column and the type."""
+    def rejects_nanosecond_time_column(cls, tz: str | None) -> bool:
+        """True when a nanosecond time column (naive or in ``tz``) raises a ValueError naming the column and the type."""
         return False
 
     @classmethod
-    def holds_nanosecond_timestamps(cls) -> bool:
-        """False when the framework cannot hold a sub-microsecond timestamp."""
+    def holds_nanosecond_timestamps(cls, tz: str | None) -> bool:
+        """False when the framework cannot hold a sub-microsecond timestamp of this tz."""
         return True
 
     # -- OutputContractTestMixin configuration ----------------------------------
@@ -912,14 +912,14 @@ class ResampleTestBase(
         pa = pytest.importorskip("pyarrow")
         base_ns = 1_672_567_200 * 1_000_000_000  # 2023-01-01 10:00:00 UTC
         hour_ns = 3_600_000_000_000
-        last = hour_ns - 1 if self.holds_nanosecond_timestamps() else hour_ns - 1000  # 10:59:59.999999(999)
+        last = hour_ns - 1 if self.holds_nanosecond_timestamps(tz) else hour_ns - 1000  # 10:59:59.999999(999)
         typed = TypedTestData(
             {"ts": (DataType.INT64, [base_ns, base_ns + last, base_ns + hour_ns]), "v": (DataType.INT64, [1, 2, 3])}
         )
         data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
         feature_name = "v__resample_1_hour_count"
         fs = make_feature_set(feature_name, partition_by=[], time_column="ts")
-        if self.rejects_nanosecond_time_column():
+        if self.rejects_nanosecond_time_column(tz):
             with pytest.raises(ValueError, match="'ts'") as exc_info:
                 calculate_with(self.implementation_class(), data, fs)
             assert re.search(r"(?i)timestamp(tz)?_ns", str(exc_info.value))

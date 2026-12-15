@@ -78,8 +78,8 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
                 )
 
         types = column_types(data)
-        time_type = types[time_column].upper()
-        if time_type == '"NULL"':
+        time_type = types[time_column].upper().strip('"')
+        if time_type == "NULL":
             raise ResampleFeatureGroup.time_column_error(time_column, "null")
         if time_type in ("TIMESTAMP_NS", "TIMESTAMPTZ_NS"):
             raise ValueError(
@@ -88,10 +88,7 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
             )
         for spec in aggs:
             if spec.agg in ("min", "max") and types[spec.source_col].upper() == "INTERVAL":
-                raise ValueError(
-                    f"Resample {spec.agg!r} over duration source column {spec.source_col!r} "
-                    "is not supported by DuckDB; use count."
-                )
+                raise ResampleFeatureGroup.duration_min_max_error(spec.agg, spec.source_col, "DuckDB")
 
         quoted_time = quote_ident(time_column)
         zone = data.time_zone(time_column)

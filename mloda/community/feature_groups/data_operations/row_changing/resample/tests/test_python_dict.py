@@ -29,7 +29,7 @@ class TestPythonDictResample(PythonDictTestMixin, ResampleTestBase):
         return False
 
     @classmethod
-    def holds_nanosecond_timestamps(cls) -> bool:
+    def holds_nanosecond_timestamps(cls, tz: str | None) -> bool:
         return False
 
 

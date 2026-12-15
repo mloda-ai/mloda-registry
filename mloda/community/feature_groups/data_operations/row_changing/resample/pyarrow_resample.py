@@ -76,10 +76,7 @@ class PyArrowResample(Implementation[ResampleFeatureGroup]):
             raise ResampleFeatureGroup.time_column_error(time_column, "null")
         for spec in aggs:
             if spec.agg in ("min", "max") and pa.types.is_duration(data.column(spec.source_col).type):
-                raise ValueError(
-                    f"Resample {spec.agg!r} over duration source column {spec.source_col!r} "
-                    "is not supported by PyArrow; use count."
-                )
+                raise ResampleFeatureGroup.duration_min_max_error(spec.agg, spec.source_col, "PyArrow")
 
         assert_temporal_timezone_supported(time_type, time_column)
 
