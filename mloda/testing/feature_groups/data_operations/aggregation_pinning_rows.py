@@ -58,14 +58,9 @@ def _utc(year: int, month: int, day: int, hour: int = 0) -> datetime:
     return datetime(year, month, day, hour, tzinfo=timezone.utc)
 
 
-def utc_instant(hour_utc: int, minute: int) -> datetime:
-    """The instant 2024-11-03 hour_utc:minute UTC, as a UTC value (what DuckDB returns for a named-zone column)."""
-    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc)
-
-
 def ny_instant(hour_utc: int, minute: int) -> datetime:
     """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
-    return utc_instant(hour_utc, minute).astimezone(ZoneInfo("America/New_York"))
+    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(ZoneInfo("America/New_York"))
 
 
 _EDT_150 = ny_instant(5, 50)  # 01:50 EDT, 05:50Z
@@ -436,6 +431,17 @@ def _instant_rows(kind: str) -> tuple[PinningRow, ...]:
                     feature=f(agg),
                     inputs={"g": (_S, ("a", "a")), "o": (_TS, _FLIP_PAIR), "v": (_I, (10, 20))},
                     expected={f(agg): (_I, (value, value))},
+                    context=_BY_G_ORDER_O,
+                )
+            )
+        # the named zone of the source value is kept: by o the rows run _EDT_150 then _EST_110
+        for agg, zoned_value in (("first", _EDT_150), ("last", _EST_110)):
+            rows.append(
+                PinningRow(
+                    case="instant",
+                    feature=f"v__{agg}_window",
+                    inputs={"g": (_S, ("a", "a")), "o": (_I, (2, 1)), "v": (_TS, (_EST_110, _EDT_150))},
+                    expected={f"v__{agg}_window": (_TS, (zoned_value, zoned_value))},
                     context=_BY_G_ORDER_O,
                 )
             )

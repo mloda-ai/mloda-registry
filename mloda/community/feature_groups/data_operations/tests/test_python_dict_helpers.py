@@ -407,3 +407,27 @@ class TestInstantValues:
         naive = datetime(2024, 11, 3, 1, 20)
         assert instant_key(naive) == naive
         assert group_key_value(naive) == naive
+
+    def test_aware_pandas_timestamp_with_nanoseconds_keeps_instant_order(self) -> None:
+        pd = pytest.importorskip("pandas")
+        # 05:50Z plus 1 ns is before 06:10Z though its wall clock (01:50) is the later one
+        ns = pd.Timestamp("2024-11-03 05:50:00.000000001", tz="UTC").tz_convert("America/New_York")
+        for key in (nulls_last_sort_key, partition_sort_key):
+            assert sorted([_EST_110, ns], key=key) == [ns, _EST_110]
+        assert values_equal(ns, ns.tz_convert("UTC").floor("us")) is False
+        assert values_equal(ns, ns) is True
+        assert order_values_equal(ns, ns) is True
+        assert values_equal(ns, _EST_110) is False
+        assert order_values_equal(ns, _EST_110) is False
+        assert group_key_value(ns) == group_key_value(ns)
+
+    @pytest.mark.parametrize("equal", [values_equal, order_values_equal])
+    def test_nat_next_to_an_aware_datetime_is_unequal(self, equal: Any) -> None:
+        pd = pytest.importorskip("pandas")
+        assert equal(pd.NaT, _EDT_150) is False
+        assert equal(_EDT_150, pd.NaT) is False
+
+    @pytest.mark.parametrize("equal", [values_equal, order_values_equal])
+    def test_nat_equals_nat(self, equal: Any) -> None:
+        pd = pytest.importorskip("pandas")
+        assert equal(pd.NaT, pd.NaT) is True

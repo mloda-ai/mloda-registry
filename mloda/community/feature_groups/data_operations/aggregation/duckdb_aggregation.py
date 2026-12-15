@@ -11,7 +11,7 @@ from mloda.community.feature_groups.data_operations.aggregation.base import (
     AggregationFeatureGroup,
     AggregationSpec,
 )
-from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_agg_sql
+from mloda.community.feature_groups.data_operations.duckdb_helpers import keep_source_zone, nan_policy_agg_sql
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 
@@ -53,6 +53,7 @@ class DuckdbAggregation(Implementation[AggregationFeatureGroup]):
             if spec.agg_type not in _DUCKDB_AGG_FUNCS:
                 raise unsupported_agg_type_error(spec.agg_type, _DUCKDB_AGG_FUNCS.keys(), framework="DuckDB")
 
+        source = data
         partition_cols = ", ".join(quote_ident(col) for col in partition_by)
 
         # mode/first/last need input order, which DuckDB 2 only guarantees via a row tag.
@@ -86,6 +87,9 @@ class DuckdbAggregation(Implementation[AggregationFeatureGroup]):
         if partition_cols:
             select_expr = f"{partition_cols}, {select_expr}"
         rel: DuckdbRelation = data.aggregate(select_expr, partition_cols)
+        for spec in specs:
+            if spec.agg_type in ("min", "max", "mode", "first", "last"):
+                rel = keep_source_zone(rel, source, spec.source_col, spec.feature_name)
         if partition_cols:
             rel = rel.order(partition_cols)
         return rel

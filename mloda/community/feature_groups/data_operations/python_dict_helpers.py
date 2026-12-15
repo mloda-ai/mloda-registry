@@ -10,7 +10,7 @@ import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from mloda.provider import instant_micros
+from mloda.provider import elapsed
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 
@@ -39,10 +39,23 @@ def is_null_like(value: Any) -> bool:
     return value is None or is_nan(value)
 
 
+def gap(cur: Any, prev: Any) -> Any:
+    """``cur - prev``, by instant when both are aware datetimes, plain subtraction otherwise."""
+    if (
+        isinstance(cur, datetime)
+        and isinstance(prev, datetime)
+        and cur.utcoffset() is not None
+        and prev.utcoffset() is not None
+    ):
+        return elapsed(cur, prev)
+    return cur - prev
+
+
 def instant_key(value: Any) -> Any:
-    """An aware datetime as its UTC microsecond instant (same-zone aware values compare by wall time); else unchanged."""
-    if isinstance(value, datetime) and value.utcoffset() is not None:
-        return instant_micros(value)
+    """An aware datetime as its UTC datetime (nanoseconds kept); else unchanged."""
+    # Deliberately duplicated: the reference must not import the code it judges.
+    if isinstance(value, datetime) and value == value and value.utcoffset() is not None:
+        return value.astimezone(timezone.utc)
     return value
 
 

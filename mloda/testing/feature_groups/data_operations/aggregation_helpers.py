@@ -9,11 +9,11 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
-from mloda.provider import instant_micros
+from mloda.provider import elapsed
 from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.helpers import masked_column
@@ -53,10 +53,23 @@ def _is_nan(v: Any) -> bool:
     return isinstance(v, float) and math.isnan(v)
 
 
+def gap(cur: Any, prev: Any) -> Any:
+    """``cur - prev``, by instant when both are aware datetimes, plain subtraction otherwise."""
+    if (
+        isinstance(cur, datetime)
+        and isinstance(prev, datetime)
+        and cur.utcoffset() is not None
+        and prev.utcoffset() is not None
+    ):
+        return elapsed(cur, prev)
+    return cur - prev
+
+
 def instant_key(v: Any) -> Any:
-    """An aware datetime as its UTC microsecond instant (same-zone aware values compare by wall time); else unchanged."""
-    if isinstance(v, datetime) and v.utcoffset() is not None:
-        return instant_micros(v)
+    """An aware datetime as its UTC datetime (nanoseconds kept); else unchanged."""
+    # Deliberately duplicated: the reference must not import the code it judges.
+    if isinstance(v, datetime) and v == v and v.utcoffset() is not None:
+        return v.astimezone(timezone.utc)
     return v
 
 

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pytest
 from mloda.user import DataType
 
 from mloda.community.feature_groups.data_operations.row_preserving.offset.python_dict_offset import (
@@ -41,6 +42,20 @@ class TestPythonDictOffset(PythonDictTestMixin, OffsetTestBase):
         fs = make_feature_set("val__diff_1_offset", ["grp"], "ord")
         result = calculate_with(PythonDictOffset, typed.to_python_dict(), fs)
         assert extract_column(result, "val__diff_1_offset") == [None, timedelta(minutes=20)]
+
+    def test_diff_of_naive_pandas_timestamps_keeps_the_pandas_timedelta(self) -> None:
+        pd = pytest.importorskip("pandas")
+        data: dict[str, list[Any]] = {
+            "grp": ["a", "a"],
+            "ord": [1, 2],
+            "val": [pd.Timestamp("2024-01-01 10:00:00"), pd.Timestamp("2024-01-01 10:00:30")],
+        }
+        fs = make_feature_set("val__diff_1_offset", ["grp"], "ord")
+        result = calculate_with(PythonDictOffset, data, fs)
+        col = extract_column(result, "val__diff_1_offset")
+        assert col[0] is None
+        assert type(col[1]) is pd.Timedelta
+        assert col[1] == pd.Timedelta(seconds=30)
 
 
 class TestPythonDictOffsetNanPartitionKeyGrouping:

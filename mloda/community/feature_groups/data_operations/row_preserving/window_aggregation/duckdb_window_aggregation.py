@@ -7,7 +7,11 @@ from typing import Any
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, Unbounded, WindowFrame, quote_ident
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_window, with_input_position
+from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    keep_source_zone,
+    nan_policy_window,
+    with_input_position,
+)
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
@@ -36,6 +40,9 @@ _DUCKDB_AGG_FUNCS: dict[str, str] = {
 }
 
 
+_SOURCE_VALUE_AGGS = ("min", "max", "mode", "first", "last")
+
+
 class DuckdbWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
     feature_group = WindowAggregationFeatureGroup
     compute_framework = DuckDBFramework
@@ -52,6 +59,22 @@ class DuckdbWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
 
     @classmethod
     def _compute_window(
+        cls,
+        data: DuckdbRelation,
+        feature_name: str,
+        source_col: str,
+        partition_by: list[str],
+        agg_type: str,
+        order_by: str | None = None,
+        mask_spec: list[tuple[str, str, Any]] | None = None,
+    ) -> DuckdbRelation:
+        result = cls._window(data, feature_name, source_col, partition_by, agg_type, order_by, mask_spec)
+        if agg_type in _SOURCE_VALUE_AGGS:
+            result = keep_source_zone(result, data, source_col, feature_name)
+        return result
+
+    @classmethod
+    def _window(
         cls,
         data: DuckdbRelation,
         feature_name: str,

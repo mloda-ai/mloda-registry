@@ -7,16 +7,15 @@ then scatters results back to original row position.
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation, elapsed
+from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.python_dict import (
     PythonDictFramework,
     row_count,
 )
 
-from mloda.community.feature_groups.data_operations.python_dict_helpers import group_key_value, partition_sort_key
+from mloda.community.feature_groups.data_operations.python_dict_helpers import gap, group_key_value, partition_sort_key
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     OffsetFeatureGroup,
 )
@@ -96,7 +95,7 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
                 curr = vals[pos]
                 if pos >= offset_n and curr is not None and vals[pos - offset_n] is not None:
                     prev = vals[pos - offset_n]
-                    diff = elapsed(curr, prev) if isinstance(curr, datetime) else curr - prev
+                    diff = gap(curr, prev)
                     if isinstance(diff, int) and not -(2**63) <= diff <= 2**63 - 1:
                         raise ValueError(
                             f"Integer result {diff} of feature {feature_name!r} is outside the int64 range "

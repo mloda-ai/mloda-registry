@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 from mloda.user import DataType
 
-from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import ny_instant
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import _EDT_120, _EDT_150, _EST_110, _EST_120
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
 
 NAN = float("nan")
@@ -36,10 +36,6 @@ _S = DataType.STRING
 _B = DataType.BOOLEAN
 _TS = DataType.TIMESTAMP_MICROS_TZ
 _CTX = {"partition_by": ["p"], "order_by": "o"}
-_EDT_150 = ny_instant(5, 50)  # 01:50 EDT, 05:50Z
-_EDT_120 = ny_instant(5, 20)  # 01:20 EDT, 05:20Z
-_EST_120 = ny_instant(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
-_EST_110 = ny_instant(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
 
 RANK_PINNING = PinningTable(
     operation="rank",

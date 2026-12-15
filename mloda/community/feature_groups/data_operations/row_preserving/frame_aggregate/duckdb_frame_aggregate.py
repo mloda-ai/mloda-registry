@@ -18,6 +18,7 @@ from mloda.user.duckdb import (
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     instant_sql,
+    keep_source_zone,
     nan_policy_agg_sql,
     nan_policy_window,
     preserve_row_order,
@@ -68,6 +69,38 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
 
     @classmethod
     def _compute_frame(
+        cls,
+        data: DuckdbRelation,
+        feature_name: str,
+        source_col: str,
+        partition_by: list[str],
+        order_by: str,
+        agg_type: str,
+        frame_type: str,
+        frame_size: int | None = None,
+        frame_unit: str | None = None,
+        mask_spec: list[tuple[str, str, Any]] | None = None,
+        time_rule: TimeRule = DEFAULT_TIME_RULE,
+    ) -> DuckdbRelation:
+        result = cls._frame(
+            data,
+            feature_name,
+            source_col,
+            partition_by,
+            order_by,
+            agg_type,
+            frame_type,
+            frame_size,
+            frame_unit,
+            mask_spec,
+            time_rule,
+        )
+        if agg_type in ("min", "max"):
+            result = keep_source_zone(result, data, source_col, feature_name)
+        return result
+
+    @classmethod
+    def _frame(
         cls,
         data: DuckdbRelation,
         feature_name: str,

@@ -1108,35 +1108,6 @@ regression_test:
 - **How**: The record excuses the `sum` output columns of the pinned type check only.
 - **Regression signal**: `test_mixin_pinned_row` fails if another output column changes type, and `test_mixin_pinned_type_divergences_excuse_a_column` fails once pandas keeps the type and the record excuses nothing.
 
-### DuckDB returns min, max and mode of a named-zone timestamp column in UTC
-
-<!-- machine-checked
-operation: aggregation, window_aggregation, scalar_aggregate, frame_aggregate
-framework: duckdb
-condition: min, max and mode of a TIMESTAMPTZ column come back in UTC at the same instant, while the reference keeps the source value with its named zone
-mitigation_location:
-- mloda/community/feature_groups/data_operations/aggregation/duckdb_aggregation.py
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/duckdb_window_aggregation.py
-- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/duckdb_scalar_aggregate.py
-- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/duckdb_frame_aggregate.py
-regression_test:
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[285-instant-v__min_agg]
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[286-instant-v__max_agg]
-- mloda/community/feature_groups/data_operations/aggregation/tests/test_duckdb.py::TestDuckdbAggregation::test_mixin_pinned_row[288-instant-v__mode_agg]
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_duckdb.py::TestDuckdbWindowAggregation::test_mixin_pinned_row[277-instant-v__min_window]
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_duckdb.py::TestDuckdbWindowAggregation::test_mixin_pinned_row[278-instant-v__max_window]
-- mloda/community/feature_groups/data_operations/row_preserving/window_aggregation/tests/test_duckdb.py::TestDuckdbWindowAggregation::test_mixin_pinned_row[280-instant-v__mode_window]
-- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_duckdb.py::TestDuckdbScalarAggregate::test_mixin_pinned_row[202-instant-v__min_scalar]
-- mloda/community/feature_groups/data_operations/row_preserving/scalar_aggregate/tests/test_duckdb.py::TestDuckdbScalarAggregate::test_mixin_pinned_row[203-instant-v__max_scalar]
-- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_duckdb.py::TestDuckdbFrameAggregate::test_mixin_pinned_row[386-instant-value__min_rolling_2]
-- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_duckdb.py::TestDuckdbFrameAggregate::test_mixin_pinned_row[387-instant-value__max_rolling_2]
--->
-
-- **Operations**: `aggregation` (`min`, `max`, `mode`), `window_aggregation` (`min`, `max`, `mode`), `scalar_aggregate` (`min`, `max`) and `frame_aggregate` (rolling `min`, `max`), over a named-zone timestamp column.
-- **Native behavior**: DuckDB stores `TIMESTAMPTZ` as a UTC instant and returns it in UTC, so the value is the right instant but loses its named zone. The reference returns the source value.
-- **Mitigation kind**: Accepted divergence. The instant is correct, including in the repeated hour of a DST fall-back.
-- **Regression signal**: each twin's `test_mixin_pinned_row` pins the UTC values.
-
 ---
 
 ## Declared divergence records
