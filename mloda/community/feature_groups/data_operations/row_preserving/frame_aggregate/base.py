@@ -95,7 +95,7 @@ _TIME_UNITS = set(TimeRule.UNITS)
 
 def _elapsed_days(unit: str) -> int:
     seconds = TimeRule(calendar_units="fixed_length").fixed_count(1, unit, None, TimeUnit.SECOND)
-    assert seconds is not None
+    assert seconds is not None  # a fixed_length rule always gives a count, never None
     return seconds // 86_400
 
 

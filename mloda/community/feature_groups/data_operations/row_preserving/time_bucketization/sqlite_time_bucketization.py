@@ -76,8 +76,11 @@ _SQLITE_TIMESTAMP_AFFINITIES: frozenset[str] = frozenset({"TEXT", "DATETIME", "T
 _TIMESTAMP_STORAGE_CLASSES: frozenset[str] = frozenset({"text"})
 
 
-_MICROS = MICROS_PER_SECOND
-_FIXED_UNIT_MICROS: dict[str, int] = {"minute": 60 * _MICROS, "hour": 3600 * _MICROS, "day": 86400 * _MICROS}
+_FIXED_UNIT_MICROS: dict[str, int] = {
+    "minute": 60 * MICROS_PER_SECOND,
+    "hour": 3600 * MICROS_PER_SECOND,
+    "day": 86400 * MICROS_PER_SECOND,
+}
 
 
 def _wall_micros_expr(wall: str) -> str:
@@ -88,12 +91,12 @@ def _wall_micros_expr(wall: str) -> str:
         f"CASE WHEN substr({wall}, 20, 1) = '.' "
         f"THEN cast(substr(substr({wall}, 21) || '000000', 1, 6) as integer) ELSE 0 END"
     )
-    return f"({secs} * {_MICROS} + {frac})"
+    return f"({secs} * {MICROS_PER_SECOND} + {frac})"
 
 
 def _micros_to_text(micros: str) -> str:
     """``YYYY-MM-DD HH:MM:SS`` text for boundary microseconds (whole minutes, so exact)."""
-    return f"datetime(({micros}) / {_MICROS}, 'unixepoch')"
+    return f"datetime(({micros}) / {MICROS_PER_SECOND}, 'unixepoch')"
 
 
 def _fixed_expr(wall: str, op: str, n: int, unit: str) -> str:
@@ -140,8 +143,8 @@ def _calendar_expr(wall: str, op: str, unit: str) -> str:
         return f"CASE WHEN {wall} IS NULL THEN NULL ELSE {upper} END"
     floor_secs = f"cast(strftime('%s', {floor}) as integer)"
     upper_secs = f"cast(strftime('%s', {upper}) as integer)"
-    offset_micros = f"({_wall_micros_expr(wall)} - {floor_secs} * {_MICROS})"
-    width_micros = f"(({upper_secs} - {floor_secs}) * {_MICROS})"
+    offset_micros = f"({_wall_micros_expr(wall)} - {floor_secs} * {MICROS_PER_SECOND})"
+    width_micros = f"(({upper_secs} - {floor_secs}) * {MICROS_PER_SECOND})"
     return (
         f"CASE WHEN {wall} IS NULL THEN NULL WHEN 2 * {offset_micros} >= {width_micros} THEN {upper} ELSE {floor} END"
     )

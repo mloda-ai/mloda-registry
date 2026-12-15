@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 
 from mloda.provider import (
     DEFAULT_TIME_RULE,
+    EPOCH_WALL,
     MICROS_PER_SECOND,
     TimeValueError,
     localize,
-    wall_from_micros,
     wall_micros,
     zone_info,
 )
@@ -73,7 +73,7 @@ def _bounds(wall: datetime, n: int, unit: str) -> tuple[datetime, datetime]:
     """The floor and the next boundary of the bucket holding ``wall``."""
     if unit in _UNIT_MICROS:
         width = n * _UNIT_MICROS[unit]
-        floor = wall_from_micros(bucket_index(wall_micros(wall), width) * width)
+        floor = EPOCH_WALL + timedelta(microseconds=bucket_index(wall_micros(wall), width) * width)
         return floor, floor + timedelta(microseconds=width)
     if unit == "week":
         floor = wall.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=wall.weekday())
