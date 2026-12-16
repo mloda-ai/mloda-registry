@@ -141,6 +141,8 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             if pd.api.types.is_datetime64_any_dtype(data[source_col])
             else "timedelta"
             if pd.api.types.is_timedelta64_dtype(data[source_col])
+            else "date"
+            if data[source_col].dtype == object and pd.api.types.infer_dtype(data[source_col], skipna=True) == "date"
             else None
         )
         if agg_type != "count" and source_kind is not None:
