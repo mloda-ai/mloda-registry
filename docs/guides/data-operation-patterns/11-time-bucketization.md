@@ -86,7 +86,7 @@ Bucket math runs on the column's own wall clock and PyArrow, Pandas and Polars r
 
 ### DST boundaries
 
-Every backend except SQLite (which rejects non-UTC zones up front) resolves each wall-grid boundary like core's `localize` with the default rule: a gap moves forward by the gap length, and a repeated wall time keeps the value's offset (the earlier instant when the value's offset is neither). Time bucketization takes no `time_rule` option; boundaries always use core's default rule, and core's elapsed-hours rule governs shifts, not bucket grids. Consequences:
+Every backend except SQLite (which rejects non-UTC zones) resolves each wall-grid boundary like core's `localize` with its default rule: a gap moves forward by the gap length, and a repeated wall time keeps the value's offset (the earlier instant if neither matches). There is no `time_rule` option. Consequences:
 
 - In a repeated hour the first-pass bucket runs 01:00-04:00 to 02:00-05:00 (two elapsed hours), so it overlaps the second-pass bucket.
 - A bucket that starts inside a gap can floor after the value: New York 2023-03-12 03:20 floors to 03:40 under 70 minute buckets, and round returns that floor.

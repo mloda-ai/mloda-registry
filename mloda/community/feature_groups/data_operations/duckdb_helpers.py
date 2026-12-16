@@ -92,11 +92,7 @@ def wall_clock_sql(quoted: str, zone: str) -> str:
 
 
 def localize_candidates(zone: str, wall: str) -> tuple[str, str, str, str, str, str]:
-    """Core's ``localize`` candidates for a wall time: (before, after, before_valid, after_valid, before_off, after_off).
-
-    Each candidate is the wall time minus the offset in effect a day before or after it, read as UTC;
-    it is valid when the zone maps it back to the wall time.
-    """
+    """Core's ``localize`` candidates for a wall time: (before, after, before_valid, after_valid, before_off, after_off)."""
     z = zone_literal(zone)
     guess = f"timezone('UTC', {wall})"
     day = "INTERVAL '86400' SECOND"

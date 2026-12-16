@@ -41,11 +41,7 @@ def is_named_zone(dtype: pl.DataType) -> bool:
 
 
 def localize_wall(wall: pl.Expr, source: pl.Expr, zone: str, time_unit: str) -> pl.Expr:
-    """Instants of naive ``wall`` times in ``zone``, as core's ``localize`` with the default rule.
-
-    A gap moves forward by its length; a repeated wall time keeps the offset of the matching ``source`` value,
-    the earlier instant when that offset is neither. The result is a Datetime of ``time_unit`` in ``zone``.
-    """
+    """Instants of naive ``wall`` times in ``zone``, as core's ``localize`` with the default rule."""
     day = pl.duration(days=1)
 
     def zoned(naive_utc: pl.Expr) -> pl.Expr:

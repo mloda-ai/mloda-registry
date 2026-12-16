@@ -37,11 +37,7 @@ def is_named_zone(arrow_type: pa.DataType) -> bool:
 
 
 def localize_wall(wall: pa.Array | pa.ChunkedArray, source: pa.Array | pa.ChunkedArray) -> pa.Array | pa.ChunkedArray:
-    """Instants of naive wall times in the zone of ``source``, as core's ``localize`` with the default rule.
-
-    A gap moves forward by its length; a repeated wall time keeps the offset of the matching ``source`` value,
-    the earlier instant when that offset is neither. The result has the type of ``source``.
-    """
+    """Instants of naive wall times in the zone of ``source``, as core's ``localize`` with the default rule."""
     unit = source.type.unit
     day = pa.scalar(86400 * _UNIT_PER_SECOND[unit], pa.duration(unit))
     as_int = pa.int64()

@@ -27,11 +27,7 @@ def is_named_zone(tz: Any) -> bool:
 
 
 def localize_wall(wall: pd.Series, source: pd.Series) -> pd.Series:
-    """Instants of naive ``wall`` times in the zone of ``source``, as core's ``localize`` with the default rule.
-
-    A gap moves forward by its length; a repeated wall time keeps the offset of the matching ``source`` value,
-    the earlier instant when that offset is neither. The result has the dtype of ``source``.
-    """
+    """Instants of naive ``wall`` times in the zone of ``source``, as core's ``localize`` with the default rule."""
     tz = source.dt.tz
     day = pd.Timedelta(days=1).as_unit(source.dt.unit)
 
