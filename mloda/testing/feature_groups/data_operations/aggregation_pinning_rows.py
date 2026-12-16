@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -30,6 +30,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "time_window": "A time frame holds the rows up to the current one whose stamp is after the window start.",
         "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
         "sweep": "Every accepted aggregation over every source type keeps its declared output type (generated rows).",
+        "date": "min and max of a date column pick the earliest and latest day, skip None and keep the date type.",
         "precision": "An integer sum stays exact above 2**53.",
         "instant": "Aware timestamps compare, sort, group and count by instant: the repeated hour of a fall-back is two values.",
     }
@@ -485,6 +486,47 @@ FRAME_INSTANT_ROWS = (
     ),
 )
 
+
+_D3, _D0, _D4 = date(2024, 11, 3), date(1969, 12, 31), date(2024, 11, 4)
+_DATE_V = (DataType.DATE, (_D3, None, _D0, _D4))
+_DATE_FRAMES = (
+    ("v__expanding_min", "int", (_D3, _D3, _D0, _D0)),
+    ("v__expanding_max", "int", (_D3, _D3, _D3, _D4)),
+    ("v__min_rolling_2", "int", (_D3, _D3, _D0, _D0)),
+    ("v__max_rolling_2", "int", (_D3, _D3, _D0, _D4)),
+    ("v__min_2_day_window", "time", (_D3, _D3, _D0, _D0)),
+    ("v__max_2_day_window", "time", (_D3, _D3, _D0, _D4)),
+)
+
+
+def _date_rows(kind: str) -> Iterator[PinningRow]:
+    """Date min and max rows of one table kind: agg, window or scalar (per agg), or frame (per frame feature)."""
+    group = (_S, ("a",) * 4)
+    if kind == "frame":
+        for feature, order, days in _DATE_FRAMES:
+            stamps = (_TS, tuple(_utc(2023, 1, i) for i in range(1, 5))) if order == "time" else (_I, (0, 1, 2, 3))
+            yield PinningRow(
+                case="date",
+                feature=feature,
+                inputs={"g": group, "o": stamps, "v": _DATE_V},
+                expected={feature: (DataType.DATE, days)},
+                context=_BY_G_ORDER_O,
+            )
+        return
+    for agg, day in (("min", _D0), ("max", _D4)):
+        feature = f"v__{agg}_{kind}"
+        grouped = kind != "scalar"
+        yield PinningRow(
+            case="date",
+            feature=feature,
+            inputs={"g": group, "v": _DATE_V} if grouped else {"v": _DATE_V},
+            expected={
+                **({"g": (_S, ("a",))} if kind == "agg" else {}),
+                feature: (DataType.DATE, (day,) if kind == "agg" else (day,) * 4),
+            },
+            context=_BY_G if grouped else {},
+        )
+
 AGGREGATION_PINNING = PinningTable(
     operation="aggregation",
     rules=AGGREGATION_RULES,
@@ -654,6 +696,7 @@ AGGREGATION_PINNING = PinningTable(
             context={"partition_by": ["g"], "mask": ("c", "equal", "X")},
         ),
         *AGGREGATION_MASKED_TYPE_ROWS,
+        *_date_rows("agg"),
         *_aggregation_sweep(),
         *AGGREGATION_INSTANT_ROWS,
     ),
@@ -780,6 +823,7 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
             context=_BY_G,
         ),
         *WINDOW_MASKED_TYPE_ROWS,
+        *_date_rows("window"),
         *_window_sweep(),
         *WINDOW_INSTANT_ROWS,
     ),
@@ -919,6 +963,7 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             expected={"v__cumsum": (_I, (2**53, 2**53 + 1))},
             context=_BY_G_ORDER_O,
         ),
+        *_date_rows("frame"),
         *_frame_sweep(),
         *FRAME_INSTANT_ROWS,
     ),
@@ -988,6 +1033,7 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
         ),
         *SCALAR_MASKED_TYPE_ROWS,
         SCALAR_FULLY_MASKED_ROW,
+        *_date_rows("scalar"),
         *_scalar_sweep(),
         *SCALAR_INSTANT_ROWS,
     ),
