@@ -80,7 +80,16 @@ class TestSqliteOffset(SqliteTestMixin, OffsetTestBase):
         with pytest.raises(ValueError, match=r"'v' must be numeric"):
             calculate_with(self.implementation_class(), data, fs)
 
-    def test_lag_over_timestamp_passes_stamps_through(self) -> None:
+    @pytest.mark.parametrize(
+        ("op", "expected"),
+        [
+            pytest.param("lag_1", [None, 0], id="lag_1"),
+            pytest.param("lead_1", [1, None], id="lead_1"),
+            pytest.param("first_value", [0, 0], id="first_value"),
+            pytest.param("last_value", [1, 1], id="last_value"),
+        ],
+    )
+    def test_ungated_offsets_pass_timestamps_through(self, op: str, expected: list[int | None]) -> None:
         stamps = [datetime(2024, 1, 1, 10, 0, tzinfo=timezone.utc), datetime(2024, 1, 1, 10, 20, tzinfo=timezone.utc)]
         table = TypedTestData(
             {
@@ -90,10 +99,10 @@ class TestSqliteOffset(SqliteTestMixin, OffsetTestBase):
             }
         )
         data = self.create_test_data(table)
-        fs = make_feature_set("v__lag_1_offset", ["region"], "k")
+        fs = make_feature_set(f"v__{op}_offset", ["region"], "k")
         result = calculate_with(self.implementation_class(), data, fs)
 
-        assert self.extract_column(result, "v__lag_1_offset") == [None, stamps[0]]
+        assert self.extract_column(result, f"v__{op}_offset") == [None if i is None else stamps[i] for i in expected]
 
 
 class TestSqliteOffsetViewInput(SqliteViewTestMixin, TestSqliteOffset):
