@@ -313,33 +313,42 @@ class SessionizationTestBase(
         assert normalized == EXPECTED_SESSION_30_MINUTE, f"per-partition mismatch: {normalized!r}"
         assert normalized != EXPECTED_SESSION_30_MINUTE_WHOLE, "sessionization bled across partitions"
 
-    def test_non_microsecond_resolution_timestamps(self) -> None:
-        """Second-resolution (``timestamp("s")``) timestamps must sessionize correctly.
+    @classmethod
+    def rejects_sub_microsecond_order(cls, tz: str | None) -> bool:
+        """True when a sub-microsecond order column of this tz raises a ValueError naming microseconds."""
+        return False
 
-        A single user / whole-table stream of three rows at 10:00:00, 10:00:30,
-        10:02:00 (gaps 30s then 90s) under a 60s threshold yields ``[0, 0, 1]``
-        (30s <= 60 same session, 90s > 60 new session). Backends that hardcode a
-        microsecond gap unit collapse a second-resolution column to all-zero.
+    @pytest.mark.parametrize(
+        ("unit", "tz"),
+        [("s", "UTC"), ("ns", None), ("ns", "UTC")],
+        ids=["s_utc", "ns_naive", "ns_utc"],
+    )
+    def test_non_microsecond_resolution_timestamps(self, unit: str, tz: str | None) -> None:
+        """The gap is compared at the column resolution: a gap of one threshold stays, one tick more splits.
+
+        Three rows at 0, T and 2T + tick (tick is one unit of the resolution) under a threshold T of one
+        minute yield ``[0, 0, 1]``. A backend that truncates the column to microseconds, or hardcodes a
+        microsecond gap unit, collapses the ids.
         """
         require_pyarrow()
         import pyarrow as pa
 
+        per_second = {"s": 1, "ns": 1_000_000_000}[unit]
+        tick = 1 if unit == "s" or self.holds_sub_microsecond_timestamps(tz) else 1000
+        base = 1_672_567_200 * per_second  # 2023-01-01 10:00:00 UTC
+        minute = 60 * per_second
         typed = TypedTestData(
             {
                 "user": (DataType.STRING, ["A", "A", "A"]),
-                "ts": (
-                    DataType.TIMESTAMP_MICROS_TZ,
-                    [
-                        datetime(2023, 1, 1, 10, 0, 0, tzinfo=_U),
-                        datetime(2023, 1, 1, 10, 0, 30, tzinfo=_U),
-                        datetime(2023, 1, 1, 10, 2, 0, tzinfo=_U),
-                    ],
-                ),
+                "ts": (DataType.INT64, [base, base + minute, base + 2 * minute + tick]),
             }
         )
-        # second-resolution unit is the point of the test; DataType only declares microseconds
-        data = self.create_test_data(typed, {"ts": pa.timestamp("s", tz="UTC")})
+        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp(unit, tz=tz)})
         fs = make_feature_set("ts__sessionize_1_minute", partition_by=[], order_by="ts")
+        if unit == "ns" and self.rejects_sub_microsecond_order(tz):
+            with pytest.raises(ValueError, match=r"(?i)microsecond"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
         result = calculate_with(self.implementation_class(), data, fs)
         col = self.extract_column(result, "ts__sessionize_1_minute")
         assert_values_with_nulls(col, [0, 0, 1], cast=int)

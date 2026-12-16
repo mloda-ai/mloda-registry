@@ -280,6 +280,11 @@ class DuckdbTestMixin(AdapterTestMixin):
 
     adapter_class = _SharedDuckDBAdapter
 
+    @classmethod
+    def holds_sub_microsecond_timestamps(cls, tz: str | None) -> bool:
+        # DuckDB 1.x stores an aware ns column as microseconds.
+        return not (tz is not None and duckdb_below_2())
+
     def get_expected_type(self) -> Any:
         from mloda.user.duckdb import DuckdbRelation
 
@@ -294,6 +299,10 @@ class SqliteTestMixin(AdapterTestMixin):
     @classmethod
     def booleans_as_integers(cls) -> bool:
         return True
+
+    @classmethod
+    def holds_sub_microsecond_timestamps(cls, tz: str | None) -> bool:
+        return False
 
     def extract_column(self, result: Any, column_name: str) -> list[Any]:
         return [_maybe_parse_iso_datetime(v) for v in self.adapter.column_values(result, column_name)]

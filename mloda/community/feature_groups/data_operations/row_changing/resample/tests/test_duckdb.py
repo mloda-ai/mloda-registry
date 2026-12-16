@@ -42,11 +42,6 @@ class TestDuckdbResample(DuckdbTestMixin, ResampleTestBase):
         return not (tz is not None and duckdb_below_2())
 
     @classmethod
-    def holds_nanosecond_timestamps(cls, tz: str | None) -> bool:
-        # DuckDB 1.x stores an aware ns column as microseconds.
-        return not (tz is not None and duckdb_below_2())
-
-    @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
         divergences: dict[str, Mapping[str, list[Any]]] = dict(RESAMPLE_SORTED_BUCKET_DIVERGENCES)
         # The NaN partition is emitted before the first-seen None partition.

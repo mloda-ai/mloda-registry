@@ -20,7 +20,7 @@ same original order as the input, with one new
 Pattern: ``{ts}__sessionize_{n}_{unit}`` where ``n`` is a positive integer and
 ``unit`` is one of ``minute`` / ``hour`` / ``day`` / ``week``. The threshold is
 ``n`` of ``unit`` expressed in seconds (minute=60, hour=3600, day=86400,
-week=604800).
+week=604800). A threshold beyond the int64 nanosecond range (about 292 years) is rejected.
 
 Examples::
 
@@ -112,7 +112,10 @@ def _sessionize_threshold_seconds(n: int, unit: str) -> int:
         raise ValueError(
             f"Unsupported sessionization unit {unit!r}; expected one of {', '.join(SESSIONIZATION_UNITS)}."
         )
-    return n * SESSIONIZATION_UNITS[unit]
+    seconds = n * SESSIONIZATION_UNITS[unit]
+    if seconds * 1_000_000_000 > 2**63 - 1:
+        raise ValueError(f"sessionize threshold {n} {unit} exceeds the int64 nanosecond range (about 292 years).")
+    return seconds
 
 
 class SessionizationFeatureGroup(FeatureChainParserMixin, OperationFeatureGroup):
