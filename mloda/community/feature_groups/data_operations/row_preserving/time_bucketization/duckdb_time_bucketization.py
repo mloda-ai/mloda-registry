@@ -153,7 +153,7 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
     def _assert_boundaries_in_range(
         data: DuckdbRelation, source_col: str, quoted_source: str, n: int, unit: str
     ) -> None:
-        """Reject ns values within bucket width + 7 days of the representable range edge."""
+        """Reject ns values near the representable range edge or with sub-microsecond digits."""
         lo, hi = TimeBucketizationFeatureGroup._nanosecond_safe_window(n, unit)
         bad = f"epoch_ns({quoted_source}) < {lo} OR epoch_ns({quoted_source}) > {hi}"
         offenders = data.filter(bad).project(quoted_source).limit(1).to_arrow_table()

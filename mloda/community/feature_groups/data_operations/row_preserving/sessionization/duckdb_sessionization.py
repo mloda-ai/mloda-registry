@@ -6,9 +6,8 @@ row begins a new session; a null timestamp always does, nulls sort last), and
 an outer running ``SUM`` over the same ordering turns the flags into a 0-based
 session id. The gap is compared in integer microseconds (``epoch_us`` is
 instant-based for TIMESTAMPTZ), so the strict ``gap > threshold`` boundary is
-exact: threshold plus one microsecond starts a new session. TIMESTAMP_NS and
-TIMESTAMPTZ_NS order columns compare ``epoch_ns`` as HUGEINT instead, so the gap
-is exact to the nanosecond.
+exact: threshold plus one microsecond starts a new session. Nanosecond order
+columns compare ``epoch_ns`` as HUGEINT instead.
 """
 
 from __future__ import annotations
@@ -52,7 +51,7 @@ class DuckdbSessionization(Implementation[SessionizationFeatureGroup]):
 
             # Safety: every identifier (column names, helper is_new, feature name,
             # view name) is quoted via quote_ident(); the only interpolated literal
-            # is the integer threshold (microseconds or nanoseconds). No user-controlled string is inlined unquoted.
+            # is the integer threshold. No user-controlled string is inlined unquoted.
             order_type = column_types(rel)[order_col].upper().strip('"')
             if order_type in ("TIMESTAMP_NS", "TIMESTAMPTZ_NS"):
                 epoch_fn, threshold = "epoch_ns", threshold_seconds * 1_000_000_000
