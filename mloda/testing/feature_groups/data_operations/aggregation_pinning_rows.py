@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from datetime import date, datetime, timezone
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
@@ -490,21 +490,21 @@ FRAME_INSTANT_ROWS = (
 _D3, _D0, _D4 = date(2024, 11, 3), date(1969, 12, 31), date(2024, 11, 4)
 _DATE_V = (DataType.DATE, (_D3, None, _D0, _D4))
 _DATE_FRAMES = (
-    ("v__expanding_min", "int", (_D3, _D3, _D0, _D0)),
-    ("v__expanding_max", "int", (_D3, _D3, _D3, _D4)),
-    ("v__min_rolling_2", "int", (_D3, _D3, _D0, _D0)),
-    ("v__max_rolling_2", "int", (_D3, _D3, _D0, _D4)),
-    ("v__min_2_day_window", "time", (_D3, _D3, _D0, _D0)),
-    ("v__max_2_day_window", "time", (_D3, _D3, _D0, _D4)),
+    ("v__expanding_min", False, (_D3, _D3, _D0, _D0)),
+    ("v__expanding_max", False, (_D3, _D3, _D3, _D4)),
+    ("v__min_rolling_2", False, (_D3, _D3, _D0, _D0)),
+    ("v__max_rolling_2", False, (_D3, _D3, _D0, _D4)),
+    ("v__min_2_day_window", True, (_D3, _D3, _D0, _D0)),
+    ("v__max_2_day_window", True, (_D3, _D3, _D0, _D4)),
 )
 
 
-def _date_rows(kind: str) -> Iterator[PinningRow]:
+def _date_rows(kind: Literal["agg", "window", "scalar", "frame"]) -> Iterator[PinningRow]:
     """Date min and max rows of one table kind: agg, window or scalar (per agg), or frame (per frame feature)."""
     group = (_S, ("a",) * 4)
     if kind == "frame":
-        for feature, order, days in _DATE_FRAMES:
-            stamps = (_TS, tuple(_utc(2023, 1, i) for i in range(1, 5))) if order == "time" else (_I, (0, 1, 2, 3))
+        for feature, timed, days in _DATE_FRAMES:
+            stamps = (_TS, tuple(_utc(2023, 1, i) for i in range(1, 5))) if timed else (_I, (0, 1, 2, 3))
             yield PinningRow(
                 case="date",
                 feature=feature,
@@ -526,6 +526,7 @@ def _date_rows(kind: str) -> Iterator[PinningRow]:
             },
             context=_BY_G if grouped else {},
         )
+
 
 AGGREGATION_PINNING = PinningTable(
     operation="aggregation",

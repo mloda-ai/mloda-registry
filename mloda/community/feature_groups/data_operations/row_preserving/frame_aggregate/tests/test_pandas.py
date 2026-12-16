@@ -87,7 +87,7 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
     def rejection_match(self, row: PinningRow) -> str | None:
         # pandas window ops reject a date source; a bool with a None is object, its windowed min or max a float.
         if row.case == "date":
-            return r"cannot compute .* over date column"
+            return r"cannot compute '(min|max)' over date column 'v'"
         if row.case == "sweep" and re.match(
             r"bool_null__(expanding_(min|max)|(min|max)_rolling_2|(min|max)_2_day_window)$", row.feature
         ):
