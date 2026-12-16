@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from mloda.user import DataType
 
@@ -30,6 +31,7 @@ AGGREGATION_RULES: Mapping[str, str] = MappingProxyType(
         "dtype": "sum widens a signed integer column to INT64 and an unsigned or bool column to UINT64.",
         "sweep": "Every accepted aggregation over every source type keeps its declared output type (generated rows).",
         "precision": "An integer sum stays exact above 2**53.",
+        "instant": "Aware timestamps compare, sort, group and count by instant: the repeated hour of a fall-back is two values.",
     }
 )
 
@@ -55,6 +57,21 @@ _BY_REGION_ORDER_TS = {"partition_by": ["region"], "order_by": "ts"}
 def _utc(year: int, month: int, day: int, hour: int = 0) -> datetime:
     return datetime(year, month, day, hour, tzinfo=timezone.utc)
 
+
+def ny_instant(hour_utc: int, minute: int) -> datetime:
+    """The instant 2024-11-03 hour_utc:minute UTC in New York, where 01:00 to 02:00 local occurs twice."""
+    return datetime(2024, 11, 3, hour_utc, minute, tzinfo=timezone.utc).astimezone(ZoneInfo("America/New_York"))
+
+
+_EDT_150 = ny_instant(5, 50)  # 01:50 EDT, 05:50Z
+_EDT_120 = ny_instant(5, 20)  # 01:20 EDT, 05:20Z
+_EST_120 = ny_instant(6, 20)  # 01:20 EST, 06:20Z, the same wall clock as _EDT_120
+_EST_110 = ny_instant(6, 10)  # 01:10 EST, 06:10Z, later than _EDT_150 though its wall clock is earlier
+_EST_200 = ny_instant(7, 0)  # 02:00 EST, 07:00Z
+_INSTANT_MINMAX = (_EST_200, _EDT_150, _EST_110)  # earliest instant _EDT_150, latest _EST_200
+_INSTANT_MAX = (_EDT_150, _EST_110, _EDT_120)  # latest instant _EST_110, though _EDT_150 is the latest wall clock
+_FOLD_PAIR = (_EDT_120, _EST_120, _EDT_120)  # two distinct instants
+_FLIP_PAIR = (_EST_110, _EDT_150)  # wall-clock order is the reverse of instant order
 
 _TIED_SMALL = {
     "g": (_S, ("a",) * 3),
@@ -352,6 +369,122 @@ SCALAR_FULLY_MASKED_ROW = PinningRow(
     context=_MASK_X,
 )
 
+_ZONED_G3 = {"g": (_S, ("a",) * 3)}
+
+
+def _instant_rows(kind: str) -> tuple[PinningRow, ...]:
+    """Instant rows of the aggregation (``agg``) or window (``window``) group."""
+    row_preserving = kind == "window"
+
+    def expected(feature: str, group_out: tuple[Any, ...], out: tuple[DataType, tuple[Any, ...]], n: int) -> Any:
+        if row_preserving:
+            return {feature: (out[0], out[1] * n)}
+        return {"g": (_S, group_out), feature: out}
+
+    def row(feature: str, inputs: TypedColumns, out: tuple[DataType, tuple[Any, ...]], n: int) -> PinningRow:
+        return PinningRow(
+            case="instant",
+            feature=feature,
+            inputs=inputs,
+            expected=expected(feature, ("a",), out, n),
+            context=_BY_G,
+        )
+
+    def f(agg: str) -> str:
+        return f"v__{agg}_{kind}"
+
+    rows = [
+        row(f("min"), {**_ZONED_G3, "v": (_TS, _INSTANT_MINMAX)}, (_TS, (_EDT_150,)), 3),
+        row(f("max"), {**_ZONED_G3, "v": (_TS, _INSTANT_MAX)}, (_TS, (_EST_110,)), 3),
+        row(f("nunique"), {**_ZONED_G3, "v": (_TS, _FOLD_PAIR)}, (_I, (2,)), 3),
+        row(
+            f("mode"),
+            {"g": (_S, ("a",) * 4), "v": (_TS, (_EDT_120, _EST_120, _EDT_150, _EDT_150))},
+            (_TS, (_EDT_150,)),
+            4,
+        ),
+    ]
+    if kind == "agg":
+        rows.append(
+            PinningRow(
+                case="instant",
+                feature="v__sum_agg",
+                inputs={"k": (_TS, _FOLD_PAIR), "v": (_I, (1, 2, 4))},
+                expected={"k": (_TS, (_EDT_120, _EST_120)), "v__sum_agg": (_I, (5, 2))},
+                context={"partition_by": ["k"]},
+            )
+        )
+    else:
+        rows.append(
+            PinningRow(
+                case="instant",
+                feature="v__sum_window",
+                inputs={"k": (_TS, _FOLD_PAIR), "v": (_I, (1, 2, 4))},
+                expected={"v__sum_window": (_I, (5, 2, 5))},
+                context={"partition_by": ["k"]},
+            )
+        )
+        for agg, value in (("first", 20), ("last", 10)):
+            rows.append(
+                PinningRow(
+                    case="instant",
+                    feature=f(agg),
+                    inputs={"g": (_S, ("a", "a")), "o": (_TS, _FLIP_PAIR), "v": (_I, (10, 20))},
+                    expected={f(agg): (_I, (value, value))},
+                    context=_BY_G_ORDER_O,
+                )
+            )
+        # the named zone of the source value is kept: by o the rows run _EDT_150 then _EST_110
+        for agg, zoned_value in (("first", _EDT_150), ("last", _EST_110)):
+            rows.append(
+                PinningRow(
+                    case="instant",
+                    feature=f"v__{agg}_window",
+                    inputs={"g": (_S, ("a", "a")), "o": (_I, (2, 1)), "v": (_TS, (_EST_110, _EDT_150))},
+                    expected={f"v__{agg}_window": (_TS, (zoned_value, zoned_value))},
+                    context=_BY_G_ORDER_O,
+                )
+            )
+    return tuple(rows)
+
+
+AGGREGATION_INSTANT_ROWS = _instant_rows("agg")
+WINDOW_INSTANT_ROWS = _instant_rows("window")
+SCALAR_INSTANT_ROWS = tuple(
+    PinningRow(
+        case="instant",
+        feature=f"v__{agg}_scalar",
+        inputs={"v": (_TS, values)},
+        expected={f"v__{agg}_scalar": (_TS, (value,) * 3)},
+    )
+    for agg, values, value in (("min", _INSTANT_MINMAX, _EDT_150), ("max", _INSTANT_MAX, _EST_110))
+)
+_FRAME_V3 = {"region": (_S, ("A",) * 3), "ts": (_I, (1, 2, 3)), "value": (_TS, _INSTANT_MINMAX)}
+FRAME_INSTANT_ROWS = (
+    PinningRow(
+        case="instant",
+        feature="value__min_rolling_2",
+        inputs=_FRAME_V3,
+        expected={"value__min_rolling_2": (_TS, (_EST_200, _EDT_150, _EDT_150))},
+        context=_BY_REGION_ORDER_TS,
+    ),
+    PinningRow(
+        case="instant",
+        feature="value__max_rolling_2",
+        inputs=_FRAME_V3,
+        expected={"value__max_rolling_2": (_TS, (_EST_200, _EST_200, _EST_110))},
+        context=_BY_REGION_ORDER_TS,
+    ),
+    # ordered by instant the rows run _EDT_150 then _EST_110, so the cumulative sums are 11 and 10
+    PinningRow(
+        case="instant",
+        feature="v__cumsum",
+        inputs={"g": (_S, ("a", "a")), "o": (_TS, _FLIP_PAIR), "v": (_I, (1, 10))},
+        expected={"v__cumsum": (_I, (11, 10))},
+        context=_BY_G_ORDER_O,
+    ),
+)
+
 AGGREGATION_PINNING = PinningTable(
     operation="aggregation",
     rules=AGGREGATION_RULES,
@@ -522,6 +655,7 @@ AGGREGATION_PINNING = PinningTable(
         ),
         *AGGREGATION_MASKED_TYPE_ROWS,
         *_aggregation_sweep(),
+        *AGGREGATION_INSTANT_ROWS,
     ),
 )
 
@@ -647,6 +781,7 @@ WINDOW_AGGREGATION_PINNING = PinningTable(
         ),
         *WINDOW_MASKED_TYPE_ROWS,
         *_window_sweep(),
+        *WINDOW_INSTANT_ROWS,
     ),
 )
 
@@ -785,6 +920,7 @@ FRAME_AGGREGATE_PINNING = PinningTable(
             context=_BY_G_ORDER_O,
         ),
         *_frame_sweep(),
+        *FRAME_INSTANT_ROWS,
     ),
 )
 
@@ -853,5 +989,6 @@ SCALAR_AGGREGATE_PINNING = PinningTable(
         *SCALAR_MASKED_TYPE_ROWS,
         SCALAR_FULLY_MASKED_ROW,
         *_scalar_sweep(),
+        *SCALAR_INSTANT_ROWS,
     ),
 )

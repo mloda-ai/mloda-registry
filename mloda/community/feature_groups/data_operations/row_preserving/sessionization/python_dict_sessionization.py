@@ -21,6 +21,7 @@ from mloda.user.python_dict import (
 )
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
+    gap,
     is_nan,
     nulls_last_sort_key,
     partition_sort_key,
@@ -90,7 +91,7 @@ class PythonDictSessionization(Implementation[SessionizationFeatureGroup]):
                 prev_index = sorted_indices[pos - 1]
                 prev_order_val = order_vals[prev_index]
                 is_new = not values_equal(partition_key(row_index), partition_key(prev_index)) or (
-                    prev_order_val is None or is_nan(prev_order_val) or (order_val - prev_order_val) > threshold
+                    prev_order_val is None or is_nan(prev_order_val) or gap(order_val, prev_order_val) > threshold
                 )
 
             if is_new:

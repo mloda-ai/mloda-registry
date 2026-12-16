@@ -7,6 +7,7 @@ from types import MappingProxyType
 
 from mloda.user import DataType
 
+from mloda.testing.feature_groups.data_operations.aggregation_pinning_rows import _EDT_120, _EDT_150, _EST_110, _EST_120
 from mloda.testing.feature_groups.data_operations.pinning import PinningRow, PinningTable
 
 NAN = float("nan")
@@ -25,6 +26,7 @@ RANK_RULES: Mapping[str, str] = MappingProxyType(
         "single_row": "percent_rank of a single-row partition is 0.0.",
         "dtype": "row_number, rank, dense_rank and ntile_N are int64; percent_rank is float64; top_N and bottom_N are bool.",
         "empty": "An empty input gives an empty column of the declared type.",
+        "instant": "Aware order values tie and order by instant: the repeated hour of a DST fall-back is two values.",
     }
 )
 
@@ -32,6 +34,7 @@ _I = DataType.INT64
 _D = DataType.DOUBLE
 _S = DataType.STRING
 _B = DataType.BOOLEAN
+_TS = DataType.TIMESTAMP_MICROS_TZ
 _CTX = {"partition_by": ["p"], "order_by": "o"}
 
 RANK_PINNING = PinningTable(
@@ -262,6 +265,37 @@ RANK_PINNING = PinningTable(
             inputs={"p": (_S, ("a",) * 4), "o": (_D, (2.0, 2.0, 1.0, 2.0))},
             # order idx 2, 0, 1, 3: the bucket boundary splits the 2.0 tie by input position
             expected={"o__ntile_2_ranked": (_I, (1, 2, 1, 2))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__rank_ranked",
+            inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EDT_120, _EST_120))},
+            # same wall clock, different instants: not a tie
+            expected={"o__rank_ranked": (_I, (1, 2))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__dense_rank_ranked",
+            inputs={"p": (_S, ("a", "a", "a")), "o": (_TS, (_EST_120, _EDT_120, _EST_120))},
+            expected={"o__dense_rank_ranked": (_I, (2, 1, 2))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__row_number_ranked",
+            inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EST_110, _EDT_150))},
+            # _EDT_150 (05:50Z) is earlier than _EST_110 (06:10Z)
+            expected={"o__row_number_ranked": (_I, (2, 1))},
+            context=_CTX,
+        ),
+        PinningRow(
+            case="instant",
+            feature="o__top_1_ranked",
+            inputs={"p": (_S, ("a", "a")), "o": (_TS, (_EST_110, _EDT_150))},
+            # the latest instant is _EST_110
+            expected={"o__top_1_ranked": (_B, (True, False))},
             context=_CTX,
         ),
     ),

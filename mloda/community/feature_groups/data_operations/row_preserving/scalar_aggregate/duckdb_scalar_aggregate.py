@@ -7,7 +7,7 @@ from typing import Any
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import nan_policy_window
+from mloda.community.feature_groups.data_operations.duckdb_helpers import keep_source_zone, nan_policy_window
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
@@ -65,4 +65,6 @@ class DuckdbScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             source_sql = build_sql_case_when(DuckDBFramework.mask_engine(), data, mask_spec, quoted_source)
 
         result: DuckdbRelation = nan_policy_window(data, source_col, source_sql, agg_type, agg_func, feature_name)
+        if agg_type in ("min", "max"):
+            result = keep_source_zone(result, data, source_col, feature_name)
         return result

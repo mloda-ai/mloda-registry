@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import pytest
-from mloda.provider import CHAIN_SEPARATOR, INPUT_SEPARATOR, Divergence, DivergenceKind, Implementation
+from mloda.provider import CHAIN_SEPARATOR, INPUT_SEPARATOR, Divergence, DivergenceKind, Implementation, instant_micros
 from mloda.user import DataType, Options
 
 from mloda.testing.feature_groups.data_operations.aggregation_helpers import declared_data_type
@@ -23,10 +23,12 @@ from mloda.testing.typed_data import TypedTestData
 
 
 def _instant_and_offset(value: Any) -> Any:
-    """Normalize a datetime-like value to (datetime, utcoffset) so instant and zone are both compared."""
+    """Normalize a datetime-like value to (instant, utcoffset) so instant and zone are both compared."""
     if value is None:
         return None
     as_datetime = value.to_pydatetime() if hasattr(value, "to_pydatetime") else value
+    if as_datetime.utcoffset() is not None:
+        return (instant_micros(as_datetime), value.utcoffset())
     return (as_datetime, value.utcoffset())
 
 

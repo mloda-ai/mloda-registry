@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from mloda.provider import FeatureSet
 
-from mloda.testing.feature_groups.data_operations.aggregation_helpers import order_key, ordered_groups
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import gap, order_key, ordered_groups
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -39,7 +39,7 @@ def _compute_session(
         prev: Any = None
         for pos, i in enumerate(rows):
             cur = order_vals[i]
-            if pos == 0 or cur is None or prev is None or cur - prev > threshold:
+            if pos == 0 or cur is None or prev is None or gap(cur, prev) > threshold:
                 counter += 1
             result[i] = counter
             prev = cur

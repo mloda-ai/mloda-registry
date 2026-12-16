@@ -10,6 +10,8 @@ import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from mloda.provider import elapsed
+
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 
 # Sentinel substituted for any NaN partition-key value so NaN-valued rows of a partition
@@ -37,6 +39,26 @@ def is_null_like(value: Any) -> bool:
     return value is None or is_nan(value)
 
 
+def gap(cur: Any, prev: Any) -> Any:
+    """``cur - prev``, by instant when both are aware datetimes, plain subtraction otherwise."""
+    if (
+        isinstance(cur, datetime)
+        and isinstance(prev, datetime)
+        and cur.utcoffset() is not None
+        and prev.utcoffset() is not None
+    ):
+        return elapsed(cur, prev)
+    return cur - prev
+
+
+def instant_key(value: Any) -> Any:
+    """An aware datetime as its UTC datetime (nanoseconds kept); else unchanged."""
+    # Deliberately duplicated: the reference must not import the code it judges.
+    if isinstance(value, datetime) and value == value and value.utcoffset() is not None:
+        return value.astimezone(timezone.utc)
+    return value
+
+
 def group_key_value(value: Any) -> Any:
     """Map a partition-column value to a hashable, NaN-safe group-key component.
 
@@ -45,7 +67,7 @@ def group_key_value(value: Any) -> Any:
     """
     if is_nan(value):
         return _NAN_KEY
-    return value
+    return instant_key(value)
 
 
 def nulls_last_sort_key(value: Any) -> tuple[int, Any]:
@@ -58,7 +80,7 @@ def nulls_last_sort_key(value: Any) -> tuple[int, Any]:
     """
     if value is None or is_nan(value):
         return (1, 0)
-    return (0, value)
+    return (0, instant_key(value))
 
 
 def partition_sort_key(value: Any) -> tuple[int, Any]:
@@ -74,7 +96,7 @@ def partition_sort_key(value: Any) -> tuple[int, Any]:
         return (1, 0)
     if value is None:
         return (2, 0)
-    return (0, value)
+    return (0, instant_key(value))
 
 
 def values_equal(a: Any, b: Any) -> bool:
@@ -87,7 +109,7 @@ def values_equal(a: Any, b: Any) -> bool:
         return len(a) == len(b) and all(values_equal(x, y) for x, y in zip(a, b))
     if is_nan(a) and is_nan(b):
         return True
-    return bool(a == b)
+    return bool(instant_key(a) == instant_key(b))
 
 
 def order_values_equal(a: Any, b: Any) -> bool:
@@ -220,10 +242,10 @@ def reduce_agg(agg_type: str, values: list[Any]) -> Any:
         return sum(non_null) / len(non_null)
     if agg_type == "min":
         finite = [v for v in non_null if not is_nan(v)]
-        return min(finite) if finite else non_null[0]
+        return min(finite, key=instant_key) if finite else non_null[0]
     if agg_type == "max":
         finite = [v for v in non_null if not is_nan(v)]
-        return max(finite) if finite else non_null[0]
+        return max(finite, key=instant_key) if finite else non_null[0]
 
     raise unsupported_agg_type_error(agg_type, SUPPORTED_AGG_TYPES, framework="PythonDict")
 

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from mloda.provider import FeatureSet
 
-from mloda.testing.feature_groups.data_operations.aggregation_helpers import ordered_groups
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import gap, ordered_groups
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -70,7 +70,8 @@ def _compute_offset(
                 idx = rows[pos]
                 curr = vals[pos]
                 if pos >= offset_n and curr is not None and vals[pos - offset_n] is not None:
-                    result_values[idx] = curr - vals[pos - offset_n]
+                    prev = vals[pos - offset_n]
+                    result_values[idx] = gap(curr, prev)
 
         elif offset_type.startswith("pct_change_"):
             offset_n = int(offset_type[len("pct_change_") :])

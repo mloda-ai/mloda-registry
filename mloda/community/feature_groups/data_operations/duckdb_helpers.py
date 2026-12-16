@@ -245,3 +245,11 @@ def preserve_row_order(
 ) -> "DuckdbRelation":
     """``with_input_position`` for a ``compute`` that may reorder rows (raw SQL, joins): re-sorts on ``rn`` first."""
     return with_input_position(data, feature_name, lambda tagged, rn: compute(tagged, rn).order(quote_ident(rn)))
+
+
+def keep_source_zone(
+    result: DuckdbRelation, source: DuckdbRelation, source_col: str, feature_name: str
+) -> DuckdbRelation:
+    """Record the source column's zone on an output that returns a source value (min, max, mode, first, last)."""
+    zone = source.time_zone(source_col)
+    return result if zone is None else result.with_time_zone(feature_name, zone)

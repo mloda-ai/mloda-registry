@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
+import pytest
 from mloda.user import DataType
 
 from mloda.community.feature_groups.data_operations.row_preserving.offset.python_dict_offset import (
     PythonDictOffset,
 )
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, extract_column, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import PythonDictTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.offset.offset import OffsetTestBase
 from mloda.testing.typed_data import TypedTestData
@@ -20,6 +24,38 @@ class TestPythonDictOffset(PythonDictTestMixin, OffsetTestBase):
     @classmethod
     def implementation_class(cls) -> Any:
         return PythonDictOffset
+
+    def test_diff_across_fall_back_is_elapsed_time(self) -> None:
+        # 05:50Z (01:50 EDT) then 06:10Z (01:10 EST) in New York: 20 minutes elapse, the wall clock reads -40
+        ny = ZoneInfo("America/New_York")
+        stamps = [
+            datetime(2024, 11, 3, 5, 50, tzinfo=timezone.utc).astimezone(ny),
+            datetime(2024, 11, 3, 6, 10, tzinfo=timezone.utc).astimezone(ny),
+        ]
+        typed = TypedTestData(
+            {
+                "grp": (DataType.STRING, ["a", "a"]),
+                "ord": (DataType.INT64, [1, 2]),
+                "val": (DataType.TIMESTAMP_MICROS_TZ, stamps),
+            }
+        )
+        fs = make_feature_set("val__diff_1_offset", ["grp"], "ord")
+        result = calculate_with(PythonDictOffset, typed.to_python_dict(), fs)
+        assert extract_column(result, "val__diff_1_offset") == [None, timedelta(minutes=20)]
+
+    def test_diff_of_naive_pandas_timestamps_keeps_the_pandas_timedelta(self) -> None:
+        pd = pytest.importorskip("pandas")
+        data: dict[str, list[Any]] = {
+            "grp": ["a", "a"],
+            "ord": [1, 2],
+            "val": [pd.Timestamp("2024-01-01 10:00:00"), pd.Timestamp("2024-01-01 10:00:30")],
+        }
+        fs = make_feature_set("val__diff_1_offset", ["grp"], "ord")
+        result = calculate_with(PythonDictOffset, data, fs)
+        col = extract_column(result, "val__diff_1_offset")
+        assert col[0] is None
+        assert type(col[1]) is pd.Timedelta
+        assert col[1] == pd.Timedelta(seconds=30)
 
 
 class TestPythonDictOffsetNanPartitionKeyGrouping:

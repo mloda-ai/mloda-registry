@@ -15,7 +15,7 @@ from mloda.user.python_dict import (
     row_count,
 )
 
-from mloda.community.feature_groups.data_operations.python_dict_helpers import group_key_value, partition_sort_key
+from mloda.community.feature_groups.data_operations.python_dict_helpers import gap, group_key_value, partition_sort_key
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     OffsetFeatureGroup,
 )
@@ -94,7 +94,8 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
             for pos in range(n):
                 curr = vals[pos]
                 if pos >= offset_n and curr is not None and vals[pos - offset_n] is not None:
-                    diff = curr - vals[pos - offset_n]
+                    prev = vals[pos - offset_n]
+                    diff = gap(curr, prev)
                     if isinstance(diff, int) and not -(2**63) <= diff <= 2**63 - 1:
                         raise ValueError(
                             f"Integer result {diff} of feature {feature_name!r} is outside the int64 range "

@@ -205,3 +205,22 @@ class TestPythonDictSessionizationNanAndNoneAreDistinctContiguousGroups:
             f"expected the None-partition row (1) to belong to a different session than the "
             f"NaN partition: {result['sess']!r}"
         )
+
+
+class TestPythonDictSessionizationDateOrderColumn:
+    """A DATE order column sessionizes by date difference, as a date minus a date gives a ``timedelta``."""
+
+    def test_date_order_values_gap_over_the_threshold_starts_a_new_session(self) -> None:
+        from datetime import date
+
+        from mloda.testing.feature_groups.data_operations.helpers import extract_column, make_feature_set
+
+        data: dict[str, list[Any]] = {
+            "grp": ["a", "a", "a"],
+            "d": [date(2024, 1, 1), date(2024, 1, 2), date(2024, 1, 10)],
+        }
+        fs = make_feature_set("d__sessionize_3_day", partition_by=["grp"], order_by="d")
+        result = calculate_with(PythonDictSessionization, data, fs)
+        sess = extract_column(result, "d__sessionize_3_day")
+        assert sess[0] == sess[1]
+        assert sess[2] != sess[0]
