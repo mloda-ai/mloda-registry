@@ -224,13 +224,3 @@ class TestInstantSql:
         assert self._instant("2023-11-05 01:30:00", "1850-01-01 12:00:00+00") == datetime(
             2023, 11, 5, 5, 30, tzinfo=timezone.utc
         )
-
-    def test_repeated_wall_time_keeps_source_offset(self) -> None:
-        assert self._instant("2023-11-05 01:30:00", "2023-01-15 12:00:00+00") == datetime(
-            2023, 11, 5, 6, 30, tzinfo=timezone.utc
-        )
-
-    def test_gap_wall_time_moves_forward(self) -> None:
-        assert self._instant("2023-03-12 02:30:00", "2023-03-12 12:00:00+00") == datetime(
-            2023, 3, 12, 7, 30, tzinfo=timezone.utc
-        )

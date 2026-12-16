@@ -595,6 +595,7 @@ TIME_BUCKETIZATION_PINNING = PinningTable(
             [
                 (_ny(2023, 11, 5, 1, 30), _ny(2023, 11, 5, 1)),
                 (_ny(2023, 11, 5, 1, 30, fold=1), _ny(2023, 11, 5, 1, fold=1)),
+                (None, None),
             ],
             _AWARE,
         ),
