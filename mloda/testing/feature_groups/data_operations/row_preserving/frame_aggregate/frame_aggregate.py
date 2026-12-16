@@ -382,6 +382,16 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         ((1,), (1, 10), (10, 100)),
         TimeRule(repeated="later"),
     ),
+    # No bound lands in a repeated hour, so repeated="raise" computes like the default.
+    WindowCase(
+        "dst_zone_repeated_raise_without_a_hit",
+        "America/New_York",
+        ("2023-01-10 12:00", "2023-01-11 11:00", "2023-01-11 13:00"),
+        1,
+        "day",
+        ((1,), (1, 10), (10, 100)),
+        TimeRule(repeated="raise"),
+    ),
     # Six wall months back from 01:30 EDT is the repeated 01:30, and repeated="later" takes the EST (06:30Z) one.
     WindowCase(
         "months_back_into_repeated_hour_later",
@@ -1150,8 +1160,10 @@ class FrameAggregateTestBase(
             return
 
         if case.members is None:
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError) as exc:
                 calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+            assert "'ts'" in str(exc.value)
+            assert _case_knobs_in_effect(case)[0] in str(exc.value)
             return
 
         result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)

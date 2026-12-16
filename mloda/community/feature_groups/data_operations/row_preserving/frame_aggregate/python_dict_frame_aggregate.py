@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule, TimeValueError
 from mloda.user.python_dict import (
     PythonDictFramework,
     row_count,
@@ -115,9 +115,14 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 elif frame_type in ("cumulative", "expanding"):
                     window = [r[2] for r in rows[: pos + 1]]
                 elif frame_type == "time":
-                    window = cls._time_window(
-                        rows, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule
-                    )
+                    try:
+                        window = cls._time_window(
+                            rows, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule
+                        )
+                    except TimeValueError as exc:
+                        raise TimeValueError(
+                            f"PythonDict frame aggregate (time frame): order_by column {order_by!r}: {exc}"
+                        ) from exc
                 else:  # pragma: no cover - guarded by the SUPPORTED_FRAME_TYPES check above
                     raise unsupported_frame_type_error(
                         frame_type, FrameAggregateFeatureGroup.SUPPORTED_FRAME_TYPES, framework="PythonDict"
