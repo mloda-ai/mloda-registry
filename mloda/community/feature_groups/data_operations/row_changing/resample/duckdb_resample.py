@@ -20,6 +20,7 @@ from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     cast_to_column_type,
+    column_types,
     floor_expr,
     instant_sql,
     nan_policy_agg_sql,
@@ -75,6 +76,19 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
                 raise ValueError(
                     f"Unsupported resample agg {spec.agg!r} for DuckDB; supported: {sorted(RESAMPLE_AGGS)}."
                 )
+
+        types = column_types(data)
+        time_type = types[time_column].upper().strip('"')
+        if time_type == "NULL":
+            raise ResampleFeatureGroup.time_column_error(time_column, "null")
+        if time_type in ("TIMESTAMP_NS", "TIMESTAMPTZ_NS"):
+            raise ValueError(
+                f"Resample time_column {time_column!r} has type {time_type}, which DuckDB rounds to microseconds "
+                "before flooring; cast it to microseconds first."
+            )
+        for spec in aggs:
+            if spec.agg in ("min", "max") and types[spec.source_col].upper() == "INTERVAL":
+                raise ResampleFeatureGroup.duration_min_max_error(spec.agg, spec.source_col, "DuckDB")
 
         quoted_time = quote_ident(time_column)
         zone = data.time_zone(time_column)

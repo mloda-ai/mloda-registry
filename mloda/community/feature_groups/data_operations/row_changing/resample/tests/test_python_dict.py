@@ -24,6 +24,14 @@ class TestPythonDictResample(PythonDictTestMixin, ResampleTestBase):
     def implementation_class(cls) -> Any:
         return PythonDictResample
 
+    @classmethod
+    def rejects_null_typed_time_column(cls) -> bool:
+        return False
+
+    @classmethod
+    def holds_nanosecond_timestamps(cls, tz: str | None) -> bool:
+        return False
+
 
 class TestPythonDictNonDivisorBucketRowCount:
     """``n=7`` does not evenly divide 60 minutes, so bucket ANCHORING (not just labeling) matters.

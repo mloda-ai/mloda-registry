@@ -71,7 +71,14 @@ class PyArrowResample(Implementation[ResampleFeatureGroup]):
                     f"Unsupported resample agg {spec.agg!r} for PyArrow; supported: {sorted(RESAMPLE_AGGS)}."
                 )
 
-        assert_temporal_timezone_supported(data.column(time_column).type, time_column)
+        time_type = data.column(time_column).type
+        if pa.types.is_null(time_type):
+            raise ResampleFeatureGroup.time_column_error(time_column, "null")
+        for spec in aggs:
+            if spec.agg in ("min", "max") and pa.types.is_duration(data.column(spec.source_col).type):
+                raise ResampleFeatureGroup.duration_min_max_error(spec.agg, spec.source_col, "PyArrow")
+
+        assert_temporal_timezone_supported(time_type, time_column)
 
         # Floor the time column in place (bucket start keeps the original name).
         bucket = pc.floor_temporal(data.column(time_column), multiple=n, unit=unit)

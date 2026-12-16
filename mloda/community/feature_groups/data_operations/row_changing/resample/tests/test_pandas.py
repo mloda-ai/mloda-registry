@@ -52,6 +52,15 @@ class TestPandasResample(PandasTestMixin, ResampleTestBase):
                 divergences[row_id] = columns
         return divergences
 
+    def test_object_time_column_rejected(self) -> None:
+        """An object time column of Python datetimes is rejected with a ValueError naming 'ts' and the dtype."""
+        stamps = [datetime(2024, 1, 1, 8, minute, tzinfo=timezone.utc) for minute in (10, 20)]
+        data = pd.DataFrame({"ts": pd.Series(stamps, dtype=object), "v": [1, 2]})
+        fs = make_feature_set("v__resample_1_hour_count", time_column="ts")
+        with pytest.raises(ValueError, match="time_column 'ts' must be a timestamp") as exc_info:
+            calculate_with(PandasResample, data, fs)
+        assert "object" in str(exc_info.value)
+
 
 class TestPandasResampleNullableInt(PandasNullableIntTestMixin, TestPandasResample):
     """Runs the resample suite on nullable pandas int columns."""

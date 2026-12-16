@@ -71,6 +71,9 @@ class PolarsLazyResample(Implementation[ResampleFeatureGroup]):
                     f"Unsupported resample agg {spec.agg!r} for Polars; supported: {sorted(RESAMPLE_AGGS)}."
                 )
 
+        if data.collect_schema()[time_column] == pl.Null:
+            raise ResampleFeatureGroup.time_column_error(time_column, "null")
+
         duration = duration_token(n, unit)
         # Floor the time column in place (bucket start keeps the original name).
         data = data.with_columns(pl.col(time_column).dt.truncate(duration).alias(time_column))
