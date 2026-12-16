@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any
 
 import polars as pl
@@ -51,7 +50,9 @@ class PolarsLazySessionization(Implementation[SessionizationFeatureGroup]):
         if partition_by:
             gap = gap.over(partition_by)
 
-        threshold = timedelta(seconds=threshold_seconds)
+        order_dtype = data.collect_schema()[order_col]
+        time_unit = order_dtype.time_unit if isinstance(order_dtype, pl.Datetime) else "us"
+        threshold = pl.duration(seconds=threshold_seconds, time_unit=time_unit)
         # A null timestamp never ties, so it starts its own session.
         is_new = gap.is_null() | (gap > threshold) | pl.col(order_col).is_null()
         session = is_new.cast(pl.Int64).cum_sum() - 1

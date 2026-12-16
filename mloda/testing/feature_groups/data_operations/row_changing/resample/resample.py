@@ -396,11 +396,6 @@ class ResampleTestBase(
         """True when a nanosecond time column (naive or in ``tz``) raises a ValueError naming the column and the type."""
         return False
 
-    @classmethod
-    def holds_nanosecond_timestamps(cls, tz: str | None) -> bool:
-        """False when the framework cannot hold a sub-microsecond timestamp of this tz."""
-        return True
-
     # -- OutputContractTestMixin configuration ----------------------------------
 
     def output_contract_feature_set(self) -> FeatureSet:
@@ -912,7 +907,7 @@ class ResampleTestBase(
         pa = pytest.importorskip("pyarrow")
         base_ns = 1_672_567_200 * 1_000_000_000  # 2023-01-01 10:00:00 UTC
         hour_ns = 3_600_000_000_000
-        last = hour_ns - 1 if self.holds_nanosecond_timestamps(tz) else hour_ns - 1000  # 10:59:59.999999(999)
+        last = hour_ns - 1 if self.holds_sub_microsecond_timestamps(tz) else hour_ns - 1000  # 10:59:59.999999(999)
         typed = TypedTestData(
             {"ts": (DataType.INT64, [base_ns, base_ns + last, base_ns + hour_ns]), "v": (DataType.INT64, [1, 2, 3])}
         )

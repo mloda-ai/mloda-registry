@@ -159,6 +159,13 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
         offenders = data.filter(bad).project(quoted_source).limit(1).to_arrow_table()
         if offenders.num_rows:
             TimeBucketizationFeatureGroup._raise_boundary_out_of_range(source_col, offenders.column(0)[0].as_py())
+        sub_us = data.filter(f"epoch_ns({quoted_source}) % 1000 <> 0").project(quoted_source).limit(1).to_arrow_table()
+        if sub_us.num_rows:
+            raise ValueError(
+                f"Time bucketization source column {source_col!r} has type TIMESTAMP_NS with a sub-microsecond "
+                f"value ({sub_us.column(0)[0].as_py()!r}); DuckDB rounds nanoseconds to microseconds before "
+                f"bucketing, so round or cast the column to microseconds first."
+            )
 
     @classmethod
     def _round_expression(
