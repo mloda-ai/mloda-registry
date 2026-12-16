@@ -19,7 +19,7 @@ from functools import lru_cache
 from types import MappingProxyType, ModuleType
 from typing import Any
 
-from mloda.provider import Divergence, Implementation
+from mloda.provider import Divergence, Implementation, TimeRule
 from mloda.user import Options
 
 from mloda.community.feature_groups.data_operations.errors import (
@@ -34,7 +34,7 @@ _FRAMEWORK_MODULE_PREFIXES: tuple[str, ...] = ("pyarrow", "pandas", "polars_lazy
 
 #: Order hints only; membership always comes from the base-class constants.
 _FRAME_TYPE_ORDER: tuple[str, ...] = ("rolling", "time", "cumulative", "expanding")
-_TIME_UNIT_ORDER: tuple[str, ...] = ("second", "minute", "hour", "day", "week", "month", "year")
+_TIME_UNIT_ORDER: tuple[str, ...] = tuple(TimeRule.UNITS)
 
 
 @dataclass(frozen=True)

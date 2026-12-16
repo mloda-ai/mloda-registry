@@ -10,7 +10,7 @@ import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from mloda.provider import elapsed
+from mloda.provider import EPOCH_WALL, elapsed
 
 from mloda.community.feature_groups.data_operations.errors import unsupported_agg_type_error
 
@@ -250,8 +250,6 @@ def reduce_agg(agg_type: str, values: list[Any]) -> Any:
     raise unsupported_agg_type_error(agg_type, SUPPORTED_AGG_TYPES, framework="PythonDict")
 
 
-_EPOCH_UTC = datetime(1970, 1, 1, tzinfo=timezone.utc)
-
 # Fixed-duration units bucketed by an epoch-anchored floor (see floor_fixed_duration).
 SECONDS_PER_UNIT: dict[str, int] = {"minute": 60, "hour": 3600, "day": 86400}
 
@@ -284,8 +282,7 @@ def wall_clock_epoch_seconds(dt: datetime) -> int:
     makes the floor correct for any ``n``, including values that don't evenly divide 60
     (minute) or 24 (hour).
     """
-    delta = dt.replace(tzinfo=timezone.utc) - _EPOCH_UTC
-    return delta.days * 86400 + delta.seconds
+    return (dt.replace(tzinfo=None) - EPOCH_WALL) // timedelta(seconds=1)
 
 
 def floor_fixed_duration(dt: datetime, n: int, unit: str) -> datetime:
@@ -298,7 +295,7 @@ def floor_fixed_duration(dt: datetime, n: int, unit: str) -> datetime:
     """
     bucket_seconds = n * SECONDS_PER_UNIT[unit]
     floored_seconds = (wall_clock_epoch_seconds(dt) // bucket_seconds) * bucket_seconds
-    naive = (_EPOCH_UTC + timedelta(seconds=floored_seconds)).replace(tzinfo=None)
+    naive = EPOCH_WALL + timedelta(seconds=floored_seconds)
     return attach_tzinfo(naive, dt.tzinfo)
 
 

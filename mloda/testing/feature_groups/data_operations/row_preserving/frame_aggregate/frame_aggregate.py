@@ -898,7 +898,7 @@ class FrameAggregateTestBase(
         return reference_frame_aggregate(cls.feature_group_class(), table, features)
 
     ALL_FRAME_TYPES = {"rolling", "time", "cumulative", "expanding"}
-    ALL_TIME_UNITS = {"second", "minute", "hour", "day", "week", "month", "year"}
+    ALL_TIME_UNITS = set(TimeRule.UNITS)
 
     @classmethod
     def supported_frame_types(cls) -> set[str]:

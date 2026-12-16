@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import MICROS_PER_SECOND, ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, pick_helper_column_name, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import preserve_row_order
@@ -51,7 +51,7 @@ class DuckdbSessionization(Implementation[SessionizationFeatureGroup]):
             # Safety: every identifier (column names, helper is_new, feature name,
             # view name) is quoted via quote_ident(); the only interpolated literal
             # is the integer threshold_us. No user-controlled string is inlined unquoted.
-            threshold_us = threshold_seconds * 1_000_000
+            threshold_us = threshold_seconds * MICROS_PER_SECOND
             q_order = quote_ident(order_col)
             q_is_new = quote_ident(is_new)
             q_feature = quote_ident(feature_name)
