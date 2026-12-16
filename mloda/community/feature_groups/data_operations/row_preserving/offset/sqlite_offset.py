@@ -7,6 +7,9 @@ from typing import Any
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.sqlite import OrderBy, SqliteFramework, SqliteRelation, pick_helper_column_name, quote_ident
 
+from mloda.community.feature_groups.data_operations.row_preserving.arithmetic.sqlite_numeric_source import (
+    sqlite_non_numeric_descriptor,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     DIFF_OVERFLOW_SQLITE_REAL,
     OffsetFeatureGroup,
@@ -34,6 +37,11 @@ class SqliteOffset(Implementation[OffsetFeatureGroup]):
         order_by: str,
         offset_type: str,
     ) -> SqliteRelation:
+        if offset_type.startswith(("diff_", "pct_change_")):
+            descriptor = sqlite_non_numeric_descriptor(data, source_col)
+            if descriptor is not None:
+                raise ValueError(f"Source column {source_col!r} must be numeric for {offset_type}; got {descriptor}.")
+
         original_cols = list(data.columns)
         # rn breaks order_by ties by input position.
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})

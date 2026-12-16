@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 from typing import Any
 
 import pyarrow as pa
@@ -47,6 +48,51 @@ class TestSqliteOffset(SqliteTestMixin, OffsetTestBase):
         result = calculate_with(self.implementation_class(), data, fs)
 
         assert result.to_arrow_table().schema.field(f"score__{op}_offset").type == expected
+
+    @pytest.mark.parametrize(
+        "op, data_type, values",
+        [
+            pytest.param(
+                "diff_1",
+                DataType.TIMESTAMP_MICROS_TZ,
+                [datetime(2024, 1, 1, 10, 0, tzinfo=timezone.utc), datetime(2024, 1, 1, 10, 20, tzinfo=timezone.utc)],
+                id="diff_timestamp",
+            ),
+            pytest.param(
+                "pct_change_1",
+                DataType.TIMESTAMP_MICROS_TZ,
+                [datetime(2024, 1, 1, 10, 0, tzinfo=timezone.utc), datetime(2024, 1, 1, 10, 20, tzinfo=timezone.utc)],
+                id="pct_change_timestamp",
+            ),
+            pytest.param("diff_1", DataType.DATE, [date(2024, 1, 1), date(2024, 1, 2)], id="diff_date"),
+            pytest.param("diff_1", DataType.STRING, ["a", "b"], id="diff_string"),
+        ],
+    )
+    def test_non_numeric_source_rejected_for_diff_and_pct_change(
+        self, op: str, data_type: DataType, values: list[Any]
+    ) -> None:
+        table = TypedTestData(
+            {"region": (DataType.STRING, ["A"] * 2), "k": (DataType.INT64, [1, 2]), "v": (data_type, values)}
+        )
+        data = self.create_test_data(table)
+        fs = make_feature_set(f"v__{op}_offset", ["region"], "k")
+        with pytest.raises(ValueError, match=r"'v' must be numeric"):
+            calculate_with(self.implementation_class(), data, fs)
+
+    def test_lag_over_timestamp_passes_stamps_through(self) -> None:
+        stamps = [datetime(2024, 1, 1, 10, 0, tzinfo=timezone.utc), datetime(2024, 1, 1, 10, 20, tzinfo=timezone.utc)]
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * 2),
+                "k": (DataType.INT64, [1, 2]),
+                "v": (DataType.TIMESTAMP_MICROS_TZ, stamps),
+            }
+        )
+        data = self.create_test_data(table)
+        fs = make_feature_set("v__lag_1_offset", ["region"], "k")
+        result = calculate_with(self.implementation_class(), data, fs)
+
+        assert self.extract_column(result, "v__lag_1_offset") == [None, stamps[0]]
 
 
 class TestSqliteOffsetViewInput(SqliteViewTestMixin, TestSqliteOffset):
