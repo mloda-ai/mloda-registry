@@ -12,7 +12,7 @@ computed from *wall-clock* fields rather than the true UTC instant. Week is
 ISO-Monday; month/year use a calendar ``.replace(...)`` floor. ``ceil``
 derives from floor plus one bucket, matching PyArrow's ``ceil_temporal``
 convention; ``round`` is half-up, the distance to the midpoint measured in true
-elapsed seconds (see ``_elapsed_seconds``; on a fixed offset that is the wall-clock
+elapsed time (see ``_instant``; on a fixed offset that is the wall-clock
 midpoint), so a DST-shortened/lengthened day is not silently treated as exactly 24
 hours.
 """
@@ -41,30 +41,6 @@ from mloda.community.feature_groups.data_operations.row_preserving.time_bucketiz
 # input (matches PyArrow's ``ceil_temporal`` quirk for ``week`` / ``month`` /
 # ``year``; fixed-freq units are idempotent on aligned input).
 _CALENDAR_CEIL_ALWAYS_ADVANCES: frozenset[str] = frozenset({"week", "month", "year"})
-
-
-def _elapsed_seconds(later: datetime, earlier: datetime) -> float:
-    """True elapsed real-world seconds from *earlier* to *later*.
-
-    Uses ``datetime.timestamp()`` rather than ``later - earlier``:
-    ``datetime.timestamp()`` always resolves against the UTC epoch (a
-    datetime with a *different* tzinfo object), so it correctly reflects any
-    DST-driven UTC-offset change. Plain subtraction, by contrast, ignores
-    ``tzinfo`` -- and any offset change it represents -- whenever both
-    operands share the *same* tzinfo object (e.g. two datetimes both derived
-    from one ``zoneinfo.ZoneInfo`` instance via ``_floor_dt``/
-    ``_next_boundary``), silently assuming every local day/hour has the same
-    real length. A day that crosses a DST transition is not 24 real hours;
-    without this fix that error would leak into ``_round_dt``'s midpoint
-    comparison.
-    """
-
-    def _epoch(dt: datetime) -> float:
-        if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc).timestamp()
-        return dt.timestamp()
-
-    return _epoch(later) - _epoch(earlier)
 
 
 def _floor_naive(wall: datetime, n: int, unit: str) -> datetime:
@@ -102,6 +78,11 @@ def _next_naive(floored: datetime, n: int, unit: str) -> datetime:
     raise ValueError(f"Unsupported time bucketization unit for PythonDict: {unit!r}")
 
 
+def _instant(dt: datetime) -> datetime:
+    """``dt`` as a UTC datetime (naive stays naive), so equal instants compare equal and differences are exact."""
+    return dt if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
 def _is_named_zone(dt: datetime) -> bool:
     """Whether ``dt`` carries an IANA-style tzinfo (ZoneInfo, pytz) rather than a fixed offset."""
     return dt.tzinfo is not None and dt.tzinfo.utcoffset(None) is None
@@ -133,14 +114,14 @@ def _ceil_dt(dt: datetime, n: int, unit: str) -> datetime:
     floored, upper = _bounds(dt, n, unit)
     if unit in _CALENDAR_CEIL_ALWAYS_ADVANCES:
         return upper
-    if _elapsed_seconds(floored, dt) == 0:
+    if _instant(floored) == _instant(dt):
         return floored
     return upper
 
 
 def _round_dt(dt: datetime, n: int, unit: str) -> datetime:
     floored, upper = _bounds(dt, n, unit)
-    if _elapsed_seconds(dt, floored) * 2 >= _elapsed_seconds(upper, floored):
+    if 2 * (_instant(dt) - _instant(floored)) >= _instant(upper) - _instant(floored):
         return upper
     return floored
 

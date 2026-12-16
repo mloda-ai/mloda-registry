@@ -72,7 +72,7 @@ from mloda.testing.feature_groups.data_operations.helpers import (
     make_feature_set,
     make_multi_feature_set,
 )
-from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin, _instant_and_offset
+from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin, instant_and_offset
 from mloda.testing.feature_groups.data_operations.pinning import (
     PinningRow,
     PinningTable,
@@ -185,7 +185,7 @@ def test_reference_matches_pinned_row(
         if data_type.name.startswith("TIMESTAMP"):
             # same-zone datetimes compare by wall time, so compare instant and offset
             assert_values_with_nulls(
-                actual, [_instant_and_offset(v) for v in values], strict=True, cast=_instant_and_offset
+                actual, [instant_and_offset(v) for v in values], strict=True, cast=instant_and_offset
             )
         else:
             assert_values_with_nulls(actual, list(values), strict=True)

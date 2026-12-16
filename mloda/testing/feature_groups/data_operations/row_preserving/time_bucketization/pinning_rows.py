@@ -631,7 +631,7 @@ TIME_BUCKETIZATION_PINNING = PinningTable(
             "floor_1_day",
             [
                 (_ha(2023, 11, 5, 0, 30), _ha(2023, 11, 5)),
-                (_ha(2023, 11, 5, 10, fold=1), _ha(2023, 11, 5, fold=1)),
+                (_ha(2023, 11, 5, 10), _ha(2023, 11, 5, fold=1)),
             ],
             _AWARE,
         ),

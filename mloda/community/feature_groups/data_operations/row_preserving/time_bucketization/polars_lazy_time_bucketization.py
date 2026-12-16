@@ -70,17 +70,17 @@ class PolarsLazyTimeBucketization(Implementation[TimeBucketizationFeatureGroup])
     ) -> pl.LazyFrame:
         col = pl.col(source_col)
         duration = duration_token(n, unit)
-        if getattr(data.collect_schema()[source_col], "time_unit", None) == "ns":
+        dtype = data.collect_schema()[source_col]
+        if getattr(dtype, "time_unit", None) == "ns":
             cls._assert_boundaries_in_range(data, source_col, n, unit)
 
-        dtype = data.collect_schema()[source_col]
-        bounds = cls._named_zone_bounds if is_named_zone(dtype) else cls._floor_and_upper
+        bounds = (lambda c, d: cls._named_zone_bounds(c, d, dtype)) if is_named_zone(dtype) else cls._floor_and_upper
         if op == "floor":
-            expr = bounds(col, duration, dtype)[0]
+            expr = bounds(col, duration)[0]
         elif op == "ceil":
-            expr = cls._ceil_expr(col, duration, unit, bounds(col, duration, dtype))
+            expr = cls._ceil_expr(col, duration, unit, bounds(col, duration))
         elif op == "round":
-            floored, upper = bounds(col, duration, dtype)
+            floored, upper = bounds(col, duration)
             expr = pl.when(2 * (col - floored) >= upper - floored).then(upper).otherwise(floored)
         else:
             raise ValueError(f"Unsupported bucket op {op!r} for Polars; supported: {sorted(TIME_BUCKETIZATION_OPS)}.")
@@ -108,7 +108,7 @@ class PolarsLazyTimeBucketization(Implementation[TimeBucketizationFeatureGroup])
         return pl.when(col == floored).then(floored).otherwise(upper)
 
     @staticmethod
-    def _floor_and_upper(col: pl.Expr, duration: str, dtype: Any = None) -> tuple[pl.Expr, pl.Expr]:
+    def _floor_and_upper(col: pl.Expr, duration: str) -> tuple[pl.Expr, pl.Expr]:
         """Floor of ``col`` and the next bucket boundary above that floor."""
         floored = col.dt.truncate(duration)
         return floored, floored.dt.offset_by(duration)
