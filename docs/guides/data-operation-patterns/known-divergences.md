@@ -1103,7 +1103,7 @@ regression_test:
 - **Reference behavior**: The result is a duration in the source's unit.
 - **Native SQLite behavior**: Timestamps are ISO text, and text subtraction reads the leading year, so the diff was 0.
 - **Mitigation kind**: Rejection with a `ValueError` naming the column. A non-numeric source is rejected for diff and pct_change, matching the reference for date and string sources. The check reads the declared type, so an all-null timestamp column is rejected too.
-- **How**: The check runs before the window. It is not declared in `divergences`, because a `gap` record would flag every SQLite offset plan.
+- **How**: The check runs before the window. Not declared in `divergences`, since a `gap` record would flag every SQLite offset plan ([When to add](#when-to-add-to-this-page)).
 - **Regression signal**: The regression test fails if SQLite stops raising for a timestamp source.
 
 ### Pandas rolling and expanding sums of an integer or bool column are float64

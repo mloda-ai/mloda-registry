@@ -66,6 +66,7 @@ class TestSqliteOffset(SqliteTestMixin, OffsetTestBase):
             ),
             pytest.param("diff_1", DataType.DATE, [date(2024, 1, 1), date(2024, 1, 2)], id="diff_date"),
             pytest.param("diff_1", DataType.STRING, ["a", "b"], id="diff_string"),
+            pytest.param("diff_1", DataType.TIMESTAMP_MICROS_TZ, [None, None], id="diff_all_null_timestamp"),
         ],
     )
     def test_non_numeric_source_rejected_for_diff_and_pct_change(
