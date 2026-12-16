@@ -114,9 +114,7 @@ class TestPythonDictNonUtcTimezoneSupported:
         whatever transition period the original ``localize()`` call resolved)
         and does NOT recompute the DST offset when ``.replace(...)``-ed onto a
         different date -- unlike ``zoneinfo.ZoneInfo``, whose ``utcoffset()``
-        resolves dynamically per-datetime. This pytz case and the pinned ``dst`` rows
-        (zoneinfo.ZoneInfo) exercise both tzinfo types ``attach_tzinfo``
-        (python_dict_helpers.py) branches on, regardless of the ambient dependency set.
+        resolves dynamically per-datetime. Named zones go through core ``localize``.
         """
         from datetime import datetime, timedelta
 
@@ -149,6 +147,25 @@ class TestPythonDictNonUtcTimezoneSupported:
             "re-resolved for it."
         )
 
+    def test_floor_1_hour_on_repeated_hour_second_pass_for_pytz_tzinfo(self) -> None:
+        """The second pass of the repeated 01:30 (06:30Z) floors to 01:00 EST (06:00Z), not the first pass."""
+        from datetime import datetime, timedelta, timezone
+
+        from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
+
+        pytz = pytest.importorskip("pytz")
+
+        eastern = pytz.timezone("America/New_York")
+        dt = datetime(2023, 11, 5, 6, 30, tzinfo=timezone.utc).astimezone(eastern)
+        data = {"timestamp": [dt]}
+        fs = make_feature_set("timestamp__floor_1_hour")
+
+        result = calculate_with(PythonDictTimeBucketization, data, fs)
+
+        actual = result["timestamp__floor_1_hour"][0]
+        assert actual.astimezone(timezone.utc) == datetime(2023, 11, 5, 6, 0, tzinfo=timezone.utc)
+        assert actual.utcoffset() == timedelta(hours=-5)
+
 
 class TestPythonDictRoundDstCrossing:
     """``round``'s distance-to-boundary math must use absolute (not wall-clock) elapsed time.
@@ -164,10 +181,7 @@ class TestPythonDictRoundDstCrossing:
         to 2023-03-12 00:00 EST: the spring-forward day is 23 real hours (the
         02:00 -> 03:00 jump), so wall-clock noon is only 11 real hours past
         midnight -- short of the 11.5-hour midpoint of a 23-real-hour day.
-        With pytz's ``DstTzInfo`` pinned to EDT (-04:00, the offset baked in
-        by the original noon ``localize()`` call), ``_floor_dt``'s
-        ``.replace(tzinfo=...)`` carries that EDT offset onto the March-12
-        *and* March-13 boundaries alike, making the day look like a plain 24
+        A ``pytz`` offset baked in by the original noon ``localize()`` call would make the day look like a plain 24
         real hours (noon is then exactly at, i.e. past-or-at, the midpoint)
         -- rounding UP to 2023-03-13 00:00 instead.
         """
@@ -197,3 +211,37 @@ class TestPythonDictRoundDstCrossing:
             "expected floor to 2023-03-12 00:00 (11 real hours from midnight to noon is short "
             f"of the 23-real-hour day's 11.5-hour midpoint); got {actual!r}"
         )
+
+
+class TestPythonDictCeilNanosecondTimestamp:
+    """ceil advances past a boundary by one nanosecond or one microsecond, with no float rounding."""
+
+    @pytest.mark.parametrize("tz", [None, "UTC", "America/New_York"], ids=["naive", "utc", "new_york"])
+    def test_ceil_1_hour_one_nanosecond_past_boundary_advances(self, tz: str | None) -> None:
+        from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
+
+        pd = pytest.importorskip("pandas")
+
+        stamp = pd.Timestamp("2023-01-01 00:00:00.000000001")
+        expected = pd.Timestamp("2023-01-01 01:00:00")
+        if tz is not None:
+            stamp = stamp.tz_localize(tz)
+            expected = expected.tz_localize(tz)
+        result = calculate_with(
+            PythonDictTimeBucketization, {"timestamp": [stamp]}, make_feature_set("timestamp__ceil_1_hour")
+        )
+
+        assert result["timestamp__ceil_1_hour"][0] == expected
+
+    def test_ceil_1_hour_one_microsecond_past_boundary_far_future_advances(self) -> None:
+        from datetime import datetime
+
+        from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
+
+        result = calculate_with(
+            PythonDictTimeBucketization,
+            {"timestamp": [datetime(2600, 1, 1, 0, 0, 0, 1)]},
+            make_feature_set("timestamp__ceil_1_hour"),
+        )
+
+        assert result["timestamp__ceil_1_hour"][0] == datetime(2600, 1, 1, 1)

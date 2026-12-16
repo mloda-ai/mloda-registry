@@ -75,7 +75,7 @@ def _offset_interval(zone: str) -> str | None:
     return f"INTERVAL '{-minutes if match.group(1) == '-' else minutes}' MINUTE"
 
 
-def _zone_literal(zone: str) -> str:
+def zone_literal(zone: str) -> str:
     return "'" + zone.replace("'", "''") + "'"
 
 
@@ -88,22 +88,46 @@ def wall_clock_sql(quoted: str, zone: str) -> str:
     interval = _offset_interval(zone)
     if interval is not None:
         return f"(timezone('UTC', {quoted}) + {interval})"
-    return f"timezone({_zone_literal(zone)}, {quoted})"
+    return f"timezone({zone_literal(zone)}, {quoted})"
+
+
+def localize_candidates(zone: str, wall: str) -> tuple[str, str, str, str, str, str]:
+    """Core's ``localize`` candidates for a wall time: (before, after, before_valid, after_valid, before_off, after_off)."""
+    z = zone_literal(zone)
+    guess = f"timezone('UTC', {wall})"
+    day = "INTERVAL '86400' SECOND"
+    before_off = f"(timezone({z}, {guess} - {day}) - timezone('UTC', {guess} - {day}))"
+    after_off = f"(timezone({z}, {guess} + {day}) - timezone('UTC', {guess} + {day}))"
+    before = f"timezone('UTC', {wall} - {before_off})"
+    after = f"timezone('UTC', {wall} - {after_off})"
+    return (
+        before,
+        after,
+        f"(timezone({z}, {before}) = {wall})",
+        f"(timezone({z}, {after}) = {wall})",
+        before_off,
+        after_off,
+    )
 
 
 def instant_sql(wall: str, quoted_source: str, zone: str) -> str:
-    """SQL for the instant (TIMESTAMPTZ) of the wall clock ``wall`` in a non-UTC ``zone``.
+    """SQL for the instant (TIMESTAMPTZ) of the wall clock ``wall`` in a non-UTC ``zone``, as core's ``localize``.
 
-    ``quoted_source`` is the instant ``wall`` was derived from. A repeated wall time resolves to the source's
-    own offset, not DuckDB's later one; a gap has no such instant, so ``timezone(zone, wall)`` moves it forward.
+    ``quoted_source`` is the instant ``wall`` was derived from. A repeated wall time keeps the source's offset
+    (the earlier instant if it matches neither); a gap moves forward by its length.
     """
     interval = _offset_interval(zone)
     if interval is not None:
         return f"timezone('UTC', {wall} - {interval})"
-    z = _zone_literal(zone)
+    z = zone_literal(zone)
     row_offset = f"(timezone({z}, {quoted_source}) - timezone('UTC', {quoted_source}))"
     cand = f"timezone('UTC', {wall} - {row_offset})"
-    return f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} ELSE timezone({z}, {wall}) END"
+    before, after, before_valid, after_valid, before_off, after_off = localize_candidates(zone, wall)
+    return (
+        f"CASE WHEN timezone({z}, {cand}) = {wall} THEN {cand} "
+        f"WHEN {before_valid} AND {after_valid} AND {before_off} <> {after_off} THEN {before} "
+        f"WHEN {after_valid} AND NOT {before_valid} THEN {after} ELSE {before} END"
+    )
 
 
 def column_types(data: "DuckdbRelation") -> dict[str, str]:

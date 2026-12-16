@@ -9,7 +9,11 @@ import pyarrow.compute as pc
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pyarrow import PyArrowTable
 
-from mloda.community.feature_groups.data_operations.pyarrow_helpers import assert_temporal_timezone_supported
+from mloda.community.feature_groups.data_operations.pyarrow_helpers import (
+    assert_temporal_timezone_supported,
+    is_named_zone,
+    localize_wall,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.base import (
     TIME_BUCKETIZATION_OPS,
     TimeBucketizationFeatureGroup,
@@ -24,6 +28,7 @@ class PyArrowTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
     week advances an aligned value. Round ties go up, as pinned for all backends.
     ``round_temporal`` serves every unit except month and year, which are composed from
     floor and the next boundary because it moves their midpoint by the UTC offset.
+    A named zone is bucketed on its wall clock, each boundary localized like core's ``localize``.
     """
 
     feature_group = TimeBucketizationFeatureGroup
@@ -62,7 +67,9 @@ class PyArrowTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
         if column.type.unit == "ns":
             cls._assert_boundaries_in_range(column, source_col, n, unit)
 
-        if op == "floor":
+        if is_named_zone(column.type):
+            result = cls._named_zone_bucket(column, op, n, unit)
+        elif op == "floor":
             result = cls._floor(column, n, unit)
         elif op == "ceil":
             result = cls._ceil(column, n, unit)
@@ -76,6 +83,26 @@ class PyArrowTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
             raise ValueError(f"Unsupported bucket op {op!r} for PyArrow; supported: {sorted(TIME_BUCKETIZATION_OPS)}.")
 
         return data.append_column(feature_name, result)
+
+    @classmethod
+    def _named_zone_bucket(cls, column: Any, op: str, n: int, unit: str) -> Any:
+        """Bucket on the zone's wall clock: each wall-grid boundary is localized, ceil and round compare instants."""
+        if op not in TIME_BUCKETIZATION_OPS:
+            raise ValueError(f"Unsupported bucket op {op!r} for PyArrow; supported: {sorted(TIME_BUCKETIZATION_OPS)}.")
+        wall = pc.local_timestamp(column)
+        floor_wall = cls._floor(wall, n, unit)
+        floor = localize_wall(floor_wall, column)
+        if op == "floor":
+            return floor
+        upper_wall = pc.ceil_temporal(
+            floor_wall, multiple=n, unit=unit, week_starts_monday=True, ceil_is_strictly_greater=True
+        )
+        upper = localize_wall(upper_wall, column)
+        if op == "ceil":
+            if unit in ("minute", "hour", "day"):
+                return pc.if_else(pc.equal(floor, column), floor, upper)
+            return upper
+        return pc.if_else(pc.greater_equal(pc.subtract(column, floor), pc.subtract(upper, column)), upper, floor)
 
     @classmethod
     def _assert_boundaries_in_range(cls, column: Any, source_col: str, n: int, unit: str) -> None:
