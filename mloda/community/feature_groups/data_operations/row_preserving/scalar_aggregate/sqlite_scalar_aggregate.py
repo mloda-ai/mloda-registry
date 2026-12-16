@@ -15,7 +15,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggreg
 from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     encode_instant,
     is_temporal_extreme,
-    timestamp_source_type,
+    temporal_source_type,
     window_temporal_extreme,
 )
 
@@ -74,7 +74,7 @@ class SqliteScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             raise unsupported_agg_type_error(agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
 
         quoted_source = quote_ident(source_col)
-        source_type = timestamp_source_type(data, source_col)
+        source_type = temporal_source_type(data, source_col)
         if source_type is not None and is_temporal_extreme(agg_func, source_type):
             encoded = encode_instant(quoted_source)
             if mask_spec is not None:

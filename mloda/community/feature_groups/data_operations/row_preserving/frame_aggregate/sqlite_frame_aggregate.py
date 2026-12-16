@@ -47,7 +47,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     instant_expr,
     is_temporal_extreme,
     sqlite_numeric_type,
-    timestamp_source_type,
+    temporal_source_type,
     window_temporal_extreme,
 )
 
@@ -167,7 +167,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
         tagged = data.with_row_number(rn)
         order: list[str | OrderBy] = [OrderBy(order_by, nulls="last"), rn]
-        source_type = timestamp_source_type(data, source_col)
+        source_type = temporal_source_type(data, source_col)
         if source_type is not None and is_temporal_extreme(agg_func, source_type):
             encoded = encode_instant(quoted_source)
             if mask_spec is not None:
@@ -294,7 +294,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         try:
             tagged = data.with_row_number(rn)
             # Materialize the tag: the correlated subquery would re-run the tag view per outer row.
-            # Partition keys follow core's sort key (instant for hinted timestamps).
+            # Partition keys follow core's sort key (instant for hinted dates and timestamps).
             helper_cols = ", ".join(
                 [
                     f"{instant_expr(data, order_by)} AS {quoted_inst}",
