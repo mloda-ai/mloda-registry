@@ -21,6 +21,38 @@ FIXED_FREQ_ALIASES: dict[str, str] = {
 }
 
 
+def is_named_zone(tz: Any) -> bool:
+    """Whether ``tz`` is an IANA-style zone (ZoneInfo, pytz) rather than naive, UTC or a fixed offset."""
+    return tz is not None and tz.utcoffset(None) is None
+
+
+def localize_wall(wall: pd.Series, source: pd.Series) -> pd.Series:
+    """Instants of naive ``wall`` times in the zone of ``source``, as core's ``localize`` with the default rule.
+
+    A gap moves forward by its length; a repeated wall time keeps the offset of the matching ``source`` value,
+    the earlier instant when that offset is neither. The result has the dtype of ``source``.
+    """
+    tz = source.dt.tz
+    day = pd.Timedelta(days=1).as_unit(source.dt.unit)
+
+    def zoned(naive_utc: pd.Series) -> pd.Series:
+        return naive_utc.dt.tz_localize("UTC").dt.tz_convert(tz)
+
+    def offset(naive_utc: pd.Series) -> pd.Series:
+        return zoned(naive_utc).dt.tz_localize(None) - naive_utc
+
+    before_off = offset(wall - day)
+    after_off = offset(wall + day)
+    before = wall - before_off
+    after = wall - after_off
+    before_ok = zoned(before).dt.tz_localize(None) == wall
+    after_ok = zoned(after).dt.tz_localize(None) == wall
+    source_off = source.dt.tz_localize(None) - source.dt.tz_convert("UTC").dt.tz_localize(None)
+    repeated = before_ok & after_ok & (before_off != after_off)
+    use_after = (repeated & (source_off == after_off)) | (~repeated & after_ok & ~before_ok)
+    return zoned(before.where(~use_after, after)).dt.as_unit(source.dt.unit)
+
+
 def nullable(series: pd.Series) -> pd.Series:
     """Map a numpy integer series to its nullable extension dtype so shifts and masks keep the integer type."""
     dtype = series.dtype

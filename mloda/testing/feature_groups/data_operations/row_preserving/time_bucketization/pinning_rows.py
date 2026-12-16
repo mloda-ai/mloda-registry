@@ -35,7 +35,8 @@ TIME_BUCKETIZATION_RULES: Mapping[str, str] = MappingProxyType(
         "dst": (
             "In a zone with DST, boundaries come from the wall clock, a boundary in a gap moves forward, a repeated "
             "wall time keeps the value's offset, and round compares elapsed time (a 23 hour day's midpoint is 12:30, "
-            "a 25 hour day's 11:30)."
+            "a 25 hour day's 11:30). Sub-day boundaries are wall-grid points, so in a repeated hour the first-pass "
+            "bucket ends at the next wall boundary, and a bucket starting inside a gap can floor past the value."
         ),
         "leap_day": "2024-02-29 exists: ceil of the day gives 2024-03-01 and the month has 29 days.",
         "row_order": "Output rows keep the input order.",
@@ -55,6 +56,8 @@ _NEW_YORK = ZoneInfo("America/New_York")
 _BERLIN = ZoneInfo("Europe/Berlin")
 _KOLKATA = ZoneInfo("Asia/Kolkata")
 _SYDNEY = ZoneInfo("Australia/Sydney")
+_HAVANA = ZoneInfo("America/Havana")
+_CASABLANCA = ZoneInfo("Africa/Casablanca")
 
 _Pair = tuple[datetime | None, datetime | None]
 
@@ -68,8 +71,10 @@ def _at(
     minute: int = 0,
     second: int = 0,
     micro: int = 0,
+    *,
+    fold: int = 0,
 ) -> datetime:
-    return datetime(year, month, day, hour, minute, second, micro, tzinfo=zone)
+    return datetime(year, month, day, hour, minute, second, micro, tzinfo=zone, fold=fold)
 
 
 def _n(*fields: int) -> datetime:
@@ -92,8 +97,8 @@ def _m(*fields: int) -> datetime:
     return _at(_MINUS_3_30, *fields)
 
 
-def _ny(*fields: int) -> datetime:
-    return _at(_NEW_YORK, *fields)
+def _ny(*fields: int, fold: int = 0) -> datetime:
+    return _at(_NEW_YORK, *fields, fold=fold)
 
 
 def _be(*fields: int) -> datetime:
@@ -106,6 +111,14 @@ def _in(*fields: int) -> datetime:
 
 def _sy(*fields: int) -> datetime:
     return _at(_SYDNEY, *fields)
+
+
+def _ha(*fields: int, fold: int = 0) -> datetime:
+    return _at(_HAVANA, *fields, fold=fold)
+
+
+def _ca(*fields: int) -> datetime:
+    return _at(_CASABLANCA, *fields)
 
 
 def _row(case: str, token: str, pairs: Sequence[_Pair], data_type: DataType = _NAIVE) -> PinningRow:
@@ -576,5 +589,52 @@ TIME_BUCKETIZATION_PINNING = PinningTable(
             [(_sy(2023, 4, 15, 23, 29), _sy(2023, 4, 1)), (_sy(2023, 4, 15, 23, 30), _sy(2023, 5, 1))],
             _AWARE,
         ),
+        _row(
+            "dst",
+            "floor_1_hour",
+            [
+                (_ny(2023, 11, 5, 1, 30), _ny(2023, 11, 5, 1)),
+                (_ny(2023, 11, 5, 1, 30, fold=1), _ny(2023, 11, 5, 1, fold=1)),
+            ],
+            _AWARE,
+        ),
+        _row(
+            "dst",
+            "ceil_1_hour",
+            [
+                (_ny(2023, 11, 5, 1, 30), _ny(2023, 11, 5, 2)),
+                (_ny(2023, 11, 5, 1, 30, fold=1), _ny(2023, 11, 5, 2)),
+                (_ny(2023, 11, 5, 1), _ny(2023, 11, 5, 1)),
+                (_ny(2023, 11, 5, 1, fold=1), _ny(2023, 11, 5, 1, fold=1)),
+            ],
+            _AWARE,
+        ),
+        _row(
+            "dst",
+            "round_1_hour",
+            [
+                (_ny(2023, 11, 5, 1, 40), _ny(2023, 11, 5, 1)),
+                (_ny(2023, 11, 5, 1, 20, fold=1), _ny(2023, 11, 5, 1, fold=1)),
+            ],
+            _AWARE,
+        ),
+        _row("dst", "ceil_2_hour", [(_ny(2023, 11, 5, 1, 30, fold=1), _ny(2023, 11, 5, 2))], _AWARE),
+        _row("dst", "ceil_1_hour", [(_ny(2023, 3, 12, 1, 30), _ny(2023, 3, 12, 3))], _AWARE),
+        # floor past the value is intended: the boundary 02:40 is in the gap
+        _row("dst", "floor_70_minute", [(_ny(2023, 3, 12, 3, 20), _ny(2023, 3, 12, 3, 40))], _AWARE),
+        _row("dst", "round_70_minute", [(_ny(2023, 3, 12, 3, 20), _ny(2023, 3, 12, 3, 40))], _AWARE),
+        _row("dst", "floor_1_day", [(_ha(2023, 3, 12, 10), _ha(2023, 3, 12, 1))], _AWARE),
+        _row("dst", "ceil_1_day", [(_ha(2023, 3, 11, 10), _ha(2023, 3, 12, 1))], _AWARE),
+        _row(
+            "dst",
+            "floor_1_day",
+            [
+                (_ha(2023, 11, 5, 0, 30), _ha(2023, 11, 5)),
+                (_ha(2023, 11, 5, 10, fold=1), _ha(2023, 11, 5, fold=1)),
+            ],
+            _AWARE,
+        ),
+        _row("dst", "floor_1_month", [(_ca(2009, 6, 15, 12), _ca(2009, 6, 1, 1))], _AWARE),
+        _row("dst", "floor_1_week", [(_ca(2009, 6, 3, 12), _ca(2009, 6, 1, 1))], _AWARE),
     ),
 )

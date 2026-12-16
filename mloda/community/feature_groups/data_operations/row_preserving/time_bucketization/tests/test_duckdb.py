@@ -133,58 +133,6 @@ class TestDuckdbTimeBucketizationCalendarRound:
                 assert a == e, f"row {i}: {a!r} != oracle {e!r}"
 
 
-class TestDuckdbTimeBucketizationNamedZone:
-    """A named zone buckets on its own wall clock; a repeated boundary keeps the source offset and a gap moves forward."""
-
-    @pytest.mark.parametrize(
-        ("zone", "source_utc", "feature_name", "expected_utc", "expected_offset_hours"),
-        [
-            # 01:30 EDT and 01:30 EST on the repeated hour of 2023-11-05
-            ("America/New_York", (2023, 11, 5, 5, 30), "ts__floor_1_hour", (2023, 11, 5, 5, 0), -4),
-            ("America/New_York", (2023, 11, 5, 6, 30), "ts__floor_1_hour", (2023, 11, 5, 6, 0), -5),
-            # 01:30 EST on 2023-03-12: the next boundary 02:00 does not exist, so it moves forward to 03:00 EDT
-            ("America/New_York", (2023, 3, 12, 6, 30), "ts__ceil_1_hour", (2023, 3, 12, 7, 0), -4),
-            # Havana changes at midnight: 2023-03-12 00:00 does not exist, so the day starts at 01:00 CDT
-            ("America/Havana", (2023, 3, 12, 14, 0), "ts__floor_1_day", (2023, 3, 12, 5, 0), -4),
-            # 00:30 CST is the second pass of 2023-11-05 00:30 (after 01:00 CDT fell back), so the day starts at 00:00 CST
-            ("America/Havana", (2023, 11, 5, 5, 30), "ts__floor_1_day", (2023, 11, 5, 5, 0), -5),
-        ],
-    )
-    def test_boundary_resolution(
-        self,
-        zone: str,
-        source_utc: tuple[int, int, int, int, int],
-        feature_name: str,
-        expected_utc: tuple[int, int, int, int, int],
-        expected_offset_hours: int,
-    ) -> None:
-        from datetime import datetime, timedelta, timezone
-
-        actual = self._bucket(zone, [datetime(*source_utc, tzinfo=timezone.utc)], feature_name)[0]
-        assert actual.astimezone(timezone.utc) == datetime(*expected_utc, tzinfo=timezone.utc)
-        assert actual.utcoffset() == timedelta(hours=expected_offset_hours)
-
-    @staticmethod
-    def _bucket(zone: str, values: list[Any], feature_name: str) -> list[Any]:
-        from datetime import datetime
-
-        import duckdb
-        import pyarrow as pa
-        from mloda.user.duckdb import DuckdbRelation
-
-        from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
-        from mloda.testing.feature_groups.data_operations.mixins.frameworks import pin_connection_utc_via_core
-
-        con = duckdb.connect()
-        pin_connection_utc_via_core(con)
-        table = pa.table({"ts": pa.array(values, type=pa.timestamp("us", tz=zone))})
-        result = calculate_with(
-            DuckdbTimeBucketization, DuckdbRelation.from_arrow(con, table), make_feature_set(feature_name)
-        )
-        column = list(result.to_arrow_table().column(feature_name).to_pylist())
-        return [datetime.fromisoformat(v) if isinstance(v, str) else v for v in column]
-
-
 class TestDuckdbTimeBucketizationNonUtcSession:
     """Flooring stays UTC-anchored on a non-UTC session, via the core chokepoint.
 

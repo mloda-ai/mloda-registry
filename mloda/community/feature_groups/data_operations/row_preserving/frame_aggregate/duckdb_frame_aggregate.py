@@ -19,11 +19,13 @@ from mloda.user.duckdb import (
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     instant_sql,
     keep_source_zone,
+    localize_candidates,
     nan_policy_agg_sql,
     nan_policy_window,
     preserve_row_order,
     wall_clock_sql,
     with_input_position,
+    zone_literal,
 )
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,
@@ -46,11 +48,6 @@ _DUCKDB_AGG_FUNCS: dict[str, str] = {
     "var": "VAR_POP",
     "median": "MEDIAN",
 }
-
-
-def _quote_zone(zone_name: str) -> str:
-    """A zone name as a SQL string literal; the name was validated by ZoneInfo and is escaped."""
-    return "'" + zone_name.replace("'", "''") + "'"
 
 
 class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
@@ -187,29 +184,6 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """``ts`` as a naive wall time on the order column's zone."""
         return ts if zone_name is None else wall_clock_sql(ts, zone_name)
 
-    @staticmethod
-    def _candidates(zone_name: str, wall: str) -> tuple[str, str, str, str, str, str]:
-        """Core's ``localize`` candidates for a wall time: (before, after, before_valid, after_valid, before_off, after_off).
-
-        Each candidate is the wall time minus the offset in effect a day before or after it, read as UTC;
-        it is valid when the zone maps it back to the wall time.
-        """
-        z = _quote_zone(zone_name)
-        guess = f"timezone('UTC', {wall})"
-        day = "INTERVAL '86400' SECOND"
-        before_off = f"(timezone({z}, {guess} - {day}) - timezone('UTC', {guess} - {day}))"
-        after_off = f"(timezone({z}, {guess} + {day}) - timezone('UTC', {guess} + {day}))"
-        before = f"timezone('UTC', {wall} - {before_off})"
-        after = f"timezone('UTC', {wall} - {after_off})"
-        return (
-            before,
-            after,
-            f"(timezone({z}, {before}) = {wall})",
-            f"(timezone({z}, {after}) = {wall})",
-            before_off,
-            after_off,
-        )
-
     @classmethod
     def _assert_no_raise_hit(
         cls,
@@ -230,8 +204,8 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         interval = f"INTERVAL '{size}' {unit.upper()}"
         checks: dict[str, str] = {}
         if named and zone_name is not None and (time_rule.gap == "raise" or time_rule.repeated == "raise"):
-            wall = f"(timezone({_quote_zone(zone_name)}, {quoted_order}) - {interval})"
-            _, _, before_valid, after_valid, before_off, after_off = cls._candidates(zone_name, wall)
+            wall = f"(timezone({zone_literal(zone_name)}, {quoted_order}) - {interval})"
+            _, _, before_valid, after_valid, before_off, after_off = localize_candidates(zone_name, wall)
             if time_rule.gap == "raise":
                 checks["gap"] = f"(NOT {before_valid} AND NOT {after_valid})"
             if time_rule.repeated == "raise":
@@ -268,9 +242,9 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if time_rule.repeated in ("earlier", "later") and (zone is None or zone.utcoffset(None) is None):
             # A repeated wall time resolves per the repeated knob (earlier/later: core's candidates);
             # a gap has no such instant, so timezone(z, wall) moves it forward.
-            z = _quote_zone(zone_name)
+            z = zone_literal(zone_name)
             wall = f"(timezone({z}, {ts}) - {interval})"
-            before, after, before_valid, after_valid, _, _ = cls._candidates(zone_name, wall)
+            before, after, before_valid, after_valid, _, _ = localize_candidates(zone_name, wall)
             pick = "LEAST" if time_rule.repeated == "earlier" else "GREATEST"
             valid = f"{pick}(CASE WHEN {before_valid} THEN {before} END, CASE WHEN {after_valid} THEN {after} END)"
             return f"COALESCE({valid}, timezone({z}, {wall}))"

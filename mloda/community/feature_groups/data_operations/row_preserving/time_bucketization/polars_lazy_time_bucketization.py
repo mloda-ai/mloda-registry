@@ -5,6 +5,7 @@ Floor is the native ``dt.truncate``. Polars has no ``ceil_temporal`` and its
 ceil and round are built from the floor and ``floor.offset_by(duration)``:
 ceil keeps an aligned fixed-freq value and always advances a calendar one;
 round takes the upper boundary when ``2 * (col - floor) >= upper - floor``.
+A named zone is bucketed on its wall clock, each boundary localized like core's ``localize``.
 """
 
 from __future__ import annotations
@@ -15,7 +16,11 @@ import polars as pl
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.polars import PolarsLazyDataFrame
 
-from mloda.community.feature_groups.data_operations.polars_helpers import duration_token
+from mloda.community.feature_groups.data_operations.polars_helpers import (
+    duration_token,
+    is_named_zone,
+    localize_wall,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.base import (
     TIME_BUCKETIZATION_OPS,
     TimeBucketizationFeatureGroup,
@@ -68,12 +73,14 @@ class PolarsLazyTimeBucketization(Implementation[TimeBucketizationFeatureGroup])
         if getattr(data.collect_schema()[source_col], "time_unit", None) == "ns":
             cls._assert_boundaries_in_range(data, source_col, n, unit)
 
+        dtype = data.collect_schema()[source_col]
+        bounds = cls._named_zone_bounds if is_named_zone(dtype) else cls._floor_and_upper
         if op == "floor":
-            expr = col.dt.truncate(duration)
+            expr = bounds(col, duration, dtype)[0]
         elif op == "ceil":
-            expr = cls._ceil_expr(col, duration, unit)
+            expr = cls._ceil_expr(col, duration, unit, bounds(col, duration, dtype))
         elif op == "round":
-            floored, upper = cls._floor_and_upper(col, duration)
+            floored, upper = bounds(col, duration, dtype)
             expr = pl.when(2 * (col - floored) >= upper - floored).then(upper).otherwise(floored)
         else:
             raise ValueError(f"Unsupported bucket op {op!r} for Polars; supported: {sorted(TIME_BUCKETIZATION_OPS)}.")
@@ -91,9 +98,9 @@ class PolarsLazyTimeBucketization(Implementation[TimeBucketizationFeatureGroup])
             TimeBucketizationFeatureGroup._raise_boundary_out_of_range(source_col, offenders.item())
 
     @classmethod
-    def _ceil_expr(cls, col: pl.Expr, duration: str, unit: str) -> pl.Expr:
+    def _ceil_expr(cls, col: pl.Expr, duration: str, unit: str, bounds: tuple[pl.Expr, pl.Expr]) -> pl.Expr:
         """Polars ceil expression matching PyArrow's quirky calendar-unit behaviour."""
-        floored, upper = cls._floor_and_upper(col, duration)
+        floored, upper = bounds
         if unit in _CALENDAR_CEIL_ALWAYS_ADVANCES:
             # Calendar units always advance even on aligned input.
             return upper
@@ -101,7 +108,16 @@ class PolarsLazyTimeBucketization(Implementation[TimeBucketizationFeatureGroup])
         return pl.when(col == floored).then(floored).otherwise(upper)
 
     @staticmethod
-    def _floor_and_upper(col: pl.Expr, duration: str) -> tuple[pl.Expr, pl.Expr]:
+    def _floor_and_upper(col: pl.Expr, duration: str, dtype: Any = None) -> tuple[pl.Expr, pl.Expr]:
         """Floor of ``col`` and the next bucket boundary above that floor."""
         floored = col.dt.truncate(duration)
         return floored, floored.dt.offset_by(duration)
+
+    @staticmethod
+    def _named_zone_bounds(col: pl.Expr, duration: str, dtype: Any) -> tuple[pl.Expr, pl.Expr]:
+        """Floor and next boundary on the zone's wall clock, each localized like core's ``localize``."""
+        wall = col.dt.replace_time_zone(None)
+        floor_wall = wall.dt.truncate(duration)
+        upper_wall = floor_wall.dt.offset_by(duration)
+        zone, unit = dtype.time_zone, dtype.time_unit
+        return localize_wall(floor_wall, col, zone, unit), localize_wall(upper_wall, col, zone, unit)

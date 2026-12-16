@@ -27,6 +27,45 @@ def assert_temporal_timezone_supported(arrow_type: pa.DataType, source_col: str)
         )
 
 
+_UNIT_PER_SECOND = {"s": 1, "ms": 10**3, "us": 10**6, "ns": 10**9}
+
+
+def is_named_zone(arrow_type: pa.DataType) -> bool:
+    """Whether ``arrow_type`` is a timestamp with an IANA zone (not naive, UTC or a fixed offset)."""
+    zone = arrow_type.tz
+    return zone is not None and zone != "UTC" and not zone.startswith(("+", "-"))
+
+
+def localize_wall(wall: pa.Array | pa.ChunkedArray, source: pa.Array | pa.ChunkedArray) -> pa.Array | pa.ChunkedArray:
+    """Instants of naive wall times in the zone of ``source``, as core's ``localize`` with the default rule.
+
+    A gap moves forward by its length; a repeated wall time keeps the offset of the matching ``source`` value,
+    the earlier instant when that offset is neither. The result has the type of ``source``.
+    """
+    unit = source.type.unit
+    day = pa.scalar(86400 * _UNIT_PER_SECOND[unit], pa.duration(unit))
+    as_int = pa.int64()
+    naive = pa.timestamp(unit)
+
+    def offset(naive_instant: pa.Array | pa.ChunkedArray) -> pa.Array | pa.ChunkedArray:
+        # the zone's offset at a naive UTC instant: its wall clock minus the instant itself
+        zoned = naive_instant.cast(as_int).cast(source.type)
+        return pc.subtract(pc.local_timestamp(zoned), naive_instant)
+
+    def candidate(off: pa.Array | pa.ChunkedArray) -> tuple[pa.Array | pa.ChunkedArray, pa.Array | pa.ChunkedArray]:
+        instant = pc.subtract(wall, off)
+        return instant, pc.equal(pc.local_timestamp(instant.cast(as_int).cast(source.type)), wall)
+
+    before_off = offset(pc.subtract(wall, day))
+    after_off = offset(pc.add(wall, day))
+    before, before_ok = candidate(before_off)
+    after, after_ok = candidate(after_off)
+    source_off = pc.subtract(pc.local_timestamp(source), source.cast(as_int).cast(naive))
+    repeated = pc.and_(pc.and_(before_ok, after_ok), pc.not_equal(before_off, after_off))
+    use_after = pc.if_else(repeated, pc.equal(source_off, after_off), pc.and_(after_ok, pc.invert(before_ok)))
+    return pc.if_else(use_after, after, before).cast(as_int).cast(source.type)
+
+
 def nan_safe_not_equal(
     curr: pa.Array | pa.ChunkedArray, prev: pa.Array | pa.ChunkedArray
 ) -> pa.Array | pa.ChunkedArray:

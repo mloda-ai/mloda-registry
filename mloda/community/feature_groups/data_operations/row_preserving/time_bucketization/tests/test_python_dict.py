@@ -149,6 +149,25 @@ class TestPythonDictNonUtcTimezoneSupported:
             "re-resolved for it."
         )
 
+    def test_floor_1_hour_on_repeated_hour_second_pass_for_pytz_tzinfo(self) -> None:
+        """The second pass of the repeated 01:30 (06:30Z) floors to 01:00 EST (06:00Z), not the first pass."""
+        from datetime import datetime, timedelta, timezone
+
+        from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
+
+        pytz = pytest.importorskip("pytz")
+
+        eastern = pytz.timezone("America/New_York")
+        dt = datetime(2023, 11, 5, 6, 30, tzinfo=timezone.utc).astimezone(eastern)
+        data = {"timestamp": [dt]}
+        fs = make_feature_set("timestamp__floor_1_hour")
+
+        result = calculate_with(PythonDictTimeBucketization, data, fs)
+
+        actual = result["timestamp__floor_1_hour"][0]
+        assert actual.astimezone(timezone.utc) == datetime(2023, 11, 5, 6, 0, tzinfo=timezone.utc)
+        assert actual.utcoffset() == timedelta(hours=-5)
+
 
 class TestPythonDictRoundDstCrossing:
     """``round``'s distance-to-boundary math must use absolute (not wall-clock) elapsed time.

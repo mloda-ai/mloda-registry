@@ -4,6 +4,7 @@ Fixed-freq units (``minute`` / ``hour`` / ``day``) delegate to pandas'
 ``Series.dt.floor`` / ``ceil`` / ``round``. Calendar units (``week``,
 ``month``, ``year``) use ``PeriodIndex`` floor and a one-bucket
 ``DateOffset`` for ceil, plus a half-up midpoint comparison for round.
+A named zone is bucketed on its wall clock, each boundary localized like core's ``localize``.
 
 To match PyArrow's quirky calendar-unit ceil (which advances even on
 aligned input for ``week`` / ``month`` / ``year``, but is idempotent for
@@ -18,7 +19,11 @@ import pandas as pd
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
-from mloda.community.feature_groups.data_operations.pandas_helpers import FIXED_FREQ_ALIASES
+from mloda.community.feature_groups.data_operations.pandas_helpers import (
+    FIXED_FREQ_ALIASES,
+    is_named_zone,
+    localize_wall,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.base import (
     TIME_BUCKETIZATION_OPS,
     TimeBucketizationFeatureGroup,
@@ -113,10 +118,31 @@ class PandasTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
                 TimeBucketizationFeatureGroup._raise_boundary_out_of_range(
                     source_col, utc[bad].iloc[0]
                 )  # UTC: a local repr can overflow
-        result = getattr(cls, f"_{op}_series")(col, n, unit).dt.as_unit(col.dt.unit)  # keep the source unit
+        if is_named_zone(col.dt.tz):
+            result = cls._named_zone_bucket(col, op, n, unit)
+        else:
+            result = getattr(cls, f"_{op}_series")(col, n, unit).dt.as_unit(col.dt.unit)  # keep the source unit
 
         data[feature_name] = result
         return data
+
+    @classmethod
+    def _named_zone_bucket(cls, col: pd.Series, op: str, n: int, unit: str) -> pd.Series:
+        """Bucket on the zone's wall clock: each wall-grid boundary is localized, ceil and round compare instants."""
+        wall = col.dt.tz_localize(None)
+        if unit in FIXED_FREQ_ALIASES:
+            floor_wall = wall.dt.floor(f"{n}{FIXED_FREQ_ALIASES[unit]}")
+            upper_wall = floor_wall + pd.Timedelta(f"{n}{FIXED_FREQ_ALIASES[unit]}").as_unit(col.dt.unit)
+        else:
+            floor_wall = _calendar_floor(wall, unit)
+            upper_wall = floor_wall + _calendar_offset(unit)
+        floor = localize_wall(floor_wall, col)
+        if op == "floor":
+            return floor
+        upper = localize_wall(upper_wall, col)
+        if op == "ceil":
+            return upper.where(floor != col, floor) if unit in FIXED_FREQ_ALIASES else upper
+        return upper.where((col - floor) >= (upper - col), floor)
 
     # -- Op implementations --------------------------------------------------
 
