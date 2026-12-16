@@ -1,7 +1,7 @@
 """SQLite "what counts as numeric" source-column check for arithmetic.
 
-Shared by the point-arithmetic, scalar-arithmetic and binning families so all reject
-the same set of non-numeric SQLite source columns up-front.
+Shared by the point-arithmetic, scalar-arithmetic, binning and offset (diff and pct_change) families
+so all reject the same set of non-numeric SQLite source columns up-front.
 """
 
 from __future__ import annotations

@@ -1087,6 +1087,25 @@ regression_test:
 - **How**: The pandas test class overrides `rejects_uint64_above_int64()`, so `test_mixin_pinned_row` asserts the `ValueError` for such rows.
 - **Regression signal**: The pinned-row test fails if pandas stops raising.
 
+### SQLite offset rejects a timestamp diff source
+
+<!-- machine-checked
+operation: offset
+framework: sqlite
+condition: a timestamp source is rejected for diff, because SQLite holds timestamps as text and has no duration type for the result
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/sqlite_offset.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_non_numeric_source_rejected_for_diff_and_pct_change
+-->
+
+- **Operations**: `offset` (`diff_N`).
+- **Reference behavior**: The result is a duration in the source's unit.
+- **Native SQLite behavior**: Timestamps are ISO text, and text subtraction reads the leading year, so the diff is 0.
+- **Mitigation kind**: Rejection with a `ValueError` naming the column. A non-numeric source is rejected for diff and pct_change; the reference also raises for date and string sources. A typed column is judged by its declared type, so an all-null timestamp column is rejected too; a computed column is judged by its values, so an all-null one yields nulls.
+- **How**: The check runs before the window. Not declared in `divergences`, since a `gap` record would flag every SQLite diff plan ([When to add](#when-to-add-to-this-page)).
+- **Regression signal**: The regression test fails if SQLite stops raising for a timestamp source.
+
 ### Pandas rolling and expanding sums of an integer or bool column are float64
 
 <!-- machine-checked
