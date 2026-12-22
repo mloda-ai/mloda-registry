@@ -10,6 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from mloda.provider import (
+    DEFAULT_TIME_RULE,
     DefaultOptionKeys,
     FeatureChainParserMixin,
     FeatureSet,
@@ -17,6 +18,7 @@ from mloda.provider import (
     SubtypeDeclaration,
     TimeRule,
     TimeUnit,
+    TimeValueError,
     escalate_match_abort,
     property_spec,
     record_match_rejection,
@@ -121,6 +123,20 @@ def unfixed_window_error(framework: str, order_by: str, zone: str | tzinfo, unit
         f"{str(zone)!r} follows the zone's wall clock, which {framework} cannot compute here. "
         "Use an hour window, convert the column to UTC, or use another backend."
     )
+
+
+def assert_zone_range(
+    framework: str, order_by: str, zone: tzinfo, first_us: int, last_us: int, size: int, unit: str
+) -> None:
+    """Refuse a calendar window on a named zone whose rows or window starts leave core's supported range."""
+    try:
+        for count in (first_us, last_us):
+            DEFAULT_TIME_RULE.shift_count(count, -size, unit, zone, TimeUnit.MICROSECOND)
+    except TimeValueError as exc:
+        raise ValueError(
+            f"{framework} frame aggregate (time frame): order_by column {order_by!r} with time zone {str(zone)!r}: "
+            f"{exc} Use an hour window or convert the column to UTC."
+        ) from exc
 
 
 def time_rule_knob_in_effect(rule: TimeRule, unit: str, zone: tzinfo | None) -> str | None:

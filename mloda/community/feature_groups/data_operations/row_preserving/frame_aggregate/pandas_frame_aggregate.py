@@ -34,6 +34,7 @@ from mloda.community.feature_groups.data_operations.pandas_helpers import (
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     ELAPSED_DAYS,
     FrameAggregateFeatureGroup,
+    assert_zone_range,
     raised_time_rule_error,
     time_rule_knob_in_effect,
     time_rule_zone,
@@ -209,14 +210,20 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     "not support. See known-divergences.md."
                 )
             cls._assert_time_rule_supported(data[order_by], order_by, size, unit, time_rule)
+            roll_on, helpers = order_by, []
+            if data[order_by].dtype == object and pd.api.types.infer_dtype(data[order_by], skipna=True) == "date":
+                # pandas cannot roll on date objects; the caller's column stays a date.
+                roll_on = unique_helper_name("__mloda_ts__", set(data.columns) | {feature_name})
+                data[roll_on] = data[order_by].to_numpy(dtype="datetime64[us]")
+                helpers = [roll_on]
             data[feature_name] = cls._compute_fixed_freq_time(
-                data, agg_col, partition_by, order_by, agg_type, size, unit
+                data, agg_col, partition_by, roll_on, agg_type, size, unit
             )
             if agg_type in ("min", "max"):
                 data[feature_name] = cls._restore_extreme(data[feature_name], data[agg_col])
             coerce_count_dtype(data, feature_name, agg_type)
             data = data.sort_values(by=rn_col)
-            drop_cols = [rn_col]
+            drop_cols = [rn_col, *helpers]
             if agg_col != source_col:
                 drop_cols.append(agg_col)
             data = data.drop(columns=drop_cols)
@@ -268,10 +275,13 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     def _assert_time_rule_supported(
         cls, order: pd.Series, order_by: str, size: int, unit: str, time_rule: TimeRule
     ) -> None:
-        """Reject ``repeated`` if a bound lands in a repeated hour, and a wall-clock window over an offset jump."""
+        """Reject an out-of-range zone window, ``repeated`` on a repeated hour, and a window over an offset jump."""
         if time_rule.clock(unit) == "elapsed" or not pd.api.types.is_datetime64_any_dtype(order):
             return
         zone = time_rule_zone(order.dt.tz)
+        if zone is not None and zone.utcoffset(None) is None and len(order):
+            stamps = order.dt.tz_convert(None).to_numpy().astype("datetime64[us]").astype("int64")
+            assert_zone_range("Pandas", order_by, zone, int(stamps.min()), int(stamps.max()), size, unit)
         span = pd.Timedelta(days=size * (7 if unit == "week" else 1))
         if time_rule_knob_in_effect(TimeRule(repeated=time_rule.repeated), unit, zone) == "repeated":
             # The wall bound differs on purpose from the elapsed bound of the offset check below.

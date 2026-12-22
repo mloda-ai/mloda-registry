@@ -3,11 +3,12 @@
 Builds per-partition-group row lists (stable-sorted by ``order_by``, nulls
 last), then for each row computes a window of prior/current rows per the
 frame type and reduces it with the requested aggregation type. Time windows
-are left-open: they start at core's ``TimeRule.shift`` and compare UTC instants.
+are left-open: they start at core's ``TimeRule.shift_ns`` and compare integer ns counts.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, tzinfo
 from typing import Any
 
 from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule, TimeValueError
@@ -24,8 +25,7 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_mask_from_spec
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
     group_key_value,
-    instant_key,
-    is_nan,
+    order_ns,
     partition_sort_key,
     reduce_agg,
 )
@@ -100,6 +100,11 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         result_values: list[Any] = [None] * num_rows
 
         for rows in groups.values():
+            if frame_type == "time":
+                try:
+                    counts = [order_ns(r[1]) for r in rows]
+                except TimeValueError as exc:
+                    raise cls._time_error(order_by, None, exc) from exc
             for pos, (orig_idx, order_val, _val) in enumerate(rows):
                 if frame_type == "rolling":
                     wsize = int(frame_size) if frame_size is not None else 1
@@ -110,12 +115,10 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 elif frame_type == "time":
                     try:
                         window = cls._time_window(
-                            rows, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule
+                            rows, counts, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule
                         )
                     except TimeValueError as exc:
-                        raise TimeValueError(
-                            f"PythonDict frame aggregate (time frame): order_by column {order_by!r}: {exc}"
-                        ) from exc
+                        raise cls._time_error(order_by, getattr(order_val, "tzinfo", None), exc) from exc
                 else:  # pragma: no cover - guarded by the SUPPORTED_FRAME_TYPES check above
                     raise unsupported_frame_type_error(
                         frame_type, FrameAggregateFeatureGroup.SUPPORTED_FRAME_TYPES, framework="PythonDict"
@@ -128,9 +131,17 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return result
 
     @classmethod
+    def _time_error(cls, order_by: str, zone: tzinfo | None, exc: TimeValueError) -> TimeValueError:
+        zone_text = "" if zone is None else f" with time zone {str(zone)!r}"
+        return TimeValueError(
+            f"PythonDict frame aggregate (time frame): order_by column {order_by!r}{zone_text}: {exc}"
+        )
+
+    @classmethod
     def _time_window(
         cls,
         rows: list[tuple[int, Any, Any]],
+        counts: list[int | None],
         pos: int,
         current_order: Any,
         size: int,
@@ -141,12 +152,14 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
 
         A null or NaN ``current_order`` returns just the row's own value.
         """
-        if current_order is None or is_nan(current_order):
+        current = counts[pos]
+        if current is None:
             return [rows[pos][2]]
 
-        window_start = instant_key(time_rule.shift(current_order, -size, unit))
+        aware = isinstance(current_order, datetime) and current_order.utcoffset() is not None
+        window_start = time_rule.shift_ns(current, -size, unit, current_order.tzinfo if aware else None)
 
-        return [r[2] for r in rows[: pos + 1] if r[1] is not None and instant_key(r[1]) > window_start]
+        return [r[2] for r, c in zip(rows[: pos + 1], counts) if c is not None and c > window_start]
 
     @classmethod
     def _reduce_window(cls, values: list[Any], agg_type: str) -> Any:

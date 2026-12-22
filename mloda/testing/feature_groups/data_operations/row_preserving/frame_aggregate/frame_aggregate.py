@@ -14,7 +14,7 @@ small set of abstract methods. This follows the same pattern as
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
@@ -59,7 +59,7 @@ from mloda.testing.feature_groups.data_operations.mixins.single_value_std_var im
 from mloda.testing.feature_groups.data_operations.pinning import PinningTable
 from mloda.testing.feature_groups.data_operations.row_preserving.arithmetic.pinning_rows import OverflowRow
 from mloda.testing.import_isolation import require_pyarrow
-from mloda.testing.time_rule import WINDOW_CASES, WindowCase
+from mloda.testing.time_rule import EDGE_WINDOW_CASES, WINDOW_CASES, WindowCase
 from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
@@ -511,9 +511,27 @@ _LOCAL_WINDOW_CASES: tuple[WindowCase, ...] = (
         "second",
         ((1,), (1, 10), (10, 100)),
     ),
+    # 400 years back from any row starts before 1677, the floor of int64 nanoseconds; every earlier row is inside.
+    WindowCase(
+        "window_start_before_the_nanosecond_range",
+        None,
+        ("1700-01-01 12:00", "1900-01-01 12:00", "2023-01-01 12:00"),
+        400,
+        "year",
+        ((1,), (1, 10), (1, 10, 100)),
+    ),
+    # Elapsed hours have no zone range limit, even when the window start falls before year one.
+    WindowCase(
+        "named_zone_elapsed_window_at_year_one",
+        "America/New_York",
+        ("0001-01-01 12:00", "0001-01-01 13:00"),
+        24,
+        "hour",
+        ((1,), (1, 10)),
+    ),
 )
 
-TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *_LOCAL_WINDOW_CASES)
+TIME_RULE_WINDOW_CASES: tuple[WindowCase, ...] = (*WINDOW_CASES, *EDGE_WINDOW_CASES, *_LOCAL_WINDOW_CASES)
 
 
 def _case_zone(case: WindowCase) -> tzinfo | None:
@@ -536,13 +554,14 @@ def _case_rows(case: WindowCase) -> list[datetime]:
 
 
 def time_rule_case_table(case: WindowCase) -> TypedTestData:
-    """A case as typed data: constant region "A", the case's ts (naive without a zone), and value 10**i."""
+    """A case as typed data: constant region "A", the case's ts (date, or naive without a zone), and value 10**i."""
     values = [10**i for i in range(len(case.instants))]
     ts_type = DataType.TIMESTAMP_MICROS if case.zone is None else DataType.TIMESTAMP_MICROS_TZ
+    rows: list[date] = [date.fromisoformat(i) for i in case.instants] if case.date else list(_case_rows(case))
     return TypedTestData(
         {
             "region": (DataType.STRING, ["A"] * len(values)),
-            "ts": (ts_type, _case_rows(case)),
+            "ts": (DataType.DATE if case.date else ts_type, rows),
             "value": (DataType.INT64, values),
         }
     )
@@ -563,6 +582,9 @@ def offset_change_case_ids() -> frozenset[str]:
     for case in TIME_RULE_WINDOW_CASES:
         zone = _case_zone(case)
         if zone is None or case.unit not in ("day", "week") or case.rule.clock(case.unit) == "elapsed":
+            continue
+        # A range refusal, not an offset change; these rows overflow the shift below.
+        if case.members is None and not _case_knobs_in_effect(case):
             continue
         span = timedelta(days=case.size * (7 if case.unit == "week" else 1))
         for row in _case_rows(case):
@@ -1163,12 +1185,21 @@ class FrameAggregateTestBase(
             with pytest.raises(ValueError) as exc:
                 calculate_with(self.implementation_class(), self.create_test_data(table), fs)
             assert "'ts'" in str(exc.value)
-            assert _case_knobs_in_effect(case)[0] in str(exc.value)
+            knobs = _case_knobs_in_effect(case)
+            if knobs:
+                assert knobs[0] in str(exc.value)
+            else:
+                assert case.zone is not None
+                assert case.zone in str(exc.value)
+                assert "outside the supported range" in str(exc.value)
             return
 
-        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+        data = self.create_test_data(table)
+        ts_before = self.extract_column(data, "ts")
+        result = calculate_with(self.implementation_class(), data, fs)
         ref = self.reference_calculate(arrow_table_of(table), fs)
         assert self.extract_column(result, feature_name) == _extract_column(ref, feature_name)
+        assert self.extract_column(result, "ts") == ts_before
 
     def test_time_rule_rejected_cases_name_known_cases(self) -> None:
         """The rejected-case hook lists only ids of ``TIME_RULE_WINDOW_CASES``."""

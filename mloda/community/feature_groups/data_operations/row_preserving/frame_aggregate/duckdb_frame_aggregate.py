@@ -34,6 +34,7 @@ from mloda.community.feature_groups.data_operations.errors import (
 from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
     FrameAggregateFeatureGroup,
+    assert_zone_range,
     raised_time_rule_error,
     time_rule_zone,
 )
@@ -185,7 +186,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return ts if zone_name is None else wall_clock_sql(ts, zone_name)
 
     @classmethod
-    def _assert_no_raise_hit(
+    def _assert_time_rule_holds(
         cls,
         data: DuckdbRelation,
         zone_name: str | None,
@@ -195,7 +196,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         time_rule: TimeRule,
         order_by: str,
     ) -> None:
-        """Raise the reference's error when a raise knob fires on a non-null order value; one aggregate query."""
+        """Refuse an out-of-range zone window, then a raise knob that fires on an order value; one aggregate query."""
         unit = unit.lower()
         if time_rule.clock(unit) != "calendar":
             return
@@ -213,12 +214,18 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if unit in ("month", "year") and time_rule.month_end == "raise":
             wall = cls._wall_sql(zone_name, quoted_order)
             checks["month_end"] = f"(day({wall} - {interval}) <> day({wall}))"
-        if not checks:
+        if not checks and not named:
             return
-        columns = ", ".join(f"bool_or({cond}) AS {quote_ident(knob)}" for knob, cond in checks.items())
+        selects = [f"bool_or({cond}) AS {quote_ident(knob)}" for knob, cond in checks.items()]
+        if named:
+            finite = f"FILTER (WHERE isfinite({quoted_order}))"
+            selects += [f"epoch_us({agg}({quoted_order}) {finite}) AS {agg}_us" for agg in ("min", "max")]
+        columns = ", ".join(selects)
         # Safety: identifiers via quote_ident(); conditions built from the validated zone name and an int/whitelisted unit.
         sql = f"SELECT {columns} FROM tagged WHERE {quoted_order} IS NOT NULL"  # nosec
         hits = data.query("tagged", sql).to_arrow_table().to_pylist()[0]
+        if named and zone is not None and hits["min_us"] is not None:
+            assert_zone_range("DuckDB", order_by, zone, hits["min_us"], hits["max_us"], size, unit)
         for knob in checks:
             if hits[knob]:
                 raise raised_time_rule_error("DuckDB", order_by, zone, unit, knob, getattr(time_rule, knob))
@@ -280,7 +287,7 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day").upper()
-        cls._assert_no_raise_hit(data, data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
+        cls._assert_time_rule_holds(data, data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
         lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule)
 
         if partition_by:

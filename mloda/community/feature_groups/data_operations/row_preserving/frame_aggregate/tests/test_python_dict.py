@@ -10,15 +10,21 @@ from typing import Any
 import pytest
 from mloda.user import DataType, Options
 
+from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.base import (
+    FrameAggregateFeatureGroup,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.python_dict_frame_aggregate import (
     PythonDictFrameAggregate,
 )
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.capability import CapabilityHookTestMixin
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import PythonDictTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.frame_aggregate import (
     FrameAggregateTestBase,
     time_frame_options,
+)
+from mloda.testing.feature_groups.data_operations.row_preserving.frame_aggregate.reference import (
+    reference_frame_aggregate,
 )
 from mloda.testing.typed_data import TypedTestData
 
@@ -36,6 +42,52 @@ class TestPythonDictFrameAggregate(CapabilityHookTestMixin, PythonDictTestMixin,
             ("value_time_frame", time_frame_options("month")),
             ("value__median_rolling_3", Options()),
         )
+
+
+class TestFrameTimeWindowNanoseconds:
+    """pandas nanosecond Timestamps keep their nanoseconds at the window bound, in PythonDict and the reference."""
+
+    @pytest.mark.parametrize("compute", ["python_dict", "reference"])
+    @pytest.mark.parametrize(
+        "unit, tz, current",
+        [
+            pytest.param("day", None, "2023-01-02 12:00:00.000000500", id="naive_day"),
+            pytest.param("hour", "UTC", "2023-01-02 12:00:00.000000500", id="aware_hour"),
+        ],
+    )
+    def test_rows_one_nanosecond_either_side_of_the_bound(
+        self, compute: str, unit: str, tz: str | None, current: str
+    ) -> None:
+        pytest.importorskip("pandas")
+        pa = pytest.importorskip("pyarrow")
+
+        end = pa.scalar(current).cast(pa.timestamp("ns")).value
+        bound = end - {"day": 86_400, "hour": 3_600}[unit] * 10**9
+        table = pa.table(
+            {
+                "region": ["A"] * 4,
+                "ts": pa.array([bound - 1, bound, bound + 1, end], type=pa.timestamp("ns", tz)),
+                "value": [1, 10, 100, 1000],
+            }
+        )
+        name = f"value__sum_1_{unit}_window"
+        fs = make_feature_set(name, ["region"], "ts")
+
+        if compute == "reference":
+            result = reference_frame_aggregate(FrameAggregateFeatureGroup, table, fs).column(name).to_pylist()
+        else:
+            result = calculate_with(PythonDictFrameAggregate, table.to_pydict(), fs)[name]
+
+        # The last window starts at `bound`, left-open: only bound + 1 ns and the row itself are inside.
+        assert result == [1, 11, 111, 1100]
+
+
+def test_time_frame_over_a_non_temporal_order_by_is_rejected() -> None:
+    """An int order_by has no calendar meaning: a ValueError naming the column."""
+    data: dict[str, list[Any]] = {"region": ["A", "A"], "ts": [1, 2], "value": [1, 10]}
+    fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+    with pytest.raises(ValueError, match="'ts'"):
+        calculate_with(PythonDictFrameAggregate, data, fs)
 
 
 class TestPythonDictNanPartitionKeyGrouping:
