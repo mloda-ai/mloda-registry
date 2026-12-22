@@ -47,13 +47,13 @@ def _floor_naive(wall: datetime, n: int, unit: str) -> datetime:
     """Floor a naive wall time to the start of its ``(n, unit)`` bucket."""
     if unit in SECONDS_PER_UNIT:
         return floor_fixed_duration(wall, n, unit)
+    day_floor = floor_fixed_duration(wall, 1, "day")  # a plain datetime, without a pd.Timestamp's nanoseconds
     if unit == "week":
-        day_floor = floor_fixed_duration(wall, 1, "day")
         return day_floor - timedelta(days=day_floor.weekday())
     if unit == "month":
-        return wall.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        return day_floor.replace(day=1)
     if unit == "year":
-        return wall.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        return day_floor.replace(month=1, day=1)
     raise ValueError(f"Unsupported time bucketization unit for PythonDict: {unit!r}")
 
 
