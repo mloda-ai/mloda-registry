@@ -115,7 +115,7 @@ assert run_report(OrdersClean, CustomersClean, Report) == expected
 Each further file adds a reader subclass, a cleaning group and a link.
 
 - **No `index_columns()`**: the links name their keys with `JoinSpec` (see [Links and Joins](08-links-joins.md)).
-- **One `CsvFG` subclass per file**: joined files usually share a header such as `customer_id`. Read through plain `CsvFG`, they can fail with a `ValueError` about a conflicting `CsvFG` option, or return one frame per output column. Point each feature by the subclass name; with several subclasses loaded, `{"CsvFG": path}` is ambiguous.
+- **One `CsvFG` subclass per file**: joined files usually share a header such as `customer_id`. When two cleaning groups read it through plain `CsvFG`, the run returns one frame per output column, or fails with a `ValueError` about a conflicting `CsvFG` option if a cleaning group keeps the header as its output name. Point each feature by the subclass name; with several subclasses loaded, `{"CsvFG": path}` is ambiguous.
 - **`replaces_rows()`**: a group that drops or deduplicates rows, or returns its own table instead of adding columns to `data`, declares it (see [Returning Other Rows](12-calculate-feature.md#returning-other-rows-replaces_rows)).
 
 ## Recipe: a Base Class for Table Groups
@@ -134,8 +134,9 @@ class TableGroup(FeatureGroup):
     CSV: ClassVar[tuple[type[CsvFG], str] | None] = None
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        if not (cls.INPUTS and cls.OUTPUTS):
-            raise TypeError(f"{cls.__name__} must declare INPUTS and OUTPUTS.")
+        for names in (cls.INPUTS, cls.OUTPUTS):
+            if not names or isinstance(names, str):  # ("name") without a comma is a string
+                raise TypeError(f"{cls.__name__} must declare INPUTS and OUTPUTS as tuples of names.")
         super().__init_subclass__(**kwargs)
 
     @classmethod
@@ -198,10 +199,10 @@ def test_clean_customers_drops_duplicates():
     assert clean_customers(raw)["customer_name"].tolist() == ["Ada"]
 
 
-@pytest.mark.parametrize("declared", ["INPUTS", "OUTPUTS"])
-def test_table_group_requires_inputs_and_outputs(declared):
+@pytest.mark.parametrize("columns", [{"INPUTS": ("x",)}, {"OUTPUTS": ("y",)}, {"INPUTS": ("x"), "OUTPUTS": ("y",)}])
+def test_table_group_requires_inputs_and_outputs(columns):
     with pytest.raises(TypeError, match="must declare INPUTS and OUTPUTS"):
-        type("Incomplete", (TableGroup,), {declared: ("x",)})
+        type("Incomplete", (TableGroup,), columns)
 ```
 
 ## Combines With

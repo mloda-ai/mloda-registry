@@ -69,7 +69,7 @@ Index(("user_id",))  # single column
 Index(("user_id", "date"))  # composite key
 ```
 
-`index_columns()` may return several indexes (e.g. a primary and a foreign key); a link picks one by position.
+`index_columns()` may return several indexes (e.g. a primary and a foreign key); an `_on` link picks one by position.
 
 ## Real Implementations
 
