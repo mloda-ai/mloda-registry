@@ -102,6 +102,9 @@ Q30: Need to define what feature names your FeatureGroup provides (beyond the de
 
 Q31: Is the model a compiled binary (shipped as a wheel, possibly license-gated) that must stay a black box?
     YES → See 29-binary-backed-features
+
+Q32: Building an output table from several files (clean, join, return)?
+    YES → See 30-table-pipelines
 ```
 
 Every pattern, with links: [Feature group patterns index](feature-group-patterns/index.md).

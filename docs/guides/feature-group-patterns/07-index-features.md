@@ -69,7 +69,7 @@ Index(("user_id",))  # single column
 Index(("user_id", "date"))  # composite key
 ```
 
-`index_columns()` may return several indexes (e.g. a primary and a foreign key); a link picks one by position.
+`index_columns()` may return several indexes (e.g. a primary and a foreign key); an `_on` link picks one by position.
 
 ## Real Implementations
 
@@ -80,7 +80,7 @@ Index(("user_id", "date"))  # composite key
 
 ## Indexes as Join Keys
 
-Both sides of an `_on` link must define `index_columns()`; `left_index` / `right_index` pick which index to join on. See [Using _on Methods](08-links-joins.md#using-_on-methods-convenience).
+A link built with `JoinSpec` names its keys itself and needs no `index_columns()`. Both sides of an `_on` link must define `index_columns()`; `left_index` / `right_index` pick which index to join on. See [Using _on Methods](08-links-joins.md#using-_on-methods-convenience).
 
 ## Combines With
 
