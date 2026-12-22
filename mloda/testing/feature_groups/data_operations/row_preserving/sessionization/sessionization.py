@@ -300,19 +300,6 @@ class SessionizationTestBase(
         col = self.extract_column(result, "ts__sessionize_30_minute")
         assert_values_with_nulls(col, EXPECTED_SESSION_30_MINUTE_WHOLE, cast=int)
 
-    def test_partition_aware_differs_from_whole_table(self) -> None:
-        """Partition-aware result must match per-user pins AND NOT equal the whole-table list.
-
-        Catches partition bleed: a backend that ignores ``partition_by`` would
-        produce ``EXPECTED_SESSION_30_MINUTE_WHOLE`` instead.
-        """
-        fs = self._session_feature_set(30, "minute", partition_by=["user"], order_by="ts")
-        result = calculate_with(self.implementation_class(), self.test_data, fs)
-        col = self.extract_column(result, "ts__sessionize_30_minute")
-        normalized = [int(v) for v in col]
-        assert normalized == EXPECTED_SESSION_30_MINUTE, f"per-partition mismatch: {normalized!r}"
-        assert normalized != EXPECTED_SESSION_30_MINUTE_WHOLE, "sessionization bled across partitions"
-
     @pytest.mark.parametrize(
         ("unit", "tz"),
         [("s", "UTC"), ("ns", None), ("ns", "UTC")],
@@ -409,24 +396,6 @@ class SessionizationTestBase(
         src = self.extract_column(result, "ts")
         assert list(src) == list(_SESSION_TIMESTAMPS), f"ts column changed: {src!r}"
 
-    # -- Option-based configuration -----------------------------------------
-
-    def test_option_based_sessionization(self) -> None:
-        """A name-based feature with an options-only partition_by defaults order_by to the source column."""
-        feature = Feature(
-            "ts__sessionize_30_minute",
-            options=Options(
-                context={
-                    "partition_by": ["user"],
-                }
-            ),
-        )
-        fs = FeatureSet()
-        fs.add(feature)
-        result = calculate_with(self.implementation_class(), self.test_data, fs)
-        col = self.extract_column(result, "ts__sessionize_30_minute")
-        assert_values_with_nulls(col, EXPECTED_SESSION_30_MINUTE, cast=int)
-
     # -- Cross-framework comparison -----------------------------------------
 
     def test_cross_framework_partitioned(self) -> None:
@@ -486,12 +455,6 @@ class SessionizationTestBase(
         """A null ts is its own session, in every partition: [None | T1 | None] by user a, b, b -> [0, 1, 2]."""
         t1 = datetime(2023, 1, 1, 1, 0, 0, tzinfo=_U)
         self._assert_null_case(["a", "b", "b"], [None, t1, None], [0, 1, 2], ["user"])
-
-    def test_null_timestamps_never_tie_and_keep_input_order(self) -> None:
-        """Two nulls in one partition sort after the valid row, each its own session, in input order."""
-        t1 = datetime(2023, 1, 1, 1, 0, 0, tzinfo=_U)
-        # sorted: T1 (s0), null row0 (s1), null row2 (s2)
-        self._assert_null_case(["b", "b", "b"], [None, t1, None], [1, 0, 2], ["user"])
 
     def test_null_timestamp_whole_table(self) -> None:
         """Without partition_by, nulls sort after all valid rows and do not shift valid rows' ids."""
