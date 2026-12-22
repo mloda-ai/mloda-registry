@@ -23,10 +23,6 @@ class TestPythonDictSessionization(PythonDictTestMixin, SessionizationTestBase):
     def implementation_class(cls) -> Any:
         return PythonDictSessionization
 
-    @classmethod
-    def rejects_sub_microsecond_order(cls, tz: str | None) -> bool:
-        return tz is not None
-
 
 class TestPythonDictNullPartitionKey:
     """A null ``partition_by`` value mixed with non-null values must not crash.

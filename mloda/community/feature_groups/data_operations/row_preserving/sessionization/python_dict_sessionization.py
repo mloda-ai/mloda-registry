@@ -32,6 +32,13 @@ from mloda.community.feature_groups.data_operations.row_preserving.sessionizatio
 )
 
 
+def _split_nanoseconds(value: Any) -> tuple[Any, int]:
+    """(whole-microsecond value, leftover nanoseconds); only a ``pd.Timestamp`` has any."""
+    if hasattr(value, "nanosecond"):
+        return value.to_pydatetime(warn=False), value.nanosecond
+    return value, 0
+
+
 class PythonDictSessionization(Implementation[SessionizationFeatureGroup]):
     feature_group = SessionizationFeatureGroup
     compute_framework = PythonDictFramework
@@ -90,9 +97,15 @@ class PythonDictSessionization(Implementation[SessionizationFeatureGroup]):
             else:
                 prev_index = sorted_indices[pos - 1]
                 prev_order_val = order_vals[prev_index]
-                is_new = not values_equal(partition_key(row_index), partition_key(prev_index)) or (
-                    prev_order_val is None or is_nan(prev_order_val) or gap(order_val, prev_order_val) > threshold
+                is_new = (
+                    not values_equal(partition_key(row_index), partition_key(prev_index))
+                    or prev_order_val is None
+                    or is_nan(prev_order_val)
                 )
+                if not is_new:
+                    cur_us, cur_ns = _split_nanoseconds(order_val)
+                    prev_us, prev_ns = _split_nanoseconds(prev_order_val)
+                    is_new = (gap(cur_us, prev_us), cur_ns - prev_ns) > (threshold, 0)
 
             if is_new:
                 session_id += 1

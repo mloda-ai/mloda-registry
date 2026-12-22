@@ -313,11 +313,6 @@ class SessionizationTestBase(
         assert normalized == EXPECTED_SESSION_30_MINUTE, f"per-partition mismatch: {normalized!r}"
         assert normalized != EXPECTED_SESSION_30_MINUTE_WHOLE, "sessionization bled across partitions"
 
-    @classmethod
-    def rejects_sub_microsecond_order(cls, tz: str | None) -> bool:
-        """True when a sub-microsecond order column of this tz raises a ValueError naming microseconds."""
-        return False
-
     @pytest.mark.parametrize(
         ("unit", "tz"),
         [("s", "UTC"), ("ns", None), ("ns", "UTC")],
@@ -326,9 +321,8 @@ class SessionizationTestBase(
     def test_non_microsecond_resolution_timestamps(self, unit: str, tz: str | None) -> None:
         """The gap is compared at the column resolution: a gap of one threshold stays, one tick more splits.
 
-        Three rows at 0, T and 2T + tick (tick is one unit of the resolution) under a threshold T of one
-        minute yield ``[0, 0, 1]``. A backend that truncates the column to microseconds, or hardcodes a
-        microsecond gap unit, collapses the ids.
+        A backend that truncates the column to microseconds, or hardcodes a microsecond gap unit, collapses
+        the ids.
         """
         require_pyarrow()
         import pyarrow as pa
@@ -339,19 +333,40 @@ class SessionizationTestBase(
         minute = 60 * per_second
         typed = TypedTestData(
             {
-                "user": (DataType.STRING, ["A", "A", "A"]),
-                "ts": (DataType.INT64, [base, base + minute, base + 2 * minute + tick]),
+                "user": (DataType.STRING, ["A", "A", "A", "A"]),
+                "ts": (DataType.INT64, [base, base + minute, base + 2 * minute + tick, base + 3 * minute]),
             }
         )
         data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp(unit, tz=tz)})
         fs = make_feature_set("ts__sessionize_1_minute", partition_by=[], order_by="ts")
-        if unit == "ns" and self.rejects_sub_microsecond_order(tz):
-            with pytest.raises(ValueError, match=r"(?i)microsecond"):
-                calculate_with(self.implementation_class(), data, fs)
-            return
         result = calculate_with(self.implementation_class(), data, fs)
         col = self.extract_column(result, "ts__sessionize_1_minute")
-        assert_values_with_nulls(col, [0, 0, 1], cast=int)
+        assert_values_with_nulls(col, [0, 0, 1, 1], cast=int)
+
+    @pytest.mark.parametrize(
+        ("partition_by", "expected"),
+        [([], [1, 0, 0]), (["user"], [1, 0, 2])],
+        ids=["whole_table", "partitioned"],
+    )
+    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    def test_nanosecond_gap_beyond_int64(self, tz: str | None, partition_by: list[str], expected: list[int]) -> None:
+        """Neighbours further apart than int64 nanoseconds can hold still split into exact session ids."""
+        require_pyarrow()
+        import pyarrow as pa
+
+        year_1700 = -8_520_336_000_000_000_000  # epoch ns of 1700-01-01
+        year_2200 = 7_258_118_400_000_000_000  # epoch ns of 2200-01-01
+        typed = TypedTestData(
+            {
+                "user": (DataType.STRING, ["A", "A", "B"]),
+                "ts": (DataType.INT64, [year_2200, year_1700, year_1700]),
+            }
+        )
+        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
+        fs = make_feature_set("ts__sessionize_1_hour", partition_by=partition_by, order_by="ts")
+        result = calculate_with(self.implementation_class(), data, fs)
+        col = self.extract_column(result, "ts__sessionize_1_hour")
+        assert_values_with_nulls(col, expected, cast=int)
 
     def test_helper_column_name_collision(self) -> None:
         """Passthrough columns named ``is_new`` / ``sid`` must not collide with internal aliases.

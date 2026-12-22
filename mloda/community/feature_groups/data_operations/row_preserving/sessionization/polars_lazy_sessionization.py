@@ -54,7 +54,9 @@ class PolarsLazySessionization(Implementation[SessionizationFeatureGroup]):
         time_unit = order_dtype.time_unit if isinstance(order_dtype, pl.Datetime) else "us"
         threshold = pl.duration(seconds=threshold_seconds, time_unit=time_unit)
         # A null timestamp never ties, so it starts its own session.
-        is_new = gap.is_null() | (gap > threshold) | pl.col(order_col).is_null()
+        # Rows are sorted ascending, so a negative gap is an int64 wraparound.
+        wrapped = gap < pl.duration(seconds=0, time_unit=time_unit)
+        is_new = gap.is_null() | (gap > threshold) | wrapped | pl.col(order_col).is_null()
         session = is_new.cast(pl.Int64).cum_sum() - 1
         ordered = ordered.with_columns(session.alias(feature_name))
 

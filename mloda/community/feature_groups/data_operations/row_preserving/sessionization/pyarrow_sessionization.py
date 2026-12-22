@@ -69,8 +69,11 @@ class PyArrowSessionization(Implementation[SessionizationFeatureGroup]):
         if n == 1:
             is_new = pa.array([True], type=pa.bool_())
         else:
-            diff = pc.subtract_checked(ts_int.slice(1), ts_int.slice(0, n - 1))
-            gap_new = pc.fill_null(pc.greater(diff, pa.scalar(threshold_scaled, type=pa.int64())), False)
+            diff = pc.subtract(ts_int.slice(1), ts_int.slice(0, n - 1))
+            # Rows are sorted ascending, so a negative gap is an int64 wraparound.
+            too_far = pc.greater(diff, pa.scalar(threshold_scaled, type=pa.int64()))
+            wrapped = pc.less(diff, pa.scalar(0, type=pa.int64()))
+            gap_new = pc.fill_null(pc.or_(too_far, wrapped), False)
             ts_null = pc.is_null(ts_int.slice(1))
 
             part_changed: pa.Array = pa.array([False] * (n - 1), type=pa.bool_())
