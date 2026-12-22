@@ -65,6 +65,10 @@ def test_input_features_with_link():
     assert any(f.link is not None for f in features)
 ```
 
+## Columns Both Sides Return
+
+After a join, do not read a column that both sides return, unless it is a join key with the same name on both sides (on Polars, not in an outer join on several keys): some backends fail, others return the wrong side's values without an error. Return it under another name in one of the two groups. Core lists the [behavior per backend](https://mloda-ai.github.io/mloda/in_depth/join_data/#columns-both-sides-return) and a [recipe for two files with the same headers](https://mloda-ai.github.io/mloda/in_depth/access-feature-data/#reading-the-same-column-from-two-files).
+
 ## Join Types
 
 | Type | SQL Equivalent | Method |
