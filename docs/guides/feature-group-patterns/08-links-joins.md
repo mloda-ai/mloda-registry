@@ -22,36 +22,22 @@ from mloda.user import Link, JoinSpec, Index, Feature, FeatureName, Options
 from mloda.provider import FeatureGroup, FeatureSet
 
 
-# Source groups the joins below refer to; each exposes its join key via index_columns().
 class OrderFeatureGroup(FeatureGroup):
-    @classmethod
-    def index_columns(cls) -> list[Index] | None:
-        return [Index(("order_id",))]
+    """Provides order_value and customer_id."""
 
 
 class CustomerFeatureGroup(FeatureGroup):
-    @classmethod
-    def index_columns(cls) -> list[Index] | None:
-        return [Index(("customer_id",))]
-
-
-class EventFeatureGroup(FeatureGroup):
-    @classmethod
-    def index_columns(cls) -> list[Index] | None:
-        return [Index(("symbol",))]
-
-
-class QuoteFeatureGroup(FeatureGroup):
-    @classmethod
-    def index_columns(cls) -> list[Index] | None:
-        return [Index(("symbol",))]
+    """Provides customer_name and customer_id."""
 
 
 class OrderWithCustomer(FeatureGroup):
     """Join orders with customer data."""
 
     def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
-        link = Link.inner_on(OrderFeatureGroup, CustomerFeatureGroup)
+        link = Link.inner(
+            JoinSpec(OrderFeatureGroup, "customer_id"),
+            JoinSpec(CustomerFeatureGroup, "customer_id"),
+        )
         return {
             Feature(name="order_value", link=link),
             Feature(name="customer_name"),
@@ -64,6 +50,10 @@ class OrderWithCustomer(FeatureGroup):
 ```
 
 A link on one input is enough; core injects the join key into the unlinked siblings.
+
+`JoinSpec` names the key, so the groups need no `index_columns()`. Declare it only for the [`_on` shorthands](#using-_on-methods-convenience) or for `keep_index` without `Feature.index`. It also restricts matching: in a run with links, a group that declares it is dropped unless a link uses one of its indexes.
+
+For a runnable pipeline from CSV files to an output table, see [Table Pipelines](30-table-pipelines.md).
 
 ## Test
 
@@ -134,6 +124,19 @@ With `asof_on`, both sides expose the by-key through `index_columns()`:
 
 ```python
 from mloda.user import Link
+
+
+class EventFeatureGroup(FeatureGroup):
+    @classmethod
+    def index_columns(cls) -> list[Index] | None:
+        return [Index(("symbol",))]
+
+
+class QuoteFeatureGroup(FeatureGroup):
+    @classmethod
+    def index_columns(cls) -> list[Index] | None:
+        return [Index(("symbol",))]
+
 
 link = Link.asof_on(
     EventFeatureGroup,
@@ -262,9 +265,9 @@ features = {
 ```python
 # Pass link when creating a Feature
 link = Link.left(
-    JoinSpec(OrderFeatureGroup, Index(("order_id",))), JoinSpec(CustomerFeatureGroup, Index(("customer_id",)))
+    JoinSpec(OrderFeatureGroup, Index(("customer_id",))), JoinSpec(CustomerFeatureGroup, Index(("customer_id",)))
 )
-feature = Feature(name="order_value", link=link, index=Index(("order_id",)))
+feature = Feature(name="order_value", link=link, index=Index(("customer_id",)))
 ```
 
 ## Same-Class Joins with Discriminators

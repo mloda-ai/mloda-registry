@@ -131,6 +131,9 @@ Q32: Is the model a compiled binary (shipped as a wheel, possibly license-gated)
 
 Q33: Does it need a secret (token, key, password) while it runs?
     YES → See 11-options (Secrets): a credential handle option, read with read_credential
+
+Q34: Building an output table from several files (clean, join, return)?
+    YES → See 30-table-pipelines
 ```
 
 ### Feature Group Pattern Guides
@@ -168,6 +171,7 @@ Location: `docs/guides/feature-group-patterns/`
 | 27 | `27-input-data-readers.md` | Source FeatureGroups: pointing, custom file formats, non-file / HTTP sources, credential binding vs run-time reads; required declarations |
 | 28 | `28-backend-families.md` | Pick one sibling backend: name, discriminator option, or source group |
 | 29 | `29-binary-backed-features.md` | Compiled, license-gated binary as a black-box model over Arrow IPC |
+| 30 | `30-table-pipelines.md` | Several CSVs, cleaning, joins and one output table |
 
 ---
 

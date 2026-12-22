@@ -35,6 +35,7 @@ See also: [Create a feature group](../09-create-feature-group.md)
 27. [Source FeatureGroups](27-input-data-readers.md) - Pointing a feature at a source group, custom file formats, non-file / HTTP sources, credential binding vs run-time reads, and required declarations
 28. [Backend families](28-backend-families.md) - Three shapes for letting exactly one sibling backend claim a feature
 29. [Binary-backed features](29-binary-backed-features.md) - Running a compiled, license-gated binary as a black-box model over Arrow IPC
+30. [Table pipelines](30-table-pipelines.md) - Several CSVs, cleaning, joins and one output table, with a base class recipe
 
 ## Related Guides
 
