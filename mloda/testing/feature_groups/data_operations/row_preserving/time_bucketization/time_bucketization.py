@@ -513,13 +513,14 @@ class TimeBucketizationTestBase(
         [
             pytest.param("floor_1_hour", -1, 10, id="floor_boundary_minus_1ns"),
             pytest.param("ceil_1_hour", 1, 12, id="ceil_boundary_plus_1ns"),
+            pytest.param("round_1_hour", -1_800_000_000_001, 10, id="round_midpoint_minus_1ns"),
         ],
     )
     @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
     def test_sub_microsecond_nanosecond_source(
         self, tz: str | None, bucket_op: str, offset_ns: int, expected_hour: int
     ) -> None:
-        """A ns value 1 ns off the 11:00 boundary buckets exactly, or is rejected naming the column."""
+        """A ns value 1 ns off a boundary or round midpoint buckets exactly, or is rejected naming the column."""
         pa = pytest.importorskip("pyarrow")
         if not self.holds_nanosecond_timestamps():
             pytest.skip("framework cannot hold a nanosecond timestamp column")

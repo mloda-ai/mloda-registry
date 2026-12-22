@@ -13,8 +13,8 @@ bucket that has rows but whose source values are ALL null still emits a row,
 with ``count = 0`` and ``mean / sum / min / max = None`` (the reference contract).
 A source column equal to ``time_column`` aggregates the bucket start.
 ``mean`` / ``sum`` over a temporal source column and a non-timestamp ``time_column`` raise ValueError.
-Typed backends also reject a null-typed ``time_column``, ``min`` / ``max`` over a duration (PyArrow, DuckDB) and a ns
-``time_column`` (DuckDB); see the resample guide.
+Typed backends also reject a null-typed ``time_column``, ``min`` / ``max`` over a duration (PyArrow, DuckDB) and a
+tz-aware ns or sub-microsecond ns ``time_column`` (DuckDB); see the resample guide.
 
 Pattern: ``{src}__resample_{n}_{unit}_{agg}``
 

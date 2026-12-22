@@ -2,7 +2,8 @@
 
 Holds the epoch-anchored floor expression (so every DuckDB bucket/resample feature group floors identically),
 wall-clock and instant SQL for a column's recorded non-UTC zone, a column-type lookup, a cast back to a
-column's type, and a float-only NaN-to-null wrap shared by aggregation feature groups.
+column's type, a whole-microsecond guard for ``TIMESTAMP_NS`` columns, and a float-only NaN-to-null wrap shared
+by aggregation feature groups.
 """
 
 from __future__ import annotations
@@ -138,6 +139,22 @@ def column_types(data: "DuckdbRelation") -> dict[str, str]:
 def cast_to_column_type(expr: str, data: "DuckdbRelation", column: str) -> str:
     """Cast ``expr`` back to the type of ``column`` (DATE_TRUNC and interval math return TIMESTAMP us)."""
     return f"CAST(({expr}) AS {column_types(data)[column]})"
+
+
+def assert_whole_microseconds(data: "DuckdbRelation", column: str, subject: str) -> None:
+    """Reject a ``TIMESTAMP_NS`` column holding sub-microsecond digits."""
+    if column_types(data)[column].upper() != "TIMESTAMP_NS":
+        return
+    quoted = quote_ident(column)
+    # Projected as VARCHAR: as_py() on a sub-microsecond ns scalar needs pandas.
+    sub_us = data.filter(f"epoch_ns({quoted}) % 1000 <> 0").project(f"CAST({quoted} AS VARCHAR)")
+    offenders = sub_us.limit(1).to_arrow_table()
+    if offenders.num_rows:
+        raise ValueError(
+            f"{subject} {column!r} has type TIMESTAMP_NS with a sub-microsecond value "
+            f"({offenders.column(0)[0].as_py()}); DuckDB rounds nanoseconds to microseconds before flooring, "
+            "so floor the values to whole microseconds first."
+        )
 
 
 _FLOAT_TYPES = ("FLOAT", "DOUBLE")

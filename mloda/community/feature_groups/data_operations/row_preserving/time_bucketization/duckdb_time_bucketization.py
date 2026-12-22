@@ -23,6 +23,7 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    assert_whole_microseconds,
     cast_to_column_type,
     column_types,
     floor_expr,
@@ -141,9 +142,9 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
                 quoted_source, n, unit, floor_sql, ceil_next, elapsed_midpoint=zone is not None
             )
 
+        assert_whole_microseconds(data, source_col, "Time bucketization source column")
         if column_types(data)[source_col].upper() == "TIMESTAMP_NS":
             cls._assert_boundaries_in_range(data, source_col, quoted_source, n, unit)
-            cls._assert_whole_microseconds(data, source_col, quoted_source)
         raw_sql = f"*, {cast_to_column_type(result_expr, data, source_col)} AS {quoted_feature}"
         result: DuckdbRelation = data.project(raw_sql)
         if zone is not None:
@@ -160,17 +161,6 @@ class DuckdbTimeBucketization(Implementation[TimeBucketizationFeatureGroup]):
         offenders = data.filter(bad).project(quoted_source).limit(1).to_arrow_table()
         if offenders.num_rows:
             TimeBucketizationFeatureGroup._raise_boundary_out_of_range(source_col, offenders.column(0)[0].as_py())
-
-    @staticmethod
-    def _assert_whole_microseconds(data: DuckdbRelation, source_col: str, quoted_source: str) -> None:
-        """Reject ns values with sub-microsecond digits."""
-        sub_us = data.filter(f"epoch_ns({quoted_source}) % 1000 <> 0").project(quoted_source).limit(1).to_arrow_table()
-        if sub_us.num_rows:
-            raise ValueError(
-                f"Time bucketization source column {source_col!r} has type TIMESTAMP_NS with a sub-microsecond "
-                f"value ({sub_us.column(0)[0].as_py()!r}); DuckDB rounds nanoseconds to microseconds before "
-                f"bucketing, so floor the values to whole microseconds first."
-            )
 
     @classmethod
     def _round_expression(
