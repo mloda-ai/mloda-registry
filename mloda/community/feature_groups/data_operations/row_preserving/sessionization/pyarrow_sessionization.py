@@ -60,18 +60,17 @@ class PyArrowSessionization(Implementation[SessionizationFeatureGroup]):
         perm = pc.sort_indices(data, sort_keys=sort_keys)
         sorted_tbl = data.take(perm)
 
-        # Normalize to microsecond resolution before the int64 view so any input
-        # resolution (s/ms/us/ns) yields microseconds since epoch.
+        # View the timestamp as int64 in its own unit (no lossy cast) and scale the threshold to it.
         col = sorted_tbl.column(order_col)
-        col_us = pc.cast(col, pa.timestamp("us", tz=col.type.tz))
-        ts_int = pc.cast(col_us, pa.int64())
-        threshold_us = threshold_seconds * MICROS_PER_SECOND
+        ts_int = pc.cast(col, pa.int64())
+        unit_per_second = {"s": 1, "ms": 1_000, "us": MICROS_PER_SECOND, "ns": 1_000_000_000}[order_type.unit]
+        threshold_scaled = threshold_seconds * unit_per_second
 
         if n == 1:
             is_new = pa.array([True], type=pa.bool_())
         else:
-            diff = pc.subtract(ts_int.slice(1), ts_int.slice(0, n - 1))
-            gap_new = pc.fill_null(pc.greater(diff, pa.scalar(threshold_us, type=pa.int64())), False)
+            diff = pc.subtract_checked(ts_int.slice(1), ts_int.slice(0, n - 1))
+            gap_new = pc.fill_null(pc.greater(diff, pa.scalar(threshold_scaled, type=pa.int64())), False)
             ts_null = pc.is_null(ts_int.slice(1))
 
             part_changed: pa.Array = pa.array([False] * (n - 1), type=pa.bool_())

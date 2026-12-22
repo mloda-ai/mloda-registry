@@ -62,11 +62,11 @@ Example with a 30-minute threshold for one user whose events are at `10:00, 10:2
 | PyArrow | native: sort indices, sliced timestamp diff, `cumulative_sum`, scatter back. |
 | Pandas | native `groupby(partition_by)[ts].diff()` + `cumsum`. |
 | Polars (lazy) | native `diff().over(partition_by)` + `cum_sum`. |
-| DuckDB | native SQL: `LAG` over `epoch_us` (integer microseconds) in a window, then a running `SUM`. |
+| DuckDB | native SQL: `LAG` over `epoch_us` (`epoch_ns` for nanosecond columns) in a window, then a running `SUM`. |
 | Python dict | stable-sorts row indices by `[*partition_by, order_by]` (nulls last), walks them (a null timestamp always starts a session) comparing each row with the previous one for a partition change or a gap over the threshold, then scatters session ids back to the original row positions. |
 | SQLite | native SQL window functions: `LAG` over the order column's instant in integer microseconds for the gap, then a running `SUM`. |
 
-The gap-diff plus cumulative-sum is expressible natively on every backend, so none rejects the operation. The SQLite backend orders and subtracts integer-microsecond instants (core's instant function), so mixed offsets order by instant and the gap test is exact: a gap of the threshold plus one microsecond starts a new session. DuckDB compares integer microseconds too, so its gap test is exact as well.
+The gap-diff plus cumulative-sum is expressible natively on every backend. The SQLite backend orders and subtracts integer-microsecond instants (core's instant function), so mixed offsets order by instant and the gap test is exact: a gap of the threshold plus one microsecond starts a new session. DuckDB's gap test is exact too. The gap is compared at the order column's own resolution: a nanosecond column compares to the nanosecond on PyArrow, Pandas, Polars and DuckDB. PythonDict raises a `ValueError` on a tz-aware column with sub-microsecond values, and SQLite's frame transfer rejects sub-microsecond values. On DuckDB 1.x a tz-aware nanosecond column arrives as microseconds. A threshold beyond about 292 years is rejected on every backend.
 
 ---
 

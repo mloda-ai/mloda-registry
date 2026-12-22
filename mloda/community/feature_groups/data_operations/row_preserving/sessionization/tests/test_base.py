@@ -124,6 +124,7 @@ class TestThresholdParser:
             pytest.param(1, "hour", 3600, id="hour"),
             pytest.param(2, "day", 2 * 86400, id="day"),
             pytest.param(1, "week", 604800, id="week"),
+            pytest.param(15250, "week", 9_223_200_000, id="max_week_within_nanosecond_range"),
         ],
     )
     def test_threshold_seconds(self, n: int, unit: str, expected: int) -> None:
@@ -135,6 +136,7 @@ class TestThresholdParser:
             pytest.param(1, "month", r"(?i)unit|month", id="bad_unit"),
             pytest.param(0, "minute", r"(?i)positive|> 0|n", id="n_zero"),
             pytest.param(-5, "minute", r"(?i)positive|> 0|n", id="negative_n"),
+            pytest.param(15251, "week", r"sessionize threshold.*nanosecond", id="beyond_nanosecond_range"),
         ],
     )
     def test_threshold_seconds_rejects(self, n: int, unit: str, match: str) -> None:

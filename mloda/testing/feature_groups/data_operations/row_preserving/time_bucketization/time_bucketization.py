@@ -262,6 +262,11 @@ class TimeBucketizationTestBase(
         """False when the framework rejects a tz-aware nanosecond source up front."""
         return True
 
+    @classmethod
+    def rejects_sub_microsecond_source(cls) -> bool:
+        """True when a nanosecond source with sub-microsecond digits raises a ValueError naming the column."""
+        return False
+
     # -- OutputContractTestMixin configuration ----------------------------------
 
     def output_contract_feature_set(self) -> FeatureSet:
@@ -497,6 +502,39 @@ class TimeBucketizationTestBase(
         fs = make_feature_set(f"ts__{bucket_op}")
         result = calculate_with(self.implementation_class(), data, fs)
         col = self.extract_column(result, f"ts__{bucket_op}")
+        assert col[0] == expected
+        assert col[1] is None
+
+    @pytest.mark.parametrize(
+        ("bucket_op", "offset_ns", "expected_hour"),
+        [
+            pytest.param("floor_1_hour", -1, 10, id="floor_boundary_minus_1ns"),
+            pytest.param("ceil_1_hour", 1, 12, id="ceil_boundary_plus_1ns"),
+        ],
+    )
+    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    def test_sub_microsecond_nanosecond_source(
+        self, tz: str | None, bucket_op: str, offset_ns: int, expected_hour: int
+    ) -> None:
+        """A ns value 1 ns off the 11:00 boundary buckets exactly, or is rejected naming the column."""
+        pa = pytest.importorskip("pyarrow")
+        if not self.holds_nanosecond_timestamps():
+            pytest.skip("framework cannot hold a nanosecond timestamp column")
+        if tz is not None and not self.buckets_tz_aware_nanosecond_source():
+            pytest.skip("framework rejects a tz-aware nanosecond source")
+        if not self.holds_sub_microsecond_timestamps(tz):
+            pytest.skip("framework cannot hold a sub-microsecond timestamp")
+        boundary_ns = (1_672_567_200 + 3600) * 1_000_000_000  # 2023-01-01 11:00:00 UTC
+        typed = TypedTestData({"ts": (DataType.INT64, [boundary_ns + offset_ns, None])})
+        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
+        fs = make_feature_set(f"ts__{bucket_op}")
+        if self.rejects_sub_microsecond_source():
+            with pytest.raises(ValueError, match=r"(?is)'ts'.*microsecond"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
+        result = calculate_with(self.implementation_class(), data, fs)
+        col = self.extract_column(result, f"ts__{bucket_op}")
+        expected = datetime(2023, 1, 1, expected_hour, tzinfo=timezone.utc if tz else None)
         assert col[0] == expected
         assert col[1] is None
 

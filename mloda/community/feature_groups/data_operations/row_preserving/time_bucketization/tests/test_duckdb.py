@@ -32,6 +32,11 @@ class TestDuckdbTimeBucketization(DuckdbTestMixin, TimeBucketizationTestBase):
         """DuckDB rejects a TIMESTAMPTZ_NS source up front."""
         return False
 
+    @classmethod
+    def rejects_sub_microsecond_source(cls) -> bool:
+        """DuckDB rejects a TIMESTAMP_NS value with sub-microsecond digits."""
+        return True
+
 
 class TestDuckdbDateSourceRejected:
     """DATE and TIMESTAMPTZ_NS source columns are rejected up-front with a clear ValueError.

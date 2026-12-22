@@ -147,6 +147,11 @@ class DataOpsTestBase(ABC):
         return True
 
     @classmethod
+    def holds_sub_microsecond_timestamps(cls, tz: str | None) -> bool:
+        """False when the framework cannot hold a sub-microsecond timestamp of this tz."""
+        return True
+
+    @classmethod
     def contract_version(cls) -> int:
         """Group contract version this base's expected values were written for; override when a family's tables move."""
         return 1

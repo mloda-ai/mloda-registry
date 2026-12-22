@@ -6,7 +6,8 @@ row begins a new session; a null timestamp always does, nulls sort last), and
 an outer running ``SUM`` over the same ordering turns the flags into a 0-based
 session id. The gap is compared in integer microseconds (``epoch_us`` is
 instant-based for TIMESTAMPTZ), so the strict ``gap > threshold`` boundary is
-exact: threshold plus one microsecond starts a new session.
+exact: threshold plus one microsecond starts a new session. Nanosecond order
+columns compare ``epoch_ns`` as HUGEINT instead.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Any
 from mloda.provider import MICROS_PER_SECOND, ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, pick_helper_column_name, quote_ident
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import preserve_row_order
+from mloda.community.feature_groups.data_operations.duckdb_helpers import column_types, preserve_row_order
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization.base import (
     SessionizationFeatureGroup,
 )
@@ -50,8 +51,12 @@ class DuckdbSessionization(Implementation[SessionizationFeatureGroup]):
 
             # Safety: every identifier (column names, helper is_new, feature name,
             # view name) is quoted via quote_ident(); the only interpolated literal
-            # is the integer threshold_us. No user-controlled string is inlined unquoted.
-            threshold_us = threshold_seconds * MICROS_PER_SECOND
+            # is the integer threshold. No user-controlled string is inlined unquoted.
+            order_type = column_types(rel)[order_col].upper().strip('"')
+            if order_type in ("TIMESTAMP_NS", "TIMESTAMPTZ_NS"):
+                epoch_fn, threshold = "epoch_ns", threshold_seconds * 1_000_000_000
+            else:
+                epoch_fn, threshold = "epoch_us", threshold_seconds * MICROS_PER_SECOND
             q_order = quote_ident(order_col)
             q_is_new = quote_ident(is_new)
             q_feature = quote_ident(feature_name)
@@ -65,7 +70,8 @@ class DuckdbSessionization(Implementation[SessionizationFeatureGroup]):
 
             is_new_expr = (
                 f"CASE WHEN {q_order} IS NULL OR LAG({q_order}) OVER w IS NULL "
-                f"OR epoch_us({q_order}) - epoch_us(LAG({q_order}) OVER w) > {threshold_us} "
+                f"OR CAST({epoch_fn}({q_order}) AS HUGEINT) - CAST({epoch_fn}(LAG({q_order}) OVER w) AS HUGEINT) "
+                f"> {threshold} "
                 f"THEN 1 ELSE 0 END"
             )
             session_expr = (
