@@ -2,8 +2,8 @@
 
 Bucket math runs directly on native ``datetime.datetime`` objects, which
 (unlike SQLite's TEXT-stored offsets) carry genuine ``zoneinfo.ZoneInfo``
-tzinfo, so DST-aware offsets recompute automatically and non-UTC tz-aware
-sources need no special-casing.
+tzinfo, so DST-aware offsets recompute automatically; a named zone resolves each wall-grid
+boundary with core's ``localize`` and compares instants.
 
 Floors: minute/hour/day are all epoch-anchored (multiples of the bucket
 duration since 1970-01-01), matching PyArrow's ``floor_temporal`` -- see
@@ -12,7 +12,7 @@ computed from *wall-clock* fields rather than the true UTC instant. Week is
 ISO-Monday; month/year use a calendar ``.replace(...)`` floor. ``ceil``
 derives from floor plus one bucket, matching PyArrow's ``ceil_temporal``
 convention; ``round`` is half-up, the distance to the midpoint measured in true
-elapsed seconds (see ``_elapsed_seconds``; on a fixed offset that is the wall-clock
+elapsed time (see ``_instant``; on a fixed offset that is the wall-clock
 midpoint), so a DST-shortened/lengthened day is not silently treated as exactly 24
 hours.
 """
@@ -22,7 +22,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from mloda.provider import ComputeFramework, FeatureSet, Implementation
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, localize
 from mloda.user.python_dict import PythonDictFramework
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
@@ -43,100 +43,86 @@ from mloda.community.feature_groups.data_operations.row_preserving.time_bucketiz
 _CALENDAR_CEIL_ALWAYS_ADVANCES: frozenset[str] = frozenset({"week", "month", "year"})
 
 
-def _elapsed_seconds(later: datetime, earlier: datetime) -> float:
-    """True elapsed real-world seconds from *earlier* to *later*.
+def _floor_naive(wall: datetime, n: int, unit: str) -> datetime:
+    """Floor a naive wall time to the start of its ``(n, unit)`` bucket."""
+    if unit in SECONDS_PER_UNIT:
+        return floor_fixed_duration(wall, n, unit)
+    if unit == "week":
+        day_floor = floor_fixed_duration(wall, 1, "day")
+        return day_floor - timedelta(days=day_floor.weekday())
+    if unit == "month":
+        return wall.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if unit == "year":
+        return wall.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    raise ValueError(f"Unsupported time bucketization unit for PythonDict: {unit!r}")
 
-    Uses ``datetime.timestamp()`` rather than ``later - earlier``:
-    ``datetime.timestamp()`` always resolves against the UTC epoch (a
-    datetime with a *different* tzinfo object), so it correctly reflects any
-    DST-driven UTC-offset change. Plain subtraction, by contrast, ignores
-    ``tzinfo`` -- and any offset change it represents -- whenever both
-    operands share the *same* tzinfo object (e.g. two datetimes both derived
-    from one ``zoneinfo.ZoneInfo`` instance via ``_floor_dt``/
-    ``_next_boundary``), silently assuming every local day/hour has the same
-    real length. A day that crosses a DST transition is not 24 real hours;
-    without this fix that error would leak into ``_round_dt``'s midpoint
-    comparison.
+
+def _next_naive(floored: datetime, n: int, unit: str) -> datetime:
+    """The start of the bucket after the naive, already floored wall time ``floored``."""
+    if unit == "minute":
+        return floored + timedelta(minutes=n)
+    if unit == "hour":
+        return floored + timedelta(hours=n)
+    if unit == "day":
+        return floored + timedelta(days=n)
+    if unit == "week":
+        return floored + timedelta(days=7)
+    if unit == "month":
+        # floored always has day=1, so no day-of-month clamping is needed.
+        year, month = floored.year, floored.month + 1
+        if month > 12:
+            year, month = year + 1, 1
+        return floored.replace(year=year, month=month)
+    if unit == "year":
+        return floored.replace(year=floored.year + 1)
+    raise ValueError(f"Unsupported time bucketization unit for PythonDict: {unit!r}")
+
+
+def _instant(dt: datetime) -> datetime:
+    """``dt`` as a UTC datetime (naive stays naive), so equal instants compare equal and differences are exact."""
+    return dt if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _is_named_zone(dt: datetime) -> bool:
+    """Whether ``dt`` carries an IANA-style tzinfo (ZoneInfo, pytz) rather than a fixed offset."""
+    return dt.tzinfo is not None and dt.tzinfo.utcoffset(None) is None
+
+
+def _bounds(dt: datetime, n: int, unit: str) -> tuple[datetime, datetime]:
+    """The floor and the next boundary of ``dt``'s bucket, both carrying ``dt``'s tzinfo.
+
+    Boundaries come from the wall clock. A fixed offset re-attaches its tzinfo; a named zone resolves each
+    boundary like core's ``localize`` (a gap moves forward, a repeated wall time keeps ``dt``'s offset).
     """
-
-    def _epoch(dt: datetime) -> float:
-        if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc).timestamp()
-        return dt.timestamp()
-
-    return _epoch(later) - _epoch(earlier)
+    floor_w = _floor_naive(dt.replace(tzinfo=None), n, unit)
+    upper_w = _next_naive(floor_w, n, unit)
+    if _is_named_zone(dt):
+        offset = dt.utcoffset()
+        return (
+            localize(floor_w, dt.tzinfo, DEFAULT_TIME_RULE, source_offset=offset),  # type: ignore[arg-type]
+            localize(upper_w, dt.tzinfo, DEFAULT_TIME_RULE, source_offset=offset),  # type: ignore[arg-type]
+        )
+    return _attach_tzinfo(floor_w, dt.tzinfo), _attach_tzinfo(upper_w, dt.tzinfo)
 
 
 def _floor_dt(dt: datetime, n: int, unit: str) -> datetime:
-    """Floor ``dt`` to the start of its ``(n, unit)`` bucket, preserving tzinfo.
-
-    All calendar math below is done on *naive* datetimes, with ``dt.tzinfo`` reattached (via
-    ``_attach_tzinfo``) only once the final floored wall-clock date is known -- never carried
-    through intermediate ``.replace()``/arithmetic steps -- so a DST-crossing floor gets the
-    correct offset for its *own* date rather than the offset baked into ``dt``'s original tzinfo
-    instance (see ``_attach_tzinfo``).
-    """
-    tzinfo = dt.tzinfo
-    if unit in SECONDS_PER_UNIT:
-        return floor_fixed_duration(dt, n, unit)
-    if unit == "week":
-        day_floor_naive = _floor_dt(dt, 1, "day").replace(tzinfo=None)
-        naive = day_floor_naive - timedelta(days=day_floor_naive.weekday())
-        return _attach_tzinfo(naive, tzinfo)
-    if unit == "month":
-        naive = dt.replace(tzinfo=None, day=1, hour=0, minute=0, second=0, microsecond=0)
-        return _attach_tzinfo(naive, tzinfo)
-    if unit == "year":
-        naive = dt.replace(tzinfo=None, month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-        return _attach_tzinfo(naive, tzinfo)
-    raise ValueError(f"Unsupported time bucketization unit for PythonDict: {unit!r}")
-
-
-def _next_boundary(floored: datetime, n: int, unit: str) -> datetime:
-    """The start of the bucket immediately after ``floored`` (which must already be floored).
-
-    Like ``_floor_dt``, arithmetic runs on a naive copy of ``floored`` with ``floored.tzinfo``
-    reattached only at the end, so a bucket that straddles a DST transition gets the boundary's
-    own correct offset instead of inheriting whatever offset ``floored``'s tzinfo instance happens
-    to be pinned to.
-    """
-    tzinfo = floored.tzinfo
-    naive = floored.replace(tzinfo=None)
-    if unit == "minute":
-        return _attach_tzinfo(naive + timedelta(minutes=n), tzinfo)
-    if unit == "hour":
-        return _attach_tzinfo(naive + timedelta(hours=n), tzinfo)
-    if unit == "day":
-        return _attach_tzinfo(naive + timedelta(days=n), tzinfo)
-    if unit == "week":
-        return _attach_tzinfo(naive + timedelta(days=7), tzinfo)
-    if unit == "month":
-        # floored always has day=1, so no day-of-month clamping is needed.
-        year, month = naive.year, naive.month + 1
-        if month > 12:
-            year, month = year + 1, 1
-        return _attach_tzinfo(naive.replace(year=year, month=month), tzinfo)
-    if unit == "year":
-        return _attach_tzinfo(naive.replace(year=naive.year + 1), tzinfo)
-    raise ValueError(f"Unsupported time bucketization unit for PythonDict: {unit!r}")
+    """Floor ``dt`` to the start of its ``(n, unit)`` bucket, preserving tzinfo."""
+    return _bounds(dt, n, unit)[0]
 
 
 def _ceil_dt(dt: datetime, n: int, unit: str) -> datetime:
-    floored = _floor_dt(dt, n, unit)
+    floored, upper = _bounds(dt, n, unit)
     if unit in _CALENDAR_CEIL_ALWAYS_ADVANCES:
-        return _next_boundary(floored, n, unit)
-    if floored == dt:
+        return upper
+    if _instant(floored) == _instant(dt):
         return floored
-    return _next_boundary(floored, n, unit)
+    return upper
 
 
 def _round_dt(dt: datetime, n: int, unit: str) -> datetime:
-    floored = _floor_dt(dt, n, unit)
-    next_boundary = _next_boundary(floored, n, unit)
-    offset = _elapsed_seconds(dt, floored)
-    length = _elapsed_seconds(next_boundary, floored)
-    if offset * 2 >= length:
-        return next_boundary
+    floored, upper = _bounds(dt, n, unit)
+    if 2 * (_instant(dt) - _instant(floored)) >= _instant(upper) - _instant(floored):
+        return upper
     return floored
 
 

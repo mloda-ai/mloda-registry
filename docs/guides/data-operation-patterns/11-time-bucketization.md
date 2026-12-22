@@ -48,7 +48,7 @@ Pandas' default `Period` alias for "week starting Monday" is `W-SUN` (week *endi
 
 ## Round tie-breaking: half-up
 
-Every midpoint rolls toward the *next* (higher) bucket. On naive, UTC and fixed-offset columns the midpoint lies on the column's own wall clock. PyArrow uses `round_temporal` except for month and year, where `round_temporal` moves the midpoint by the UTC offset, so it composes the result from floor and next boundary. Polars, Pandas, DuckDB and SQLite implement an explicit midpoint comparison (`2 * (value - floor) >= bucket length`), because their native rounding differs or does not exist. In a named zone the boundaries stay on the column's wall clock: a boundary in a gap moves forward, a repeated one keeps the value's offset, and the midpoint is taken in elapsed time (a 23 hour day's midpoint is 12:30, a 25 hour day's 11:30).
+Every midpoint rolls toward the *next* (higher) bucket. On naive, UTC and fixed-offset columns the midpoint lies on the column's own wall clock. For those columns PyArrow uses `round_temporal` except for month and year, where `round_temporal` moves the midpoint by the UTC offset, so it composes the result from floor and next boundary; named zones use the floor/next-boundary comparison. Polars, Pandas, DuckDB and SQLite implement an explicit midpoint comparison (`2 * (value - floor) >= bucket length`), because their native rounding differs or does not exist. In a named zone the boundaries stay on the column's wall clock: a boundary in a gap moves forward, a repeated one keeps the value's offset, and the midpoint is taken in elapsed time (a 23 hour day's midpoint is 12:30, a 25 hour day's 11:30).
 
 | Input | Bucket | Output |
 |---|---|---|
@@ -84,7 +84,13 @@ A NULL timestamp yields NULL on every backend; DuckDB guards each CASE projectio
 
 Bucket math runs on the column's own wall clock and PyArrow, Pandas and Polars return the input timezone. Exceptions: the PyArrow backend before 22.0.0 (including the declared 14.0.1 minimum) rejects numeric fixed-offset zones such as `+05:00` with a `ValueError` (naive, `UTC` and named zones work; see [known divergences](known-divergences.md#pyarrow-before-22-cannot-run-temporal-kernels-on-numeric-fixed-offset-zones)); DuckDB computes on the column's own wall clock and returns the source zone; SQLite rejects non-UTC offsets up front; DuckDB rejects a `TIMESTAMPTZ_NS` source up front (no kernel; cast it to `TIMESTAMPTZ`) and rejects a `TIMESTAMP_NS` value with sub-microsecond digits with a `ValueError` naming the column (floor the values to whole microseconds first); Polars cannot hold a sub-hour fixed offset, so such a column fails in the framework transfer with a `ValueError` naming the column and zone. See [known divergences](known-divergences.md). Pandas' `PeriodIndex` strips tz, so `_calendar_floor` re-localises after `to_timestamp()`.
 
-A bucket boundary that falls in a gap or a repeated wall time (sub-day units at a transition, calendar units in a zone that changes at midnight) is resolved differently per backend: pandas and PyArrow can raise, PythonDict and Polars can resolve it differently, and the reference and DuckDB follow the rule above.
+### DST boundaries
+
+Every backend except SQLite (which rejects non-UTC zones) resolves each wall-grid boundary like core's `localize` with its default rule: a gap moves forward by the gap length, and a repeated wall time keeps the value's offset (the earlier instant if neither matches). There is no `time_rule` option. Consequences:
+
+- In a repeated hour the first-pass bucket runs 01:00-04:00 to 02:00-05:00 (two elapsed hours), so it overlaps the second-pass bucket.
+- A bucket that starts inside a gap can floor after the value: New York 2023-03-12 03:20 floors to 03:40 under 70 minute buckets, and round returns that floor.
+- In a zone that repeats midnight (America/Havana 2023-11-05) one calendar day has two floors.
 
 For SQLite, all timestamps are stored as TEXT in ISO 8601. The bucketization SQL emits ISO 8601 strings directly (bucket math on the wall-clock portion, timezone suffix reattached), so the result column comes back from `to_arrow_table()` as `pa.string()`, on a plain `SqliteRelation`. There is no Python-side re-parse into `pa.timestamp` and no `SqliteRelation` subclass; see `tests/test_sqlite_result_type.py` for the contract. Non-text values (such as a BLOB) and values without a time of day (such as an Arrow `date32` column) are rejected; a trailing `Z` is read as UTC and returned as `+00:00`.
 

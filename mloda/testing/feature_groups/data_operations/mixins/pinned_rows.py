@@ -22,7 +22,7 @@ from mloda.testing.feature_groups.data_operations.pinning import PinningRow, Pin
 from mloda.testing.typed_data import TypedTestData
 
 
-def _instant_and_offset(value: Any) -> Any:
+def instant_and_offset(value: Any) -> Any:
     """Normalize a datetime-like value to (instant, utcoffset) so instant and zone are both compared."""
     if value is None:
         return None
@@ -137,10 +137,10 @@ class PinnedRowTestMixin(DataOpsTestBase, CaseParametrizationTestMixin):
         if data_type.name.startswith("TIMESTAMP"):
             assert_values_with_nulls(
                 actual,
-                [_instant_and_offset(v) for v in expected],
+                [instant_and_offset(v) for v in expected],
                 strict=True,
                 parse_iso=True,
-                cast=_instant_and_offset,
+                cast=instant_and_offset,
             )
         elif data_type in _INTEGER_TYPES:
             assert_values_with_nulls(actual, expected, strict=True, cast=_lossless_int)

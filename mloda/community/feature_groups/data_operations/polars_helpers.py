@@ -34,6 +34,35 @@ def duration_token(n: int, unit: str) -> str:
     return f"{n}{POLARS_UNIT_ALIASES[unit]}"
 
 
+def is_named_zone(dtype: pl.DataType) -> bool:
+    """Whether ``dtype`` is a Datetime with an IANA zone (not naive, UTC or a fixed offset)."""
+    zone = getattr(dtype, "time_zone", None)
+    return zone is not None and zone != "UTC" and not zone.startswith(("+", "-"))
+
+
+def localize_wall(wall: pl.Expr, source: pl.Expr, zone: str, time_unit: str) -> pl.Expr:
+    """Instants of naive ``wall`` times in ``zone``, as core's ``localize`` with the default rule."""
+    day = pl.duration(days=1)
+
+    def zoned(naive_utc: pl.Expr) -> pl.Expr:
+        return naive_utc.dt.replace_time_zone("UTC").dt.convert_time_zone(zone)
+
+    def offset(naive_utc: pl.Expr) -> pl.Expr:
+        return zoned(naive_utc).dt.replace_time_zone(None) - naive_utc
+
+    before_off = offset(wall - day)
+    after_off = offset(wall + day)
+    before = wall - before_off
+    after = wall - after_off
+    before_ok = zoned(before).dt.replace_time_zone(None) == wall
+    after_ok = zoned(after).dt.replace_time_zone(None) == wall
+    source_off = source.dt.replace_time_zone(None) - source.dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+    repeated = before_ok & after_ok & (before_off != after_off)
+    use_after = pl.when(repeated).then(source_off == after_off).otherwise(after_ok & ~before_ok)
+    chosen = pl.when(use_after).then(after).otherwise(before)
+    return zoned(chosen).dt.cast_time_unit(time_unit)  # type: ignore[arg-type]
+
+
 def nan_to_null(expr: pl.Expr, dtype: pl.DataType) -> pl.Expr:
     """Fill NaN with null so NaN counts as null in aggregations, float dtypes only."""
     if dtype.is_float():

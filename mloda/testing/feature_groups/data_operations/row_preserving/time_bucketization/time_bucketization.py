@@ -483,7 +483,7 @@ class TimeBucketizationTestBase(
             pytest.param("floor_1_week", datetime(1677, 10, 10, 12), datetime(1677, 10, 4), id="floor_1_week_low"),
         ],
     )
-    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    @pytest.mark.parametrize("tz", [None, "UTC", "Asia/Tokyo"], ids=["naive", "utc", "tokyo"])
     def test_nanosecond_boundary_inside_range_computed(
         self, tz: str | None, bucket_op: str, value: datetime, expected: datetime
     ) -> None:
@@ -493,11 +493,14 @@ class TimeBucketizationTestBase(
             pytest.skip("framework cannot hold a nanosecond timestamp column")
         if tz is not None and not self.buckets_tz_aware_nanosecond_source():
             pytest.skip("framework rejects a tz-aware nanosecond source")
+        if tz not in (None, "UTC") and self.rejects_non_utc_source():
+            pytest.skip("framework rejects a non-UTC source up front")
         if tz is None:
             typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS, [value, None])})
         else:
-            typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS_TZ, [value.replace(tzinfo=timezone.utc), None])})
-            expected = expected.replace(tzinfo=timezone.utc)
+            zone = timezone.utc if tz == "UTC" else ZoneInfo(tz)
+            typed = TypedTestData({"ts": (DataType.TIMESTAMP_MICROS_TZ, [value.replace(tzinfo=zone), None])})
+            expected = expected.replace(tzinfo=zone)
         data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
         fs = make_feature_set(f"ts__{bucket_op}")
         result = calculate_with(self.implementation_class(), data, fs)

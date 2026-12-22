@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Callable
 
@@ -14,6 +15,7 @@ import pyarrow as pa
 from mloda.user.duckdb import DuckdbRelation
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    instant_sql,
     nan_policy_agg_sql,
     nan_to_null_sql,
     sum_cast_type,
@@ -198,3 +200,27 @@ class TestSumCastType:
     def test_cast_target_of_the_source_column(self, dtype: pa.DataType, expected: str | None) -> None:
         values = [True, False] if pa.types.is_boolean(dtype) else [1, 2]
         assert sum_cast_type(_relation(self.conn, values, dtype=dtype), "v") == expected
+
+
+class TestInstantSql:
+    """The instant of a wall time in a named zone: a repeated wall time resolves like core's localize, a gap moves forward."""
+
+    def setup_method(self) -> None:
+        self.conn = duckdb_test_connection()
+
+    def teardown_method(self) -> None:
+        self.conn.close()
+
+    def _instant(self, wall: str, source: str) -> datetime:
+        sql = instant_sql(f"TIMESTAMP '{wall}'", f"TIMESTAMPTZ '{source}'", "America/New_York")
+        row = self.conn.execute(f"SELECT timezone('UTC', {sql})").fetchone()
+        assert row is not None
+        value = row[0]
+        assert isinstance(value, datetime)
+        return value.replace(tzinfo=timezone.utc)
+
+    def test_repeated_wall_time_with_source_offset_neither_candidate_takes_earlier(self) -> None:
+        """A 1850s source (local mean time, -04:56:02) matches neither offset: the earlier instant wins."""
+        assert self._instant("2023-11-05 01:30:00", "1850-01-01 12:00:00+00") == datetime(
+            2023, 11, 5, 5, 30, tzinfo=timezone.utc
+        )

@@ -72,7 +72,7 @@ from mloda.testing.feature_groups.data_operations.helpers import (
     make_feature_set,
     make_multi_feature_set,
 )
-from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.pinned_rows import PinnedRowTestMixin, instant_and_offset
 from mloda.testing.feature_groups.data_operations.pinning import (
     PinningRow,
     PinningTable,
@@ -181,7 +181,14 @@ def test_reference_matches_pinned_row(
 ) -> None:
     result = reference(group, arrow_table_of(TypedTestData(row.inputs)), make_feature_set(row.feature, **row.context))
     for name, (data_type, values) in row.expected.items():
-        assert_values_with_nulls(result.column(name).to_pylist(), list(values), strict=True)
+        actual = result.column(name).to_pylist()
+        if data_type.name.startswith("TIMESTAMP"):
+            # same-zone datetimes compare by wall time, so compare instant and offset
+            assert_values_with_nulls(
+                actual, [instant_and_offset(v) for v in values], strict=True, cast=instant_and_offset
+            )
+        else:
+            assert_values_with_nulls(actual, list(values), strict=True)
         assert result.schema.field(name).type == _expected_arrow_type(data_type, values), f"column {name} type"
     expected_columns = set(row.inputs) | set(row.expected) if table.row_preserving else set(row.expected)
     assert set(result.column_names) == expected_columns
