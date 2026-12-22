@@ -24,10 +24,11 @@ def sqlite_non_numeric_descriptor(data: Any, source_col: str) -> str | None:
     A computed column (empty declared type) is probed by storage class instead.
 
     Caveat: ``SqliteRelation.from_arrow`` maps arrow booleans to SQLite
-    ``INTEGER`` affinity (see ``mloda_plugins`` ``_arrow_type_to_sqlite``), so a
-    boolean source column is indistinguishable from ``int64`` at the relation
-    level. The shared boolean-source tests (binning's too) are therefore skipped for
-    SQLite (``detects_non_numeric_source`` override); the 0/1 result is instead pinned by
+    ``INTEGER`` affinity (see ``mloda_plugins`` ``_arrow_type_to_sqlite``), and this
+    check ignores the relation's type hint, so a boolean source column passes as an
+    integer one (offset checks the hint itself). The shared boolean-source tests
+    (binning's too) are therefore skipped for SQLite (``detects_non_numeric_source``
+    override); the 0/1 result is instead pinned by
     ``test_boolean_source_column_computed_when_undetected`` (binning:
     ``test_boolean_source_binned_when_undetected``) and documented in
     ``docs/guides/data-operation-patterns/known-divergences.md``.

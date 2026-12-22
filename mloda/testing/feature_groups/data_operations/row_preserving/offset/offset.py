@@ -13,7 +13,9 @@ Group compositions (ordered by value_int, nulls last):
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from mloda.provider import FeatureSet
@@ -92,6 +94,19 @@ _TIE_NULLS = (
 _TIE_NULL_ORDER = (["a"] * 4, [None, None, 1, 1], [1.0, 2.0, 3.0, 4.0])
 
 
+def _as_timedelta(value: Any) -> timedelta | None:
+    """One backend duration as datetime.timedelta: pandas Timedelta, DuckDB's MonthDayNano or timedelta."""
+    if value is None:
+        return None
+    if hasattr(value, "to_pytimedelta"):
+        value = value.to_pytimedelta()
+    elif hasattr(value, "months"):
+        assert value.months == 0
+        return timedelta(days=value.days, microseconds=value.nanoseconds // 1000)
+    assert isinstance(value, timedelta), f"not a duration: {value!r}"
+    return value
+
+
 class OffsetTestBase(
     PinnedRowTestMixin,
     IntegerOverflowTestMixin,
@@ -115,6 +130,11 @@ class OffsetTestBase(
     @classmethod
     def rejects_uint64_above_int64(cls) -> bool:
         """True when diff and pct_change reject a uint64 source value of 2**63 or more with a ValueError."""
+        return False
+
+    @classmethod
+    def rejects_timestamp_diff(cls) -> bool:
+        """True when diff rejects a timestamp source with a ValueError."""
         return False
 
     @classmethod
@@ -377,6 +397,41 @@ class OffsetTestBase(
         assert result_col[10] == pytest.approx(25.0 / 15.0)
         # None group: single row
         assert result_col[11] is None
+
+    def test_diff_over_timestamp_source_is_elapsed_time(self) -> None:
+        """Not an OFFSET_PINNING row because no DataType expresses a duration."""
+        self._skip_if_unsupported("diff")
+        ny = ZoneInfo("America/New_York")
+        # Both gaps cross the New York DST fall-back, so wall-clock differences would be wrong
+        stamps = [
+            None if utc is None else utc.astimezone(ny)
+            for utc in (
+                datetime(2024, 11, 3, 5, 50, tzinfo=timezone.utc),
+                datetime(2024, 11, 3, 6, 10, tzinfo=timezone.utc),
+                None,
+                datetime(2024, 11, 2, 16, 0, tzinfo=timezone.utc),
+                datetime(2024, 11, 3, 17, 0, tzinfo=timezone.utc),
+            )
+        ]
+        table = TypedTestData(
+            {
+                "p": (DataType.STRING, ["a"] * 5),
+                "o": (DataType.INT64, [1, 2, 3, 4, 5]),
+                "v": (DataType.TIMESTAMP_MICROS_TZ, stamps),
+            }
+        )
+        data = self.create_test_data(table)
+        fs = make_feature_set("v__diff_1_offset", ["p"], "o")
+        if self.rejects_timestamp_diff():
+            with pytest.raises(ValueError, match="'v' must be numeric"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
+
+        result = calculate_with(self.implementation_class(), data, fs)
+        expected = [None, timedelta(minutes=20), None, None, timedelta(hours=25)]
+        assert [_as_timedelta(v) for v in self.extract_column(result, "v__diff_1_offset")] == expected
+        ref = self.reference_calculate(arrow_table_of(table), fs)
+        assert [_as_timedelta(v) for v in extract_column(ref, "v__diff_1_offset")] == expected
 
     def test_null_policy_edge_null(self) -> None:
         """NullPolicy.EDGE_NULL: lag at start of partition produces null."""

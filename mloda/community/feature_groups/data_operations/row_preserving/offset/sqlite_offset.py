@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pyarrow as pa
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.sqlite import OrderBy, SqliteFramework, SqliteRelation, pick_helper_column_name, quote_ident
 
@@ -14,6 +15,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.offset.base i
     DIFF_OVERFLOW_SQLITE_REAL,
     OffsetFeatureGroup,
 )
+from mloda.community.feature_groups.data_operations.sqlite_helpers import hinted_types
 
 
 class SqliteOffset(Implementation[OffsetFeatureGroup]):
@@ -39,6 +41,10 @@ class SqliteOffset(Implementation[OffsetFeatureGroup]):
     ) -> SqliteRelation:
         if offset_type.startswith(("diff_", "pct_change_")):
             descriptor = sqlite_non_numeric_descriptor(data, source_col)
+            # Booleans have INTEGER affinity; only the type hint tells them apart.
+            hint = hinted_types(data).get(source_col)
+            if descriptor is None and hint is not None and pa.types.is_boolean(hint):
+                descriptor = "SQLite type hint 'bool'"
             if descriptor is not None:
                 raise ValueError(f"Source column {source_col!r} must be numeric for {offset_type}; got {descriptor}.")
 

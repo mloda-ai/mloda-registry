@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import pytest
 from mloda.user import DataType
@@ -24,24 +22,6 @@ class TestPythonDictOffset(PythonDictTestMixin, OffsetTestBase):
     @classmethod
     def implementation_class(cls) -> Any:
         return PythonDictOffset
-
-    def test_diff_across_fall_back_is_elapsed_time(self) -> None:
-        # 05:50Z (01:50 EDT) then 06:10Z (01:10 EST) in New York: 20 minutes elapse, the wall clock reads -40
-        ny = ZoneInfo("America/New_York")
-        stamps = [
-            datetime(2024, 11, 3, 5, 50, tzinfo=timezone.utc).astimezone(ny),
-            datetime(2024, 11, 3, 6, 10, tzinfo=timezone.utc).astimezone(ny),
-        ]
-        typed = TypedTestData(
-            {
-                "grp": (DataType.STRING, ["a", "a"]),
-                "ord": (DataType.INT64, [1, 2]),
-                "val": (DataType.TIMESTAMP_MICROS_TZ, stamps),
-            }
-        )
-        fs = make_feature_set("val__diff_1_offset", ["grp"], "ord")
-        result = calculate_with(PythonDictOffset, typed.to_python_dict(), fs)
-        assert extract_column(result, "val__diff_1_offset") == [None, timedelta(minutes=20)]
 
     def test_diff_of_naive_pandas_timestamps_keeps_the_pandas_timedelta(self) -> None:
         pd = pytest.importorskip("pandas")
