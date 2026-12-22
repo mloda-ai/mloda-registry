@@ -16,6 +16,7 @@ from mloda.community.feature_groups.data_operations.tests.pyarrow_all_nan_cases 
     ALL_NAN_EXTREMA_CASES,
     all_nan_case_control_table,
 )
+from mloda.testing.compute_framework.ignore_timezone import IGNORE_TIMEZONE_VALUES, set_ignore_timezone
 from mloda.testing.feature_groups.data_operations.helpers import (
     calculate_with,
     extract_column,
@@ -65,6 +66,14 @@ class TestPyArrowWindowAggregation(CapabilityHookTestMixin, PyArrowTestMixin, Wi
 
         result_col = self.extract_column(result, "value_int__last_window")
         assert result_col == EXPECTED_LAST_BY_REGION
+
+    @IGNORE_TIMEZONE_VALUES
+    def test_instant_aggregates(self, monkeypatch: pytest.MonkeyPatch, ignore_timezone: str | None) -> None:
+        set_ignore_timezone(monkeypatch, ignore_timezone)
+        cases = [key for key, row in self.pinned_row_cases().items() if row.case == "instant"]
+        assert cases
+        for key in cases:
+            self.test_mixin_pinned_row(key)
 
     @pytest.mark.parametrize(
         ("agg_type", "expected_type"),

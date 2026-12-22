@@ -80,5 +80,5 @@ class PyArrowScalarAggregate(Implementation[ScalarAggregateFeatureGroup]):
             )
 
         # The scalar's own type keeps the output type on zero rows, where an untyped empty array is null-typed.
-        repeated = pa.array([result.as_py()] * table.num_rows, type=result.type)
+        repeated = pa.repeat(result, table.num_rows)
         return table.append_column(feature_name, repeated)

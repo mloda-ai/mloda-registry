@@ -175,14 +175,14 @@ class PyArrowWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         result_type: pa.DataType | None = None,
     ) -> pa.Table:
         idx_list_col = f"{idx_col}_list"
-        result_values: list[Any] = [None] * num_rows
+        # Gather Arrow values directly so Python datetime conversion cannot shift instants.
+        group_indices = [0] * num_rows
+        for group, indices in enumerate(grouped.column(idx_list_col)):
+            for idx in indices.as_py():
+                group_indices[idx] = group
 
-        for g in range(grouped.num_rows):
-            agg_val = grouped.column(agg_col)[g].as_py()
-            indices = grouped.column(idx_list_col)[g].as_py()
-            for idx in indices:
-                result_values[idx] = agg_val
-
-        # The aggregate's own type keeps the output type on zero rows, where inference gives a null type.
-        result_type = result_type or grouped.schema.field(agg_col).type
-        return original_table.append_column(feature_name, pa.array(result_values, type=result_type))
+        values = grouped.column(agg_col)
+        if result_type is not None:
+            values = values.cast(result_type)
+        repeated = values.take(pa.array(group_indices, type=pa.int64()))
+        return original_table.append_column(feature_name, repeated)
