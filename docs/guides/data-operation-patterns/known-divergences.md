@@ -1103,9 +1103,28 @@ regression_test:
 - **Operations**: `offset` (`diff_N`, `pct_change_N`).
 - **Reference behavior**: A timestamp diff is a duration in the source's unit. A bool diff raises, but a bool pct_change is computed, so rejecting it is stricter than the reference.
 - **Native SQLite behavior**: Timestamps are ISO text, and text subtraction reads the leading year, so the diff is 0.
-- **Mitigation kind**: Rejection with a `ValueError` naming the column. A non-numeric source is rejected for diff and pct_change; the reference also raises for date and string sources. A typed column is judged by its declared type, so an all-null timestamp column is rejected too; a computed column is judged by its values, so an all-null one yields nulls. A bool is read from the relation's type hint, so a computed bool column has no hint and is still computed as 0/1.
+- **Mitigation kind**: Rejection with a `ValueError` naming the column. A non-numeric source is rejected for diff and pct_change; the reference also raises for date and string sources. A typed column is judged by its declared type, so an all-null timestamp column is rejected too; a computed column is judged by its values, so an all-null one yields nulls. A bool is read from the relation's type hint, so a bool computed in SQL is missed and still computed as 0/1, including `lag_N` or `first_value` of a bool (hinted int64).
 - **How**: The check runs before the window. The SQLite test class overrides `rejects_timestamp_diff()`. Not declared in `divergences`, since a `gap` record would flag every SQLite diff plan ([When to add](#when-to-add-to-this-page)).
-- **Regression signal**: The regression test fails if SQLite stops raising for a timestamp source.
+- **Regression signal**: The regression tests fail if SQLite stops raising for a timestamp or hinted bool source.
+
+### DuckDB offset returns a timestamp diff as an INTERVAL
+
+<!-- machine-checked
+operation: offset
+framework: duckdb
+condition: a timestamp diff is an INTERVAL with microsecond resolution instead of a duration in the source's unit
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/duckdb_offset.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_duckdb.py::TestDuckdbOffset::test_diff_over_timestamp_source_is_elapsed_time
+-->
+
+- **Operations**: `offset` (`diff_N`).
+- **Reference behavior**: A duration in the source's unit.
+- **Native DuckDB behavior**: DuckDB has no duration type. An INTERVAL reads back from Arrow as `month_day_nano_interval` with 24-hour days, so 25 hours is one day and one hour. A `TIMESTAMP_NS` difference is rounded to microseconds, and a `TIMESTAMPTZ_NS` source raises DuckDB's own binder error.
+- **Mitigation kind**: Accepted divergence. The elapsed time is the same at microsecond resolution.
+- **How**: The shared test converts the INTERVAL to a `timedelta` before comparing.
+- **Regression signal**: The regression test fails if the elapsed time across a DST change differs from the reference.
 
 ### Pandas rolling and expanding sums of an integer or bool column are float64
 
