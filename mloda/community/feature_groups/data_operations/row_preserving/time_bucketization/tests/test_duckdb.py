@@ -89,20 +89,12 @@ class TestDuckdbDateSourceRejected:
 
 
 class TestDuckdbTimeBucketizationCalendarRound:
-    """Calendar-unit ROUND (week / month / year), which the shared base does not cover.
+    """Week ROUND, which the shared ``test_cross_framework`` cases do not cover (they cover month and year).
 
     Guards the calendar branch of ``_round_expression`` against the PyArrow oracle.
     """
 
-    @pytest.mark.parametrize(
-        "feature_name",
-        [
-            "timestamp__round_1_week",
-            "timestamp__round_1_month",
-            "timestamp__round_1_year",
-        ],
-    )
-    def test_calendar_round_matches_pyarrow_oracle(self, feature_name: str) -> None:
+    def test_calendar_round_matches_pyarrow_oracle(self) -> None:
         from datetime import datetime
 
         import duckdb
@@ -120,6 +112,7 @@ class TestDuckdbTimeBucketizationCalendarRound:
         pin_connection_utc_via_core(con)
         rel = DuckdbRelation.from_arrow(con, arrow_table)
 
+        feature_name = "timestamp__round_1_week"
         fs = make_feature_set(feature_name)
         result = calculate_with(DuckdbTimeBucketization, rel, fs)
         oracle = calculate_with(PyArrowTimeBucketization, arrow_table, fs)

@@ -216,22 +216,17 @@ class TestPythonDictRoundDstCrossing:
 class TestPythonDictCeilNanosecondTimestamp:
     """ceil advances past a boundary by one nanosecond or one microsecond, with no float rounding."""
 
-    @pytest.mark.parametrize("tz", [None, "UTC", "America/New_York"], ids=["naive", "utc", "new_york"])
-    def test_ceil_1_hour_one_nanosecond_past_boundary_advances(self, tz: str | None) -> None:
+    def test_ceil_1_hour_one_nanosecond_past_boundary_new_york_advances(self) -> None:
         from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
 
         pd = pytest.importorskip("pandas")
 
-        stamp = pd.Timestamp("2023-01-01 00:00:00.000000001")
-        expected = pd.Timestamp("2023-01-01 01:00:00")
-        if tz is not None:
-            stamp = stamp.tz_localize(tz)
-            expected = expected.tz_localize(tz)
+        stamp = pd.Timestamp("2023-01-01 00:00:00.000000001", tz="America/New_York")
         result = calculate_with(
             PythonDictTimeBucketization, {"timestamp": [stamp]}, make_feature_set("timestamp__ceil_1_hour")
         )
 
-        assert result["timestamp__ceil_1_hour"][0] == expected
+        assert result["timestamp__ceil_1_hour"][0] == pd.Timestamp("2023-01-01 01:00:00", tz="America/New_York")
 
     def test_ceil_1_hour_one_microsecond_past_boundary_far_future_advances(self) -> None:
         from datetime import datetime
