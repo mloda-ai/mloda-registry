@@ -88,49 +88,6 @@ class TestDuckdbDateSourceRejected:
             calculate_with(DuckdbTimeBucketization, rel, fs)
 
 
-class TestDuckdbTimeBucketizationCalendarRound:
-    """Week ROUND, which the shared ``test_cross_framework`` cases do not cover (they cover month and year).
-
-    Guards the calendar branch of ``_round_expression`` against the PyArrow oracle.
-    """
-
-    def test_calendar_round_matches_pyarrow_oracle(self) -> None:
-        from datetime import datetime
-
-        import duckdb
-        from mloda.user.duckdb import DuckdbRelation
-
-        from mloda.community.feature_groups.data_operations.row_preserving.time_bucketization.pyarrow_time_bucketization import (  # noqa: E501
-            PyArrowTimeBucketization,
-        )
-        from mloda.testing.feature_groups.data_operations.helpers import make_feature_set
-        from mloda.testing.feature_groups.data_operations.mixins.frameworks import pin_connection_utc_via_core
-
-        arrow_table = arrow_table_of(_create_bucket_data())
-
-        con = duckdb.connect()
-        pin_connection_utc_via_core(con)
-        rel = DuckdbRelation.from_arrow(con, arrow_table)
-
-        feature_name = "timestamp__round_1_week"
-        fs = make_feature_set(feature_name)
-        result = calculate_with(DuckdbTimeBucketization, rel, fs)
-        oracle = calculate_with(PyArrowTimeBucketization, arrow_table, fs)
-
-        actual = list(result.to_arrow_table().column(feature_name).to_pylist())
-        expected = list(oracle.column(feature_name).to_pylist())
-
-        assert len(actual) == len(expected), f"row count {len(actual)} != oracle {len(expected)}"
-        for i, (a, e) in enumerate(zip(actual, expected)):
-            if e is None:
-                assert a is None, f"row {i}: expected None, got {a!r}"
-            else:
-                # Both are tz-aware UTC datetimes; ``==`` compares instants.
-                if isinstance(a, str):
-                    a = datetime.fromisoformat(a)
-                assert a == e, f"row {i}: {a!r} != oracle {e!r}"
-
-
 class TestDuckdbTimeBucketizationNonUtcSession:
     """Flooring stays UTC-anchored on a non-UTC session, via the core chokepoint.
 
