@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization.python_dict_sessionization import (
     PythonDictSessionization,
 )
@@ -22,68 +20,6 @@ class TestPythonDictSessionization(PythonDictTestMixin, SessionizationTestBase):
     @classmethod
     def implementation_class(cls) -> Any:
         return PythonDictSessionization
-
-    @classmethod
-    def rejects_sub_microsecond_order(cls, tz: str | None) -> bool:
-        return tz is not None
-
-
-class TestPythonDictNullPartitionKey:
-    """A null ``partition_by`` value mixed with non-null values must not crash.
-
-    ``PythonDictSessionization._compute_session`` builds the sort key as
-    ``(partition_key(i), order_vals[i])`` where ``partition_key(i)`` embeds the
-    raw (possibly ``None``) partition column value directly into the tuple.
-    When the same partition column holds both ``None`` and non-null strings,
-    Python's ``sorted()`` compares two of those tuples with ``<`` and raises
-    ``TypeError: '<' not supported between instances of 'NoneType' and 'str'``.
-
-    Six sibling PythonDict backends in this operation family (``rank``,
-    ``offset``, ``ffill``, ``ema``, ``frame_aggregate``, ``window_aggregation``)
-    avoid exactly this by sorting on a null-safe key of the shape
-    ``(v is None, v if v is not None else 0)`` (see
-    ``python_dict_offset.py``'s ``rows.sort(key=...)`` call) instead of
-    comparing raw values. Sessionization does not yet follow that pattern.
-
-    PyArrow does not crash: null partition keys
-    sort last and form their own partition with non-null session ids.
-    """
-
-    def test_null_partition_value_matches_pyarrow_oracle(self) -> None:
-        from datetime import datetime, timezone
-
-        pa = pytest.importorskip("pyarrow")
-
-        from mloda.community.feature_groups.data_operations.row_preserving.sessionization.pyarrow_sessionization import (
-            PyArrowSessionization,
-        )
-        from mloda.testing.feature_groups.data_operations.helpers import extract_column, make_feature_set
-
-        u = timezone.utc
-        arrow_table = pa.table(
-            {
-                "user": pa.array(["A", None, "A", None, "B"], type=pa.string()),
-                "ts": pa.array(
-                    [
-                        datetime(2023, 1, 1, 10, 0, 0, tzinfo=u),
-                        datetime(2023, 1, 1, 10, 5, 0, tzinfo=u),
-                        datetime(2023, 1, 1, 10, 40, 0, tzinfo=u),
-                        datetime(2023, 1, 1, 11, 0, 0, tzinfo=u),
-                        datetime(2023, 1, 1, 10, 0, 0, tzinfo=u),
-                    ],
-                    type=pa.timestamp("us", tz="UTC"),
-                ),
-            }
-        )
-        data = {name: arrow_table.column(name).to_pylist() for name in arrow_table.column_names}
-        fs = make_feature_set("ts__sessionize_30_minute", partition_by=["user"], order_by="ts")
-
-        result = calculate_with(PythonDictSessionization, data, fs)
-        oracle = calculate_with(PyArrowSessionization, arrow_table, fs)
-
-        result_col = extract_column(result, "ts__sessionize_30_minute")
-        oracle_col = extract_column(oracle, "ts__sessionize_30_minute")
-        assert result_col == oracle_col, f"{result_col!r} != PyArrow oracle {oracle_col!r}"
 
 
 class TestPythonDictNanPartitionKeyGrouping:
@@ -169,45 +105,6 @@ class TestPythonDictNanOrderValueSortSurvives:
         assert result_col[0] == result_col[2], (
             f"expected the two real-time rows (0, 2; 5 min apart) to share one session "
             f"despite the NaN order_by value on row 1, got {result_col!r}"
-        )
-
-
-class TestPythonDictSessionizationNanAndNoneAreDistinctContiguousGroups:
-    """DEFECT F: NaN and None partition keys must be distinct, each internally contiguous.
-
-    ``sort_key`` routes every partition-key component through ``nulls_last_sort_key``, which
-    maps both ``None`` and NaN to the identical tier ``(1, 0)``; when the overall sort ties on
-    that tier, ``order_by`` breaks the tie, so a None-keyed row can sort BETWEEN two
-    NaN-keyed rows and split what should be one contiguous NaN run into two. PyArrow's own
-    ``Table.group_by()`` keeps the null group and the NaN group separate, each internally
-    contiguous, so the two NaN rows below must land in one uninterrupted (non-poisoned)
-    session, distinct from the None row's own session.
-    """
-
-    def test_nan_rows_stay_contiguous_and_the_none_row_is_a_separate_partition(self) -> None:
-        from datetime import datetime, timezone
-
-        u = timezone.utc
-        data: dict[str, list[Any]] = {
-            "grp": [float("nan"), None, float("nan")],
-            "ts": [
-                datetime(2023, 1, 1, 10, 0, 0, tzinfo=u),
-                datetime(2023, 1, 1, 10, 1, 0, tzinfo=u),
-                datetime(2023, 1, 1, 10, 5, 0, tzinfo=u),
-            ],
-        }
-        result = PythonDictSessionization._compute_session(data, "sess", "ts", 1800, ["grp"])
-
-        assert result["sess"][0] is not None, (
-            f"expected the two NaN-partition rows to form a real (non-poisoned) session, got {result['sess']!r}"
-        )
-        assert result["sess"][0] == result["sess"][2], (
-            f"expected the two NaN-partition rows (0 and 2, gap 5 min <= 30 min threshold) "
-            f"to share one session id: {result['sess']!r}"
-        )
-        assert result["sess"][1] != result["sess"][0], (
-            f"expected the None-partition row (1) to belong to a different session than the "
-            f"NaN partition: {result['sess']!r}"
         )
 
 

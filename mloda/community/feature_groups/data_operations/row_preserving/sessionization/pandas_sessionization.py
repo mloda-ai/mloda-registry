@@ -46,14 +46,19 @@ class PandasSessionization(Implementation[SessionizationFeatureGroup]):
 
         ordered = data.sort_values(by=[*partition_by, order_col], na_position="last", kind="stable")
 
-        if partition_by:
-            gap = ordered.groupby(partition_by, dropna=False)[order_col].diff()
+        order = ordered[order_col]
+        source = ordered.groupby(partition_by, dropna=False)[order_col] if partition_by else order
+        if order.dtype.kind == "M":
+            # numpy datetime subtraction wraps on int64 overflow instead of raising.
+            unit = f"datetime64[{order.dt.unit}]"
+            gap = pd.Series(order.to_numpy(unit) - source.shift().to_numpy(unit), index=order.index)
         else:
-            gap = ordered[order_col].diff()
+            gap = source.diff()
 
         threshold = pd.Timedelta(seconds=threshold_seconds)
         # A null timestamp never ties, so it starts its own session.
-        is_new = gap.isna() | (gap > threshold) | ordered[order_col].isna()
+        # Rows are sorted ascending, so a negative gap is an int64 wraparound.
+        is_new = gap.isna() | (gap > threshold) | (gap < pd.Timedelta(0)) | order.isna()
         ordered[feature_name] = is_new.cumsum().astype("int64") - 1
 
         # Restore original row order, drop the helper column.
