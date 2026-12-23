@@ -23,7 +23,7 @@ Binning maps a numeric column onto integer bucket indices `0..n-1`. Two variants
 
 ## Source column
 
-A non-numeric or boolean source raises `ValueError` (SQLite booleans excepted, see [known divergences](known-divergences.md)). `bin` also raises for an integer beyond 2**53, which float64 would round; `qbin` accepts it.
+A non-numeric or boolean source raises `ValueError` (except on SQLite a bool computed in SQL, see [known divergences](known-divergences.md)). `bin` also raises for an integer beyond 2**53, which float64 would round; `qbin` accepts it.
 
 ---
 

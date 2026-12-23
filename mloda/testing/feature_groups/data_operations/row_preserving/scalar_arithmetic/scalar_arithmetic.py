@@ -155,9 +155,8 @@ class ScalarArithmeticTestBase(
     def detects_non_numeric_source(cls) -> set[str]:
         """Types of non-numeric source columns the backend can reject.
 
-        Default is ``{"string", "boolean"}``. Backends override when a dtype
-        cannot be distinguished from numeric at the relation level (e.g.
-        SQLite collapses booleans to INTEGER affinity through ``from_arrow``).
+        Default is ``{"string", "boolean"}``. A backend overrides it when it cannot
+        tell a type apart (SQLite: a bool computed in SQL, without a type hint).
         """
         return {"string", "boolean"}
 

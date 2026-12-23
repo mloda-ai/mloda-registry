@@ -17,12 +17,18 @@ from mloda.user.duckdb import (
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     NARROW_INTEGER_TYPES,
+    assert_whole_microseconds,
     column_types,
     with_input_position,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     OffsetFeatureGroup,
 )
+
+
+def _bool_descriptor(data: DuckdbRelation, source_col: str) -> str | None:
+    source_type = column_types(data)[source_col].upper()
+    return source_type if source_type == "BOOLEAN" else None
 
 
 class DuckdbOffset(Implementation[OffsetFeatureGroup]):
@@ -33,7 +39,7 @@ class DuckdbOffset(Implementation[OffsetFeatureGroup]):
     def calculate(
         cls, group: type[OffsetFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
-        return group.offset(data, features, compute_offset=cls._compute_offset)
+        return group.offset(data, features, compute_offset=cls._compute_offset, unsupported_source=_bool_descriptor)
 
     @classmethod
     def _compute_offset(
@@ -71,6 +77,14 @@ class DuckdbOffset(Implementation[OffsetFeatureGroup]):
         elif source_type == "UBIGINT":
             numeric_source = f"CAST({quoted_source} AS HUGEINT)"  # lossless, so the difference cannot wrap
         order_spec: list[str | OrderBy] = [OrderBy(order_by, nulls="last"), rn]
+
+        if offset_type.startswith("diff_"):
+            if source_type == "TIMESTAMPTZ_NS":
+                raise ValueError(
+                    f"Offset diff source column {source_col!r} has type TIMESTAMPTZ_NS, which DuckDB cannot "
+                    "subtract; floor the values to whole microseconds and cast to TIMESTAMPTZ first."
+                )
+            assert_whole_microseconds(data, source_col, "Offset diff source column")
 
         offset_expr: str
         frame: WindowFrame | None = None

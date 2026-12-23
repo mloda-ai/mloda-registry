@@ -152,7 +152,7 @@ def assert_whole_microseconds(data: "DuckdbRelation", column: str, subject: str)
     if offenders.num_rows:
         raise ValueError(
             f"{subject} {column!r} has type TIMESTAMP_NS with a sub-microsecond value "
-            f"({offenders.column(0)[0].as_py()}); DuckDB rounds nanoseconds to microseconds before flooring, "
+            f"({offenders.column(0)[0].as_py()}); DuckDB rounds nanoseconds to microseconds, "
             "so floor the values to whole microseconds first."
         )
 

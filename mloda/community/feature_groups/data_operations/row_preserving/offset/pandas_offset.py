@@ -10,7 +10,7 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.pandas import PandasDataFrame
 
 from mloda.community.feature_groups.data_operations.helper_columns import unique_helper_name
-from mloda.community.feature_groups.data_operations.pandas_helpers import null_safe_groupby, nullable
+from mloda.community.feature_groups.data_operations.pandas_helpers import is_object_bool, null_safe_groupby, nullable
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import (
     DIFF_OVERFLOW_WRAPS,
     OffsetFeatureGroup,
@@ -35,6 +35,11 @@ def _widen(series: pd.Series) -> pd.Series:
     return series.astype("Int64" if extension else "int64")
 
 
+def _bool_descriptor(data: pd.DataFrame, source_col: str) -> str | None:
+    column = data[source_col]
+    return "bool" if pd.api.types.is_bool_dtype(column.dtype) or is_object_bool(column) else None
+
+
 class PandasOffset(Implementation[OffsetFeatureGroup]):
     feature_group = OffsetFeatureGroup
     compute_framework = PandasDataFrame
@@ -44,7 +49,7 @@ class PandasOffset(Implementation[OffsetFeatureGroup]):
     def calculate(
         cls, group: type[OffsetFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
-        return group.offset(data, features, compute_offset=cls._compute_offset)
+        return group.offset(data, features, compute_offset=cls._compute_offset, unsupported_source=_bool_descriptor)
 
     @classmethod
     def _compute_offset(

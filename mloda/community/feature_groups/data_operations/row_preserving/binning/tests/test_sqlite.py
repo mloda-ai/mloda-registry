@@ -7,7 +7,11 @@ from typing import Any
 from mloda.community.feature_groups.data_operations.row_preserving.binning.sqlite_binning import (
     SqliteBinning,
 )
-from mloda.testing.feature_groups.data_operations.mixins.frameworks import SqliteTestMixin, SqliteViewTestMixin
+from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
+    SqliteComputedColumnTestMixin,
+    SqliteTestMixin,
+    SqliteViewTestMixin,
+)
 from mloda.testing.feature_groups.data_operations.mixins.reserved_columns import ReservedColumnsTestMixin
 from mloda.testing.feature_groups.data_operations.row_preserving.binning.binning import (
     BinningTestBase,
@@ -23,9 +27,8 @@ class TestSqliteBinning(ReservedColumnsTestMixin, SqliteTestMixin, BinningTestBa
 
     @classmethod
     def detects_non_numeric_source(cls) -> set[str]:
-        # from_arrow stores booleans with INTEGER affinity, so a boolean column looks like int64;
-        # sqlite3 also rejects a Decimal binding.
-        return {"string"}
+        # sqlite3 rejects a Decimal binding.
+        return {"string", "boolean"}
 
     @classmethod
     def reserved_columns_feature_name(cls) -> str:
@@ -46,3 +49,12 @@ class TestSqliteBinning(ReservedColumnsTestMixin, SqliteTestMixin, BinningTestBa
 
 class TestSqliteBinningViewInput(SqliteViewTestMixin, TestSqliteBinning):
     """Runs the Binning suite on a view input."""
+
+
+class TestSqliteBinningComputedInput(SqliteComputedColumnTestMixin, TestSqliteBinning):
+    """Runs the Binning suite on computed (empty declared type) input columns."""
+
+    @classmethod
+    def detects_non_numeric_source(cls) -> set[str]:
+        # A computed column has no type hint, so a bool looks like an integer.
+        return {"string"}

@@ -28,6 +28,7 @@ from mloda.community.feature_groups.data_operations.mask_utils import apply_pand
 from mloda.community.feature_groups.data_operations.pandas_helpers import (
     PANDAS_AGG_FUNCS,
     coerce_count_dtype,
+    is_object_bool,
     null_safe_groupby,
     restore_dtype,
 )
@@ -170,7 +171,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         if mask_spec is not None:
             data, agg_col = apply_pandas_mask(data, source_col, mask_spec, taken=taken)
 
-        if agg_type in ("min", "max") and cls._is_object_bool(data[agg_col]):
+        if agg_type in ("min", "max") and is_object_bool(data[agg_col]):
             raise ValueError(
                 f"Pandas frame aggregate cannot compute {agg_type!r} over bool column {source_col!r} holding a null: "
                 "pandas rolling and expanding windows return 1.0 or 0.0 instead of a bool. Use Polars or DuckDB."
@@ -264,12 +265,6 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             if bool(((source > limit) | (source < -limit)).any()):
                 return result
         return restore_dtype(result, dtype)
-
-    @staticmethod
-    def _is_object_bool(column: pd.Series) -> bool:
-        return bool(
-            pd.api.types.is_object_dtype(column.dtype) and pd.api.types.infer_dtype(column, skipna=True) == "boolean"
-        )
 
     @classmethod
     def _assert_time_rule_supported(
