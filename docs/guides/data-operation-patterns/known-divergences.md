@@ -136,9 +136,9 @@ regression_test:
 
 - **Operations**: `point_arithmetic`, `scalar_arithmetic` and `binning` (all share the same source check; the arithmetic tests pin `add`, the binning test pins `bin`).
 - **Reference behavior**: A boolean source column raises `ValueError` naming the column as non-numeric.
-- **Native SQLite behavior**: `SqliteRelation.from_arrow` stores booleans with `INTEGER` affinity, so `sqlite_non_numeric_descriptor` sees an int column and SQLite computes `True`/`False` as 1/0. String sources keep `TEXT` affinity and are still rejected.
-- **Mitigation kind**: Accepted divergence. The boolean type is lost on ingest, before any op runs.
-- **How**: All three SQLite test classes override `detects_non_numeric_source()` to `{"string"}`, so the boolean rejection tests skip and `test_boolean_source_column_computed_when_undetected` pins the 0/1 result (binning: `test_boolean_source_binned_when_undetected`). Not declared in `divergences`: a `value` record would rank SQLite last for all arithmetic and binning, and a `gap` record would name no op condition, since the boolean type is lost on ingest before any op runs ([When to add](#when-to-add-to-this-page)); the pinning test guards the 0/1 result.
+- **Native SQLite behavior**: `SqliteRelation.from_arrow` stores booleans with `INTEGER` affinity, so `sqlite_non_numeric_descriptor`, which reads only the affinity, sees an int column and SQLite computes `True`/`False` as 1/0. String sources keep `TEXT` affinity and are still rejected.
+- **Mitigation kind**: Accepted divergence; [offset](#sqlite-offset-rejects-a-timestamp-or-boolean-diff-source) also reads the type hint.
+- **How**: All three SQLite test classes override `detects_non_numeric_source()` to `{"string"}`, so the boolean rejection tests skip and `test_boolean_source_column_computed_when_undetected` pins the 0/1 result (binning: `test_boolean_source_binned_when_undetected`). Not declared in `divergences`: a `value` record would rank SQLite last for all arithmetic and binning, and a `gap` record would name no op condition, since the shared check reads only the affinity ([When to add](#when-to-add-to-this-page)); the pinning test guards the 0/1 result.
 - **Regression signal**: If SQLite starts rejecting booleans, the pinning test fails; remove all three `detects_non_numeric_source` overrides and delete this entry.
 
 ### SQLite arithmetic loses the sign of a zero result
@@ -1103,24 +1103,44 @@ regression_test:
 - **How**: The pandas test class overrides `rejects_uint64_above_int64()`, so `test_mixin_pinned_row` asserts the `ValueError` for such rows.
 - **Regression signal**: The pinned-row test fails if pandas stops raising.
 
-### SQLite offset rejects a timestamp diff source
+### SQLite offset rejects a timestamp or boolean diff source
 
 <!-- machine-checked
 operation: offset
 framework: sqlite
-condition: a timestamp source is rejected for diff, because SQLite holds timestamps as text and has no duration type for the result
+condition: a timestamp source is rejected for diff, because SQLite holds timestamps as text and has no duration type for the result; a boolean source hinted as bool is rejected for diff and pct_change
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/offset/sqlite_offset.py
 regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_non_numeric_source_rejected_for_diff_and_pct_change
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_sqlite.py::TestSqliteOffset::test_diff_over_timestamp_source_is_elapsed_time
+-->
+
+- **Operations**: `offset` (`diff_N`, `pct_change_N`).
+- **Reference behavior**: A timestamp diff is a duration in the source's unit. A bool diff raises, but a bool pct_change is computed, so rejecting it is stricter than the reference.
+- **Native SQLite behavior**: Timestamps are ISO text, and text subtraction reads the leading year, so the diff is 0.
+- **Mitigation kind**: Rejection with a `ValueError` naming the column. A non-numeric source is rejected for diff and pct_change; the reference also raises for date and string sources. A typed column is judged by its declared type, so an all-null timestamp column is rejected too; a computed column is judged by its values, so an all-null one yields nulls. A bool is read from the relation's type hint, so a bool computed in SQL is missed and still computed as 0/1, including `lag_N` or `first_value` of a bool (hinted int64).
+- **How**: The check runs before the window. The SQLite test class overrides `rejects_timestamp_diff()`. Not declared in `divergences`, since a `gap` record would flag every SQLite diff plan ([When to add](#when-to-add-to-this-page)).
+- **Regression signal**: The regression tests fail if SQLite stops raising for a timestamp or hinted bool source.
+
+### DuckDB offset returns a timestamp diff as an INTERVAL
+
+<!-- machine-checked
+operation: offset
+framework: duckdb
+condition: a timestamp diff is an INTERVAL with microsecond resolution instead of a duration in the source's unit
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/duckdb_offset.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_duckdb.py::TestDuckdbOffset::test_diff_over_timestamp_source_is_elapsed_time
 -->
 
 - **Operations**: `offset` (`diff_N`).
-- **Reference behavior**: The result is a duration in the source's unit.
-- **Native SQLite behavior**: Timestamps are ISO text, and text subtraction reads the leading year, so the diff is 0.
-- **Mitigation kind**: Rejection with a `ValueError` naming the column. A non-numeric source is rejected for diff and pct_change; the reference also raises for date and string sources. A typed column is judged by its declared type, so an all-null timestamp column is rejected too; a computed column is judged by its values, so an all-null one yields nulls.
-- **How**: The check runs before the window. Not declared in `divergences`, since a `gap` record would flag every SQLite diff plan ([When to add](#when-to-add-to-this-page)).
-- **Regression signal**: The regression test fails if SQLite stops raising for a timestamp source.
+- **Reference behavior**: A duration in the source's unit.
+- **Native DuckDB behavior**: DuckDB has no duration type. An INTERVAL reads back from Arrow as `month_day_nano_interval` with 24-hour days, so 25 hours is one day and one hour. A `TIMESTAMP_NS` difference is rounded to microseconds, and a `TIMESTAMPTZ_NS` source raises DuckDB's own binder error.
+- **Mitigation kind**: Accepted divergence. The elapsed time is the same at microsecond resolution.
+- **How**: The shared test converts the INTERVAL to a `timedelta` before comparing.
+- **Regression signal**: The regression test fails if the elapsed time across a DST change differs from the reference.
 
 ### Pandas rolling and expanding sums of an integer or bool column are float64
 
