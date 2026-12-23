@@ -68,6 +68,12 @@ class TestReferenceTimeWindow:
             return
         assert self._time_sum(table, case.size, case.unit, case.rule) == [sum(m) for m in case.members]
 
+    def test_int64_order_by_is_rejected(self) -> None:
+        """The reference raises a ValueError naming the column and kind for an int64 order_by."""
+        table = pa.table({"region": ["A", "A"], "ts": [1, 2], "value": [1, 10]})
+        with pytest.raises(ValueError, match="order_by column 'ts' must be a timestamp or a date; got number"):
+            self._time_sum(table, 1, "day")
+
 
 class TestReferenceNullHandling:
     """Reference-specific null handling edge case tests."""

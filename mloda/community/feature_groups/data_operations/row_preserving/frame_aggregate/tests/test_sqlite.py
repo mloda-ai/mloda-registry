@@ -72,6 +72,16 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         # SQLite has no zone database: a day or week on a named zone other than UTC is refused.
         return calendar_zone_case_ids()
 
+    @classmethod
+    def supports_duration_and_time_columns(cls) -> bool:
+        # SQLite has no duration or time-of-day type: building the column raises.
+        return False
+
+    @classmethod
+    def computes_iso_text_time_window(cls) -> bool:
+        # SQLite has no timestamp type: timestamps are ISO 8601 text.
+        return True
+
     # -- Regression tests for PR #202 review bugs -----------------------------
 
     def test_sqlite_rejects_month_time_window_at_match_time(self) -> None:

@@ -618,6 +618,9 @@ def time_rule_knob_case_ids(knobs: frozenset[str]) -> frozenset[str]:
 # ---------------------------------------------------------------------------
 
 
+_EPOCH_SECONDS = (1_700_000_000, 1_700_000_001, 1_700_100_000)
+
+
 class FrameAggregateTestBase(
     PinnedRowTestMixin,
     IntegerOverflowTestMixin,
@@ -965,6 +968,16 @@ class FrameAggregateTestBase(
         """Whether min/max over a datetime source column is computed; ``False`` expects a ValueError."""
         return True
 
+    @classmethod
+    def supports_duration_and_time_columns(cls) -> bool:
+        """Whether the framework can hold a duration or time-of-day column."""
+        return True
+
+    @classmethod
+    def computes_iso_text_time_window(cls) -> bool:
+        """Whether ISO 8601 text is a time-window order_by (no timestamp type); ``False`` expects a ValueError."""
+        return False
+
     # -- Rolling tests -------------------------------------------------------
 
     def test_rolling_sum_window_3(self) -> None:
@@ -1057,6 +1070,69 @@ class FrameAggregateTestBase(
         )
         framework = self.compute_framework_class()
         assert not self.feature_group_class().supports_compute_framework("my_time_sum", options, framework)
+
+    @pytest.mark.parametrize(
+        "data_type, values, arrow_type_name, kind",
+        [
+            pytest.param(DataType.INT64, [s * 10**6 for s in _EPOCH_SECONDS], None, "number", id="epoch_int"),
+            pytest.param(DataType.DOUBLE, [float(s) for s in _EPOCH_SECONDS], None, "number", id="float"),
+            pytest.param(DataType.BOOLEAN, [False, True, True], None, "boolean", id="bool"),
+            pytest.param(DataType.INT64, [0, 10**6, 10**11], "duration", "duration", id="duration"),
+            pytest.param(DataType.INT64, [0, 10**6, 10**10], "time64", "time of day", id="time_of_day"),
+        ],
+    )
+    def test_time_window_rejects_a_non_temporal_order_by(
+        self, data_type: DataType, values: list[Any], arrow_type_name: str | None, kind: str
+    ) -> None:
+        """A time window over an order_by that is no point in time raises a ValueError naming column and kind."""
+        if "time" not in self.supported_frame_types():
+            pytest.skip("This framework does not support time frames")
+        if kind in ("duration", "time of day") and not self.supports_duration_and_time_columns():
+            pytest.skip(f"This framework cannot hold a {kind} column")
+
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * 3),
+                "ts": (data_type, values),
+                "value": (DataType.INT64, [1, 10, 100]),
+            }
+        )
+        arrow_types = None
+        if arrow_type_name is not None:
+            require_pyarrow()
+            import pyarrow as pa
+
+            arrow_types = {"ts": getattr(pa, arrow_type_name)("us")}
+        data = self.create_test_data(table, arrow_types)
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+
+        hint = r"\. Cast epoch numbers to a timestamp first\." if kind == "number" else r"\."
+        with pytest.raises(ValueError, match=f"order_by column 'ts' must be a timestamp or a date; got {kind}{hint}$"):
+            calculate_with(self.implementation_class(), data, fs)
+
+    def test_time_window_over_a_text_order_by(self) -> None:
+        """A text order_by raises a ValueError, except where ISO 8601 text is how timestamps are held."""
+        if "time" not in self.supported_frame_types():
+            pytest.skip("This framework does not support time frames")
+
+        stamps = [datetime.fromtimestamp(s, tz=timezone.utc).isoformat() for s in _EPOCH_SECONDS]
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * 3),
+                "ts": (DataType.STRING, stamps),
+                "value": (DataType.INT64, [1, 10, 100]),
+            }
+        )
+        data = self.create_test_data(table)
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+
+        if self.computes_iso_text_time_window():
+            result = calculate_with(self.implementation_class(), data, fs)
+            assert self.extract_column(result, "value__sum_1_day_window") == [1, 11, 100]
+            return
+
+        with pytest.raises(ValueError, match="order_by column 'ts' must be a timestamp or a date; got text"):
+            calculate_with(self.implementation_class(), data, fs)
 
     # -- Calendar-accurate time window tests ----------------------------------
 

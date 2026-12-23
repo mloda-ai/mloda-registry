@@ -82,12 +82,17 @@ class TestFrameTimeWindowNanoseconds:
         assert result == [1, 11, 111, 1100]
 
 
-def test_time_frame_over_a_non_temporal_order_by_is_rejected() -> None:
-    """An int order_by has no calendar meaning: a ValueError naming the column."""
-    data: dict[str, list[Any]] = {"region": ["A", "A"], "ts": [1, 2], "value": [1, 10]}
-    fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
-    with pytest.raises(ValueError, match="'ts'"):
-        calculate_with(PythonDictFrameAggregate, data, fs)
+class TestPythonDictAllNoneOrderByTimeWindow:
+    """An all-None order_by column has no kind to judge in a time window."""
+
+    def test_each_row_computes_its_own_value(self) -> None:
+        """A 1-day window over an all-None order_by gives each row its own value."""
+        data: dict[str, list[Any]] = {"region": ["A", "A"], "ts": [None, None], "value": [1, 10]}
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+
+        result = calculate_with(PythonDictFrameAggregate, data, fs)
+
+        assert result["value__sum_1_day_window"] == [1, 10]
 
 
 class TestPythonDictNanPartitionKeyGrouping:

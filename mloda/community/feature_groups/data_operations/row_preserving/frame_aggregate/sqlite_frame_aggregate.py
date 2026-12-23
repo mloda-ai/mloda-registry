@@ -9,6 +9,8 @@ import pyarrow as pa
 from mloda.provider import (
     DEFAULT_TIME_RULE,
     Cause,
+    ColumnKind,
+    ColumnSemantics,
     ComputeFramework,
     Divergence,
     DivergenceKind,
@@ -96,7 +98,18 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         features: FeatureSet,
         framework: ComputeFramework | None,
     ) -> Any:
-        return group.aggregate(data, features, compute_frame=cls._compute_frame)
+        return group.aggregate(
+            data,
+            features,
+            compute_frame=cls._compute_frame,
+            column_semantics=cls._column_semantics,
+        )
+
+    @classmethod
+    def _column_semantics(cls, data: Any, column: str) -> ColumnSemantics | None:
+        """Text is unknown: SQLite has no timestamp type, so ISO 8601 timestamps are TEXT."""
+        semantics = cls.compute_framework.column_semantics(data, column)
+        return None if semantics is not None and semantics.kind is ColumnKind.TEXT else semantics
 
     @classmethod
     def accepts(cls, feature_name: str, options: Options, *, part: str | None = None) -> bool:

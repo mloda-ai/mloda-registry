@@ -395,6 +395,25 @@ regression_test:
 - **Mitigation kind**: Explicit runtime error.
 - **How**: `second`/`minute`/`hour` windows are elapsed time and `day`/`week`/`month`/`year` windows follow the column's wall clock, so a 1-day window over a spring-forward day is 23 hours. The reference, Python dict and DuckDB compute this. Pandas raises a `ValueError` naming the column and zone when a row's UTC offset differs from that one span earlier, or when a non-default `repeated` knob meets a bound in a repeated hour. SQLite has no zone database and rejects day/week on any named zone other than UTC, including zones without DST. Polars raises when the start of any calendar window (day, week, month, year) steps back within a partition; it also refuses a sub-hour fixed offset such as `+05:30` at frame creation (framework level). The error suggests an hour window or converting the column to UTC. The `time_rule` group option (core's `TimeRule` knobs) changes the span: with `calendar_units="fixed_length"` every unit is elapsed, so day and week windows run on pandas, SQLite and Polars even on DST zones. DuckDB follows every knob, and Polars and DuckDB follow `month_end="raise"`, raising exactly where the reference does (a bound in a gap, a repeated hour or a missing day) after a check over the column; Pandas does the same for `repeated="raise"` only. Polars and Pandas still reject `repeated="earlier"`/`"later"` when a calendar bound falls in a repeated hour, and SQLite named zones as above. Python dict follows every knob. A calendar window on a named zone also has a year range: rows must lie within 0001-01-02 to 9999-12-30 and window starts within 0001-01-03 to 9999-12-29, and Pandas, DuckDB and Python dict raise a `ValueError` naming the column and zone otherwise; use an hour window or a UTC column.
 
+### SQLite frame aggregate time windows accept ISO 8601 text
+
+<!-- machine-checked
+operation: frame_aggregate
+framework: sqlite
+condition: a TEXT order_by holding ISO 8601 values is accepted by a time frame, while the reference rejects a string column
+mitigation_location:
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/sqlite_frame_aggregate.py
+regression_test:
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_time_window_over_a_text_order_by
+-->
+
+- **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type).
+- **Reference behavior**: A string `order_by` raises `ValueError` as neither a timestamp nor a date.
+- **Native SQLite behavior**: SQLite has no timestamp type. A column ingested from Arrow keeps a type hint, but a timestamp in a native table or a computed column is plain TEXT, the same as a string. ISO 8601 text, date-only included, computes.
+- **Mitigation kind**: Accepted divergence. Rejecting TEXT would reject unhinted timestamps.
+- **How**: `SqliteFrameAggregate` treats TEXT semantics as unknown, so the shared `order_by` type check skips it. Not declared in `divergences`, since a `gap` record would flag every SQLite frame aggregate plan ([When to add](#when-to-add-to-this-page)).
+- **Regression signal**: The regression test fails if such text stops computing.
+
 ### Pandas frame_aggregate rejects min, max and median over a datetime, date or timedelta source, and min and max over a bool column holding a null
 
 <!-- machine-checked

@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 
 from mloda.provider import (
     DEFAULT_TIME_RULE,
+    ColumnKind,
+    ColumnSemantics,
     DefaultOptionKeys,
     FeatureChainParserMixin,
     FeatureSet,
@@ -594,14 +596,30 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
         return None
 
     @classmethod
+    def _assert_point_in_time(cls, order_by: str, semantics: ColumnSemantics | None) -> None:
+        """Refuse a known ``order_by`` type that is no point in time; unknown semantics pass."""
+        if semantics is None or semantics.is_point_in_time:
+            return
+        hint = " Cast epoch numbers to a timestamp first." if semantics.kind is ColumnKind.NUMBER else ""
+        raise TimeValueError(
+            f"Frame aggregate (time frame): order_by column {order_by!r} must be a timestamp or a date; "
+            f"got {semantics.kind.value}.{hint}"
+        )
+
+    @classmethod
     def aggregate(
         cls,
         data: Any,
         features: FeatureSet,
         *,
         compute_frame: Callable[..., Any],
+        column_semantics: Callable[[Any, str], ColumnSemantics | None],
     ) -> Any:
-        """Shared loop: extract params from each feature, delegate to ``compute_frame``."""
+        """Shared loop: extract params from each feature, delegate to ``compute_frame``.
+
+        Raises:
+            TimeValueError: if a time frame's ``order_by`` is known not to be a timestamp or a date.
+        """
         table = data
 
         for feature in features.features:
@@ -611,6 +629,8 @@ class FrameAggregateFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, 
 
             mask_spec = parse_mask_spec(feature.options.get(MASK_KEY))
             assert_key_columns_present(data, params["partition_by"], params["order_by"], mask_spec)
+            if params["frame_type"] == "time":
+                cls._assert_point_in_time(params["order_by"], column_semantics(data, params["order_by"]))
 
             table = compute_frame(
                 table,

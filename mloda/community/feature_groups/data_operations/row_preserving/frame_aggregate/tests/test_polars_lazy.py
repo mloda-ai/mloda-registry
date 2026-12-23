@@ -126,6 +126,21 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
         assert "'ts'" in str(exc.value)
         assert "America/New_York" in str(exc.value)
 
+    def test_null_typed_order_by_in_a_time_window_is_rejected_for_its_nulls(self) -> None:
+        """A null-typed order_by raises the null-values ValueError naming 'ts', not the type error."""
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A", "A"]),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, [None, None]),
+                "value": (DataType.INT64, [1, 10]),
+            }
+        )
+        data = self.create_test_data(table, {"ts": pa.null()})
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+
+        with pytest.raises(ValueError, match="order_by column 'ts' contains null values"):
+            calculate_with(self.implementation_class(), data, fs)
+
     @pytest.mark.parametrize("years", [2000, 2023])
     def test_window_start_far_before_the_nanosecond_range_on_a_named_zone_is_rejected(self, years: int) -> None:
         """Rows inside int64 ns, start in or before year one: a ValueError naming the column, zone and limit."""
@@ -148,21 +163,6 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
         assert "'ts'" in str(exc.value)
         assert "America/New_York" in str(exc.value)
         assert "int64 nanoseconds" in str(exc.value)
-
-    def test_day_window_over_int64_epoch_nanoseconds(self) -> None:
-        """An Int64 order_by holds epoch nanoseconds, so the range check must not read it as microseconds."""
-        table = TypedTestData(
-            {
-                "region": (DataType.STRING, ["A"] * 3),
-                "ts": (DataType.INT64, [s * 10**9 for s in (1_700_000_000, 1_700_000_001, 1_700_100_000)]),
-                "value": (DataType.INT64, [1, 10, 100]),
-            }
-        )
-        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
-
-        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
-
-        assert self.extract_column(result, "value__sum_1_day_window") == [1, 11, 100]
 
     def test_large_partition_on_a_fine_stamp_grid_is_rejected(self) -> None:
         """A partition over 1000 rows with microsecond stamps could lose a window row to the tie offset: rejected."""
