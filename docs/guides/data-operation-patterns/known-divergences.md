@@ -120,12 +120,12 @@ regression_test:
 - **Regression signal**: `TestDivideByZeroPerRow.test_sqlite_divide_by_zero_per_row` in `mloda/community/feature_groups/data_operations/row_preserving/point_arithmetic/tests/test_security.py` pins the SQLite-specific `NULL` expectation; its PyArrow, Pandas, Polars lazy and DuckDB tests pin `inf`/`-inf`/`nan` per the truth table. If a future SQLite implementation begins returning a different non-NULL value, the assertion fails.
 - **Scope note**: `scalar_arithmetic` does not appear here because its divisor is a validated `Options` constant; `divide_by_zero` is rejected up front before dispatch reaches any backend, so the per-row divergence cannot arise there.
 
-### SQLite arithmetic and binning cannot reject a boolean computed in SQL without a type hint
+### SQLite arithmetic and binning cannot reject a boolean computed in SQL without a bool type hint
 
 <!-- machine-checked
 operation: point_arithmetic, scalar_arithmetic, binning
 framework: sqlite
-condition: a boolean computed in SQL without a type hint looks like an integer, so SQLite computes it as 0/1 instead of raising the non-numeric ValueError
+condition: a boolean computed in SQL without a bool type hint looks like an integer, so SQLite computes it as 0/1 instead of raising the non-numeric ValueError
 mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/arithmetic/sqlite_numeric_source.py
 regression_test:
@@ -136,7 +136,7 @@ regression_test:
 
 - **Operations**: `point_arithmetic`, `scalar_arithmetic` and `binning` (all share the same source check; the arithmetic tests pin `add`, the binning test pins `bin`).
 - **Reference behavior**: A boolean source column raises `ValueError` naming the column as non-numeric.
-- **Native SQLite behavior**: SQLite has no boolean type, so a bool is stored or computed as 1/0. `sqlite_non_numeric_descriptor` rejects a column whose type hint says bool; a bool computed in SQL without a hint looks like an int column and is computed as 0/1.
+- **Native SQLite behavior**: SQLite has no boolean type, so a bool is stored or computed as 1/0. `sqlite_non_numeric_descriptor` rejects a column whose type hint says bool; a bool computed in SQL without a bool hint, including `lag_N` or `first_value` of a bool (hinted int64), looks like an int column and is computed as 0/1.
 - **Mitigation kind**: Accepted divergence.
 - **How**: The `...ComputedInput` test classes override `detects_non_numeric_source()` to `{"string"}`, so the boolean rejection tests skip and `test_boolean_source_column_computed_when_undetected` pins the 0/1 result (binning: `test_boolean_source_binned_when_undetected`). Not declared in `divergences`: a `value` record would rank SQLite last for all arithmetic and binning, and a `gap` record would name no op condition ([When to add](#when-to-add-to-this-page)); the pinning test guards the 0/1 result.
 - **Regression signal**: If SQLite starts rejecting unhinted booleans, the pinning test fails; remove the three `...ComputedInput` overrides and delete this entry.
