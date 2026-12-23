@@ -631,6 +631,32 @@ _REJECTION_PARAMS = [
         *_OFFSET,
         "v__diff_1_offset",
         _OFFSET_CTX,
+        {
+            "p": (pa.string(), ["a", "a"]),
+            "o": (pa.int64(), [1, 2]),
+            # epoch ns of 1700-01-01 and 2200-01-01
+            "v": (pa.timestamp("ns"), [-8_520_336_000_000_000_000, 7_258_118_400_000_000_000]),
+        },
+        "outside the int64 range",
+        id="offset-diff-ns-beyond-int64-naive",
+    ),
+    pytest.param(
+        *_OFFSET,
+        "v__diff_1_offset",
+        _OFFSET_CTX,
+        {
+            "p": (pa.string(), ["a", "a"]),
+            "o": (pa.int64(), [1, 2]),
+            # epoch ns of 1700-01-01 and 2200-01-01
+            "v": (pa.timestamp("ns", tz="UTC"), [-8_520_336_000_000_000_000, 7_258_118_400_000_000_000]),
+        },
+        "outside the int64 range",
+        id="offset-diff-ns-beyond-int64-utc",
+    ),
+    pytest.param(
+        *_OFFSET,
+        "v__diff_1_offset",
+        _OFFSET_CTX,
         {"p": (pa.string(), ["a", "a"]), "o": (pa.int64(), [1, 2]), "v": (pa.string(), ["x", "y"])},
         "string",
         id="offset-diff-string-source",
@@ -852,6 +878,27 @@ class TestOffsetDiffTimestamp:
         assert column.type == pa.duration(unit)
         # 00:01:30 - 00:00:00 is 90 seconds
         assert column.to_pylist() == [None, timedelta(seconds=90)]
+
+    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    @pytest.mark.parametrize(
+        "base",
+        # epoch ns of 2023-01-01 10:00:00, and the first ns value (int64 min is NaT)
+        [1_672_567_200_000_000_000, -(2**63) + 1],
+        ids=["2023", "range_start"],
+    )
+    def test_nanosecond_diff_keeps_sub_microsecond_digits(self, tz: str | None, base: int) -> None:
+        """A nanosecond diff is exact to the last digit, negative and null included."""
+        # Arrow needs pandas to read sub-microsecond values into Python.
+        pytest.importorskip("pandas")
+        table = _typed_table(
+            p=(pa.string(), ["a"] * 5),
+            o=(pa.int64(), [1, 2, 3, 4, 5]),
+            v=(pa.timestamp("ns", tz=tz), [base, base + 1_001, base + 2_003, base + 1_000, None]),
+        )
+        result = reference_offset(OffsetFeatureGroup, table, make_feature_set("v__diff_1_offset", **_OFFSET_CTX))
+        column = result.column("v__diff_1_offset")
+        assert column.type == pa.duration("ns")
+        assert column.cast(pa.int64()).to_pylist() == [None, 1_001, 1_002, -1_003, None]
 
 
 class TestResampleReference:

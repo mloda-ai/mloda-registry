@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from mloda.provider import FeatureSet
 
-from mloda.testing.feature_groups.data_operations.aggregation_helpers import gap, order_key, ordered_groups
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import order_key, order_ns, ordered_groups
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -27,8 +26,8 @@ def _compute_session(
         raise ValueError(f"Order column {order_col!r} must be a timestamp for sessionization; got {order_type}.")
 
     keys = [table.column(col).to_pylist() for col in partition_by]
-    order_vals = table.column(order_col).to_pylist()
-    threshold = timedelta(seconds=threshold_seconds)
+    order_vals = [order_ns(v) for v in table.column(order_col).to_pylist()]
+    threshold = threshold_seconds * 1_000_000_000
 
     groups = ordered_groups(keys, order_vals, table.num_rows)
     groups.sort(key=lambda rows: tuple(order_key(col[rows[0]]) for col in keys) if rows else ())
@@ -36,10 +35,10 @@ def _compute_session(
     result: list[Any] = [None] * table.num_rows
     counter = -1
     for rows in groups:
-        prev: Any = None
+        prev: int | None = None
         for pos, i in enumerate(rows):
             cur = order_vals[i]
-            if pos == 0 or cur is None or prev is None or gap(cur, prev) > threshold:
+            if pos == 0 or cur is None or prev is None or cur - prev > threshold:
                 counter += 1
             result[i] = counter
             prev = cur

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
-from mloda.provider import elapsed, epoch_days, instant_micros, wall_micros
+from mloda.provider import epoch_days, instant_micros, wall_micros
 from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.helpers import masked_column
@@ -53,18 +53,6 @@ def _is_nan(v: Any) -> bool:
     return isinstance(v, float) and math.isnan(v)
 
 
-def gap(cur: Any, prev: Any) -> Any:
-    """``cur - prev``, by instant when both are aware datetimes, plain subtraction otherwise."""
-    if (
-        isinstance(cur, datetime)
-        and isinstance(prev, datetime)
-        and cur.utcoffset() is not None
-        and prev.utcoffset() is not None
-    ):
-        return elapsed(cur, prev)
-    return cur - prev
-
-
 def instant_key(v: Any) -> Any:
     """An aware datetime as its UTC datetime (nanoseconds kept); else unchanged."""
     # Deliberately duplicated: the reference must not import the code it judges.
@@ -82,7 +70,7 @@ def order_ns(value: Any) -> int | None:
     if isinstance(value, datetime):
         nanos = getattr(value, "nanosecond", 0)
         if nanos:
-            value = value.replace(nanosecond=0)  # type: ignore[call-arg]
+            value = value.to_pydatetime(warn=False)  # type: ignore[attr-defined]
         micros = wall_micros(value) if value.utcoffset() is None else instant_micros(value)
     else:
         micros = epoch_days(value) * 86_400 * 1_000_000

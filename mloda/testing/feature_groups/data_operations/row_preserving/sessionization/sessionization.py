@@ -324,11 +324,17 @@ class SessionizationTestBase(
                 "ts": (DataType.INT64, [base, base + minute, base + 2 * minute + tick, base + 3 * minute]),
             }
         )
-        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp(unit, tz=tz)})
+        arrow_types = {"ts": pa.timestamp(unit, tz=tz)}
+        data = self.create_test_data(typed, arrow_types=arrow_types)
         fs = make_feature_set("ts__sessionize_1_minute", partition_by=[], order_by="ts")
         result = calculate_with(self.implementation_class(), data, fs)
         col = self.extract_column(result, "ts__sessionize_1_minute")
         assert_values_with_nulls(col, [0, 0, 1, 1], cast=int)
+        # Arrow needs pandas to read sub-microsecond values into Python.
+        if unit == "ns" and tick == 1:
+            pytest.importorskip("pandas")
+        ref = self.reference_calculate(arrow_table_of(typed, arrow_types), fs)
+        assert_values_with_nulls(col, extract_column(ref, "ts__sessionize_1_minute"), cast=int)
 
     @pytest.mark.parametrize(
         ("partition_by", "expected"),
@@ -349,11 +355,14 @@ class SessionizationTestBase(
                 "ts": (DataType.INT64, [year_2200, year_1700, year_1700]),
             }
         )
-        data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
+        arrow_types = {"ts": pa.timestamp("ns", tz=tz)}
+        data = self.create_test_data(typed, arrow_types=arrow_types)
         fs = make_feature_set("ts__sessionize_1_hour", partition_by=partition_by, order_by="ts")
         result = calculate_with(self.implementation_class(), data, fs)
         col = self.extract_column(result, "ts__sessionize_1_hour")
         assert_values_with_nulls(col, expected, cast=int)
+        ref = self.reference_calculate(arrow_table_of(typed, arrow_types), fs)
+        assert_values_with_nulls(col, extract_column(ref, "ts__sessionize_1_hour"), cast=int)
 
     def test_helper_column_name_collision(self) -> None:
         """Passthrough columns named ``is_new`` / ``sid`` must not collide with internal aliases.

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from mloda.provider import FeatureSet
 
-from mloda.testing.feature_groups.data_operations.aggregation_helpers import gap, ordered_groups
+from mloda.testing.feature_groups.data_operations.aggregation_helpers import order_ns, ordered_groups
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -34,6 +34,7 @@ def _compute_offset(
 
     source_type = table.schema.field(source_col).type
     diff_type: pa.DataType | None = None
+    diff_vals = source_vals
     if offset_type.startswith("diff_"):
         if pa.types.is_integer(source_type):
             diff_type = pa.int64()
@@ -41,6 +42,9 @@ def _compute_offset(
             diff_type = pa.float64()
         elif pa.types.is_timestamp(source_type):
             diff_type = pa.duration(source_type.unit)
+            # Exact integer counts of the source unit: Python datetime subtraction is limited in range and precision.
+            per_unit = {"s": 1_000_000_000, "ms": 1_000_000, "us": 1_000, "ns": 1}[source_type.unit]
+            diff_vals = [None if ns is None else ns // per_unit for ns in map(order_ns, source_vals)]
         else:
             raise ValueError(f"Offset 'diff' is not defined for source type {source_type}")
 
@@ -66,12 +70,13 @@ def _compute_offset(
 
         elif offset_type.startswith("diff_"):
             offset_n = int(offset_type[len("diff_") :])
+            counts = [diff_vals[i] for i in rows]
             for pos in range(n):
                 idx = rows[pos]
-                curr = vals[pos]
-                if pos >= offset_n and curr is not None and vals[pos - offset_n] is not None:
-                    prev = vals[pos - offset_n]
-                    result_values[idx] = gap(curr, prev)
+                curr = counts[pos]
+                prev = counts[pos - offset_n] if pos >= offset_n else None
+                if curr is not None and prev is not None:
+                    result_values[idx] = curr - prev
 
         elif offset_type.startswith("pct_change_"):
             offset_n = int(offset_type[len("pct_change_") :])
@@ -95,12 +100,12 @@ def _compute_offset(
         else:
             raise ValueError(f"Unsupported offset type: {offset_type}")
 
-    if diff_type == pa.int64():
+    if diff_type is not None and diff_type != pa.float64():
         low, high = -(2**63), 2**63 - 1
         for value in result_values:
             if value is not None and not low <= value <= high:
                 raise ValueError(
-                    f"Integer result {value} of feature {feature_name!r} is outside the int64 range [{low}, {high}]"
+                    f"Result {value} of feature {feature_name!r} is outside the int64 range [{low}, {high}]"
                 )
 
     declared = pa.float64() if offset_type.startswith("pct_change_") else diff_type or source_type
