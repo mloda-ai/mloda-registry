@@ -5,6 +5,7 @@ pa.Table is only the I/O container; grouping, ordering and windowing run on ``to
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from mloda.provider import DEFAULT_TIME_RULE, FeatureSet, TimeRule
@@ -13,7 +14,7 @@ from mloda.testing.feature_groups.data_operations.aggregation_helpers import (
     SUPPORTED_AGG_TYPES,
     aggregate,
     declared_type,
-    instant_key,
+    order_ns,
     ordered_groups,
     unsupported_agg_type_error,
 )
@@ -51,12 +52,15 @@ def _compute_frame(
     result_values: list[Any] = [None] * num_rows
     for indices in ordered_groups(keys, order_vals, num_rows):
         rows = [(i, order_vals[i], source_vals[i]) for i in indices]
+        counts = [order_ns(r[1]) for r in rows] if frame_type == "time" else []
         for pos, (orig_idx, order_val, _) in enumerate(rows):
             if frame_type == "rolling":
                 wsize = int(frame_size) if frame_size is not None else 1
                 window = [r[2] for r in rows[max(0, pos - wsize + 1) : pos + 1]]
             elif frame_type == "time":
-                window = _time_window(rows, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule)
+                window = _time_window(
+                    rows, counts, pos, order_val, frame_size or 1, str(frame_unit or "day"), time_rule
+                )
             elif frame_type in ("cumulative", "expanding"):
                 window = [r[2] for r in rows[: pos + 1]]
             else:
@@ -69,6 +73,7 @@ def _compute_frame(
 
 def _time_window(
     rows: list[tuple[int, Any, Any]],
+    counts: list[int | None],
     pos: int,
     current_order: Any,
     size: int,
@@ -76,11 +81,15 @@ def _time_window(
     time_rule: TimeRule,
 ) -> list[Any]:
     """Values of the rows after the window start (core's time rule, left-open) through the current row."""
-    if current_order is None:
+    current = counts[pos]
+    if current is None:
         return [rows[pos][2]]
 
-    window_start = instant_key(time_rule.shift(current_order, -size, unit))
-    return [r[2] for r in rows[: pos + 1] if r[1] is not None and instant_key(r[1]) > window_start]
+    zone = (
+        current_order.tzinfo if isinstance(current_order, datetime) and current_order.utcoffset() is not None else None
+    )
+    window_start = time_rule.shift_ns(current, -size, unit, zone)
+    return [r[2] for r, c in zip(rows[: pos + 1], counts) if c is not None and c > window_start]
 
 
 def reference_frame_aggregate(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:

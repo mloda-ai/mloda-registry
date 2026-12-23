@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -117,6 +117,46 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         with pytest.raises(ValueError) as exc:
             calculate_with(self.implementation_class(), self.create_test_data(table), fs)
         assert str(exc.value) == expected
+
+    @staticmethod
+    def _date_table(days: list[date | None]) -> TypedTestData:
+        return TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * len(days)),
+                "ts": (DataType.DATE, days),
+                "value": (DataType.INT64, [10**i for i in range(len(days))]),
+            }
+        )
+
+    def test_pandas_date_order_by_adds_only_the_feature_column(self) -> None:
+        """The helper column a date order_by rolls on never reaches the result."""
+        data = self.create_test_data(self._date_table([date(2023, 1, 1), date(2023, 1, 2)]))
+        columns = list(data.columns)
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert list(result.columns) == [*columns, "value__sum_1_day_window"]
+
+    def test_pandas_rejects_a_null_in_a_date_order_by(self) -> None:
+        data = self.create_test_data(self._date_table([date(2023, 1, 1), None]))
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+        with pytest.raises(ValueError, match=r"order_by column 'ts' contains null"):
+            calculate_with(self.implementation_class(), data, fs)
+
+    def test_pandas_day_window_over_an_empty_named_zone_column(self) -> None:
+        """No rows means no bound to range-check."""
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, []),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, []),
+                "value": (DataType.INT64, []),
+            }
+        )
+        data = self.create_test_data(table, {"ts": pa.timestamp("us", "America/New_York")})
+        assert str(data["ts"].dt.tz) == "America/New_York"
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert len(result) == 0
+        assert "value__sum_1_day_window" in result.columns
 
     # -- Regression tests for PR #202 review bugs -----------------------------
 

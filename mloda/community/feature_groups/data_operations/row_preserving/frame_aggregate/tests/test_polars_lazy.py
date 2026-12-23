@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pyarrow as pa
 import pytest
 
 pytest.importorskip("polars")
@@ -51,8 +52,19 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
     def time_rule_rejected_cases(cls) -> frozenset[str]:
         # rolling_*_by never moves a window start back, and polars cannot hold a +05:30 offset.
         # A repeated earlier/later knob whose bound lands in a repeated hour is refused too.
+        # Rows or window starts outside int64 nanoseconds are refused, since polars rolls on ns stamps.
         return frozenset(
             {
+                "naive_day_at_the_edges",
+                "naive_month_bound_before_year_one",
+                "utc_year_in_year_one_and_9999",
+                "named_zone_just_inside_the_range",
+                "named_zone_lookback_leaves_the_range",
+                "named_zone_source_at_the_last_day",
+                "date_day_at_the_edges",
+                "date_48_hours_at_the_edges",
+                "window_start_before_the_nanosecond_range",
+                "named_zone_elapsed_window_at_year_one",
                 "starts_back_bound_in_gap",
                 "starts_back_source_in_repeated_hour",
                 "fixed_offset_day",
@@ -113,6 +125,44 @@ class TestPolarsLazyFrameAggregate(CapabilityHookTestMixin, PolarsLazyTestMixin,
             calculate_with(self.implementation_class(), self.create_test_data(table), fs)
         assert "'ts'" in str(exc.value)
         assert "America/New_York" in str(exc.value)
+
+    @pytest.mark.parametrize("years", [2000, 2023])
+    def test_window_start_far_before_the_nanosecond_range_on_a_named_zone_is_rejected(self, years: int) -> None:
+        """Rows inside int64 ns, start in or before year one: a ValueError naming the column, zone and limit."""
+        ny = ZoneInfo("America/New_York")
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A", "A"]),
+                "ts": (DataType.TIMESTAMP_MICROS_TZ, [datetime(2023, 1, d, 12, tzinfo=ny) for d in (1, 2)]),
+                "value": (DataType.INT64, [1, 10]),
+            }
+        )
+        fs = make_feature_set(f"value__sum_{years}_year_window", ["region"], "ts")
+
+        with pytest.raises(ValueError) as exc:
+            calculate_with(
+                self.implementation_class(),
+                self.create_test_data(table, {"ts": pa.timestamp("us", "America/New_York")}),
+                fs,
+            )
+        assert "'ts'" in str(exc.value)
+        assert "America/New_York" in str(exc.value)
+        assert "int64 nanoseconds" in str(exc.value)
+
+    def test_day_window_over_int64_epoch_nanoseconds(self) -> None:
+        """An Int64 order_by holds epoch nanoseconds, so the range check must not read it as microseconds."""
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * 3),
+                "ts": (DataType.INT64, [s * 10**9 for s in (1_700_000_000, 1_700_000_001, 1_700_100_000)]),
+                "value": (DataType.INT64, [1, 10, 100]),
+            }
+        )
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+
+        result = calculate_with(self.implementation_class(), self.create_test_data(table), fs)
+
+        assert self.extract_column(result, "value__sum_1_day_window") == [1, 11, 100]
 
     def test_large_partition_on_a_fine_stamp_grid_is_rejected(self) -> None:
         """A partition over 1000 rows with microsecond stamps could lose a window row to the tie offset: rejected."""

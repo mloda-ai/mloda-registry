@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
-from mloda.provider import elapsed
+from mloda.provider import elapsed, epoch_days, instant_micros, wall_micros
 from mloda.user import DataType
 
 from mloda.testing.feature_groups.data_operations.helpers import masked_column
@@ -71,6 +71,22 @@ def instant_key(v: Any) -> Any:
     if isinstance(v, datetime) and v == v and v.utcoffset() is not None:
         return v.astimezone(timezone.utc)
     return v
+
+
+def order_ns(value: Any) -> int | None:
+    """An order value in epoch ns (UTC if aware, else wall clock; a date at midnight); None for null or NaN."""
+    # Deliberately duplicated: the reference must not import the code it judges.
+    if value is None or _is_nan(value):
+        return None
+    nanos = 0
+    if isinstance(value, datetime):
+        nanos = getattr(value, "nanosecond", 0)
+        if nanos:
+            value = value.replace(nanosecond=0)  # type: ignore[call-arg]
+        micros = wall_micros(value) if value.utcoffset() is None else instant_micros(value)
+    else:
+        micros = epoch_days(value) * 86_400 * 1_000_000
+    return micros * 1000 + nanos
 
 
 SUPPORTED_AGG_TYPES = {

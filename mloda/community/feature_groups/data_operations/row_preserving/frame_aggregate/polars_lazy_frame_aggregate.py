@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import polars as pl
-from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule
+from mloda.provider import DEFAULT_TIME_RULE, ComputeFramework, FeatureSet, Implementation, TimeRule, TimeValueError
 from mloda.user import Options
 from mloda.user.polars import PolarsLazyDataFrame
 
@@ -63,6 +63,26 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             options,
             agg_types_by_frame={"cumulative": cumulative, "expanding": cumulative},
         )
+
+    @classmethod
+    def _assert_nanosecond_range(
+        cls, order_by: str, tz: str | None, first_ns: int, last_ns: int, size: int, unit: str, time_rule: TimeRule
+    ) -> None:
+        """Refuse rows or window starts outside int64 nanoseconds, the stamps polars rolls on."""
+        rule = TimeRule(calendar_units=time_rule.calendar_units)
+        floor = -(2**63)
+        cause: TimeValueError | None = None
+        if first_ns > floor and last_ns < 2**63:
+            try:
+                if rule.shift_ns(first_ns, -size, unit, time_rule_zone(tz)) > floor:
+                    return
+            except TimeValueError as exc:
+                cause = exc
+        zone_text = "" if tz is None else f" with time zone {tz!r}"
+        raise ValueError(
+            f"Polars frame aggregate (time frame): order_by column {order_by!r}{zone_text} has rows or window starts "
+            "outside the supported range of int64 nanoseconds (years 1677 to 2262). Use DuckDB or PythonDict."
+        ) from cause
 
     @classmethod
     def _compute_frame(
@@ -206,10 +226,15 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             zone = named_zone
             on_named_zone = zone is not None and zone.utcoffset(None) is None
             target_dtype = pl.Datetime("ns", time_zone=tz)
-            stamp_ns = pl.col(order_by).cast(target_dtype).dt.timestamp("ns")
+            stamp_ns = pl.col(order_by).cast(target_dtype, strict=False).dt.timestamp("ns")
+            # A non-temporal column is read as the ns stamps the kernel casts it to.
+            stamp_type = pl.Datetime("us", time_zone=tz) if ts_dtype.is_temporal() else target_dtype
+            stamp_us = pl.col(order_by).cast(stamp_type).dt.timestamp("us")
             # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
             checks = [
                 pl.col(order_by).is_null().sum().alias("nulls"),
+                stamp_us.min().alias("first_us"),
+                stamp_us.max().alias("last_us"),
                 _over(pl.len(), partition_by).max().alias("max_rows"),
                 # Count of powers of ten (10**1..10**9) that divide every stamp: the stamp grid.
                 pl.sum_horizontal(*[(stamp_ns % 10**k == 0).all().cast(pl.Int64) for k in range(1, 10)]).alias("grid"),
@@ -237,6 +262,10 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     f"Polars frame aggregate (time frame): order_by column {order_by!r} "
                     "contains null values, which polars rolling_*_by() does not support. "
                     "See known-divergences.md."
+                )
+            if stats["first_us"] is not None:
+                cls._assert_nanosecond_range(
+                    order_by, tz, stats["first_us"] * 1000, stats["last_us"] * 1000, size, unit, time_rule
                 )
             for knob in ("gap", "repeated", "month_end"):
                 if stats.get(f"{knob}_hit"):
