@@ -339,7 +339,8 @@ class OtelHeadAnchor:
     """Emits each head as an OTel log record. Write-only: it emits but cannot be read back."""
 
     def write(self, head: str) -> None:
-        from opentelemetry._logs import LogRecord, get_logger_provider
+        # Needs opentelemetry-api 1.46 or later; earlier versions import these names from opentelemetry._logs.
+        from opentelemetry.logs import LogRecord, get_logger_provider
 
         get_logger_provider().get_logger("mloda_enterprise_audit_anchor").emit(LogRecord(body=head))
 

@@ -247,6 +247,7 @@ class RebuildingSpanCaptureProvider(ApiTracerProvider):
         instrumenting_library_version: str | None = None,
         schema_url: str | None = None,
         attributes: Any = None,
+        **_kwargs: Any,
     ) -> Tracer:
         if self._sdk_provider is None:
             self._sdk_provider = TracerProvider(shutdown_on_exit=False)
@@ -295,6 +296,7 @@ class RebuildingMetricCaptureProvider(ApiMeterProvider):
         version: str | None = None,
         schema_url: str | None = None,
         attributes: Any = None,
+        **_kwargs: Any,
     ) -> Meter:
         if self._sdk_provider is None:
             reader = PeriodicExportingMetricReader(

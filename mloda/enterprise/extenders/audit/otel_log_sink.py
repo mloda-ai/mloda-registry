@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import importlib
 import json
 import logging
 import threading
@@ -47,8 +48,9 @@ _FEATURE_NAMES_ATTRIBUTE = "mloda.feature.names"
 
 _NO_SDK_MESSAGE = (
     "OtelLogAuditSink found no OpenTelemetry SDK logger provider; audit log records are not exported. "
-    "Install an SDK LoggerProvider with an exporter via opentelemetry._logs.set_logger_provider "
-    "(under MULTIPROCESSING, in each worker via child_bootstrap)."
+    "Install an SDK LoggerProvider with an exporter via "
+    "opentelemetry.logs.set_logger_provider (opentelemetry._logs before 1.46), "
+    "under MULTIPROCESSING in each worker via child_bootstrap."
 )
 
 _no_sdk_warned = False
@@ -106,16 +108,22 @@ def _correlation_context(record: Mapping[str, Any]) -> Any:
     return set_span_in_context(NonRecordingSpan(span_context))
 
 
-def _logger_provider() -> Any:
-    from opentelemetry._logs import get_logger_provider
+def _logs_api() -> Any:
+    try:
+        return importlib.import_module("opentelemetry.logs")
+    except ImportError:
+        # opentelemetry-api before 1.46 only has the private module.
+        return importlib.import_module("opentelemetry._logs")
 
-    return get_logger_provider()
+
+def _logger_provider() -> Any:
+    return _logs_api().get_logger_provider()
 
 
 def _warn_once_without_sdk(provider: object) -> None:
     global _no_sdk_warned
-    # The API defaults (proxy and no-op providers) live in opentelemetry._logs; an SDK provider does not.
-    if not type(provider).__module__.startswith("opentelemetry._logs"):
+    # The API defaults (proxy and no-op providers) live under opentelemetry.logs; SDK providers under opentelemetry.sdk.
+    if not type(provider).__module__.startswith(("opentelemetry.logs", "opentelemetry._logs")):
         return
     with _no_sdk_lock:
         if _no_sdk_warned:
@@ -132,7 +140,7 @@ class OtelLogAuditSink:
 
     def __init__(self, user_hash_key: bytes | None = None) -> None:
         try:
-            import opentelemetry._logs  # noqa: F401
+            _logs_api()
         except ImportError as exc:
             raise ImportError(
                 "OtelLogAuditSink needs the 'opentelemetry-api' package: pip install mloda-enterprise[otel]"
@@ -146,18 +154,17 @@ class OtelLogAuditSink:
 
     def write(self, record: Mapping[str, Any]) -> None:
         try:
-            from opentelemetry._logs import LogRecord, SeverityNumber, get_logger_provider
-
-            provider = get_logger_provider()
+            api = _logs_api()
+            provider = api.get_logger_provider()
             _warn_once_without_sdk(provider)
             event_time = record.get("event_time")
             deny = record.get("decision") == "deny"
             context = _correlation_context(record)
             provider.get_logger(_LOGGER_NAME).emit(
-                LogRecord(
+                api.LogRecord(
                     **({} if context is None else {"context": context}),
                     timestamp=None if event_time is None else _epoch_ns(event_time),
-                    severity_number=SeverityNumber.WARN if deny else SeverityNumber.INFO,
+                    severity_number=api.SeverityNumber.WARN if deny else api.SeverityNumber.INFO,
                     severity_text="WARN" if deny else "INFO",
                     body=record.get("decision"),
                     attributes=_attributes(record, self._user_hash_key),

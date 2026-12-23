@@ -6,11 +6,14 @@ import calendar
 import hashlib
 import hmac
 import importlib
+import importlib.util
 import io
 import json
 import logging
 import pickle  # nosec
 import re
+import sys
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, suppress
 from pathlib import Path
@@ -22,22 +25,44 @@ import pytest
 
 pytest.importorskip("opentelemetry.sdk")
 
+# The oracle for the logs API module, independent of production: opentelemetry.logs from 1.46, else the private one.
+_LOGS_API = (
+    "opentelemetry.logs" if importlib.util.find_spec("opentelemetry.logs") is not None else "opentelemetry._logs"
+)
+
 from mloda.steward import ExtenderHook, verified_context
-from opentelemetry import _logs
-from opentelemetry._logs import NoOpLoggerProvider, SeverityNumber
-from opentelemetry.sdk._logs import Logger as SdkLogger
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
+
+_logs_module = importlib.import_module(_LOGS_API)
+NoOpLoggerProvider = _logs_module.NoOpLoggerProvider
+NoOpLogger = _logs_module.NoOpLogger
+SeverityNumber = _logs_module.SeverityNumber
 
 try:
-    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
-except ImportError:  # SDKs that predate the rename only ship InMemoryLogExporter
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter as InMemoryLogRecordExporter
+    from opentelemetry.sdk.logs import Logger as SdkLogger
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.logs.export import (
+        ConsoleLogRecordExporter,
+        InMemoryLogRecordExporter,
+        SimpleLogRecordProcessor,
+    )
+except ImportError:  # SDKs that predate opentelemetry.sdk.logs only ship the private opentelemetry.sdk._logs
+    from opentelemetry.sdk._logs import Logger as SdkLogger  # type: ignore[no-redef, unused-ignore]
+    from opentelemetry.sdk._logs import LoggerProvider  # type: ignore[no-redef, unused-ignore]
+    from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor  # type: ignore[no-redef, unused-ignore]
 
-try:
-    from opentelemetry.sdk._logs.export import ConsoleLogRecordExporter
-except ImportError:  # SDKs that predate the rename only ship ConsoleLogExporter
-    from opentelemetry.sdk._logs.export import ConsoleLogExporter as ConsoleLogRecordExporter
+    try:
+        from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter  # type: ignore[no-redef, unused-ignore]
+    except ImportError:  # SDKs that predate the rename only ship InMemoryLogExporter
+        from opentelemetry.sdk._logs.export import (  # type: ignore[attr-defined, no-redef, unused-ignore]
+            InMemoryLogExporter as InMemoryLogRecordExporter,
+        )
+
+    try:
+        from opentelemetry.sdk._logs.export import ConsoleLogRecordExporter  # type: ignore[no-redef, unused-ignore]
+    except ImportError:  # SDKs that predate the rename only ship ConsoleLogExporter
+        from opentelemetry.sdk._logs.export import (  # type: ignore[attr-defined, no-redef, unused-ignore]
+            ConsoleLogExporter as ConsoleLogRecordExporter,
+        )
 
 import mloda.enterprise.extenders.audit as audit_package
 from mloda.community.extenders.shared.teardown import CLOSE_TIMEOUT
@@ -64,7 +89,7 @@ from mloda.testing.extenders.hook_context import make_hook_context
 from mloda.testing.extenders.runners import expected_value_int, run_value_int
 from mloda.testing.import_isolation import block_root, evict_package
 
-_GET_LOGGER_PROVIDER = "opentelemetry._logs.get_logger_provider"
+_GET_LOGGER_PROVIDER = f"{_LOGS_API}.get_logger_provider"
 
 _SCOPE_NAME = "mloda_enterprise_audit"
 
@@ -319,10 +344,20 @@ def _audit_package_without_opentelemetry(monkeypatch: pytest.MonkeyPatch) -> Mod
     return importlib.import_module("mloda.enterprise.extenders.audit")
 
 
+class _PreOtel146ApiProvider:
+    """What an API default provider looked like before 1.46: defined under opentelemetry._logs."""
+
+    __module__ = "opentelemetry._logs._internal"
+
+    def get_logger(self, *args: Any, **kwargs: Any) -> Any:
+        return NoOpLogger("pre-1.46")
+
+
 _NO_SDK_PROVIDERS = [
     pytest.param(NoOpLoggerProvider, id="noop"),
     # What the API hands out when nothing was configured: a proxy, not a NoOpLoggerProvider.
-    pytest.param(_logs.get_logger_provider, id="api_default"),
+    pytest.param(_logs_module.get_logger_provider, id="api_default"),
+    pytest.param(_PreOtel146ApiProvider, id="pre_1_46_api"),
 ]
 
 
@@ -395,13 +430,47 @@ class TestOtelLogAuditSinkProvider:
     def test_write_never_sets_a_global_logger_provider(self, make_provider: Callable[[], Any]) -> None:
         with (
             patch(_GET_LOGGER_PROVIDER, return_value=make_provider()),
-            patch("opentelemetry._logs.set_logger_provider") as public_setter,
-            patch("opentelemetry._logs._internal.set_logger_provider") as internal_setter,
+            patch(f"{_LOGS_API}.set_logger_provider") as public_setter,
+            patch(f"{_LOGS_API}._internal.set_logger_provider") as internal_setter,
         ):
             OtelLogAuditSink().write(_audit_record(tenant_id="tenant-1"))
 
         public_setter.assert_not_called()
         internal_setter.assert_not_called()
+
+    @pytest.mark.skipif(importlib.util.find_spec("opentelemetry.logs") is None, reason="needs opentelemetry.logs")
+    def test_the_sink_never_imports_the_deprecated_logs_shim(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """On 1.46 importing the shim warns, which breaks users who run with warnings as errors."""
+        import opentelemetry
+
+        monkeypatch.delitem(sys.modules, "opentelemetry._logs", raising=False)
+        monkeypatch.delattr(opentelemetry, "_logs", raising=False)
+        provider, _ = make_log_capture()
+
+        with patch(_GET_LOGGER_PROVIDER, return_value=provider):
+            sink = OtelLogAuditSink()
+            sink.write(_audit_record(tenant_id="tenant-1"))
+            sink.flush()
+
+        assert "opentelemetry._logs" not in sys.modules
+
+    def test_without_opentelemetry_logs_the_sink_falls_back_to_the_private_module(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """opentelemetry-api before 1.46 has only opentelemetry._logs."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            try:
+                importlib.import_module("opentelemetry._logs")
+            except ImportError:
+                pytest.skip("needs opentelemetry._logs")
+        monkeypatch.setitem(sys.modules, "opentelemetry.logs", None)
+        provider, exporter = make_log_capture()
+
+        with patch("opentelemetry._logs.get_logger_provider", return_value=provider):
+            OtelLogAuditSink().write(_audit_record(tenant_id="tenant-1"))
+
+        _single_log(exporter)
 
 
 class TestOtelLogAuditSinkMapping:
