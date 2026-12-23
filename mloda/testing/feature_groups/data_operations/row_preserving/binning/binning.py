@@ -429,7 +429,7 @@ class BinningTestBase(
 
     @classmethod
     def detects_non_numeric_source(cls) -> set[str]:
-        """Non-numeric source types the backend can ingest and reject (SQLite: no booleans, no decimals)."""
+        """Non-numeric source types the backend can ingest and reject."""
         return {"string", "boolean", "decimal"}
 
     @pytest.mark.parametrize("op", ["bin", "qbin"])

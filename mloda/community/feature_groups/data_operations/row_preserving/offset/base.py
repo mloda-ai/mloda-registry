@@ -257,6 +257,7 @@ class OffsetFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operatio
         features: FeatureSet,
         *,
         compute_offset: Callable[[Any, str, str, list[str], str, str], Any],
+        unsupported_source: Callable[[Any, str], object | None] | None = None,
     ) -> Any:
         """Shared loop: extract params from each feature, delegate to compute_offset."""
         table = data
@@ -276,6 +277,13 @@ class OffsetFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operatio
             # Any: matching requires order_by, but a direct call still passes an absent one through.
             order_by: Any = option_value(feature.options, cls.ORDER_BY, column_ref_value)
             assert_key_columns_present(data, partition_by, order_by)
+
+            if unsupported_source is not None and offset_type.startswith(("diff_", "pct_change_")):
+                descriptor = unsupported_source(data, source_col)
+                if descriptor is not None:
+                    raise ValueError(
+                        f"Source column {source_col!r} must be numeric for {offset_type}; got {descriptor}."
+                    )
 
             table = compute_offset(table, feature_name, source_col, partition_by, order_by, offset_type)
 

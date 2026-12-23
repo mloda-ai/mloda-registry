@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from typing import Any
 
+import pyarrow as pa
+
 from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     column_affinities,
     first_storage_class_outside,
+    hinted_types,
 )
 
 _NUMERIC_STORAGE_CLASSES: frozenset[str] = frozenset({"integer", "real"})
@@ -23,19 +26,15 @@ def sqlite_non_numeric_descriptor(data: Any, source_col: str) -> str | None:
     column is absent (presence is validated separately by the caller).
     A computed column (empty declared type) is probed by storage class instead.
 
-    Caveat: ``SqliteRelation.from_arrow`` maps arrow booleans to SQLite
-    ``INTEGER`` affinity (see ``mloda_plugins`` ``_arrow_type_to_sqlite``), and this
-    check ignores the relation's type hint, so a boolean source column passes as an
-    integer one (offset checks the hint itself). The shared boolean-source tests
-    (binning's too) are therefore skipped for SQLite (``detects_non_numeric_source``
-    override); the 0/1 result is instead pinned by
-    ``test_boolean_source_column_computed_when_undetected`` (binning:
-    ``test_boolean_source_binned_when_undetected``) and documented in
-    ``docs/guides/data-operation-patterns/known-divergences.md``.
+    Booleans have INTEGER affinity, so they are read from the type hint; a bool computed in SQL without
+    a hint still passes as an integer.
     """
     affinity = column_affinities(data).get(source_col)
     if affinity is None:
         return None
+    hint = hinted_types(data).get(source_col)
+    if hint is not None and pa.types.is_boolean(hint):
+        return "SQLite type hint 'bool'"
     if affinity == "":
         offender = first_storage_class_outside(data, source_col, _NUMERIC_STORAGE_CLASSES)
         return None if offender is None else f"SQLite storage class {offender!r}"

@@ -15,6 +15,7 @@ from mloda.user.sqlite import SqliteFramework
 from mloda.community.feature_groups.data_operations.aggregation.base import AggregationFeatureGroup
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import ResampleFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import OffsetFeatureGroup
+from mloda.community.feature_groups.data_operations.row_preserving.rank.base import RankFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
     ScalarAggregateFeatureGroup,
 )
@@ -137,7 +138,7 @@ class TestSqliteComputedColumnChains:
         try:
             options = Options(context=context, cascade_context_keys=frozenset(context))
             plugin_collector = enabled_with_implementations(
-                {SqliteDataOpsTestDataCreator, OffsetFeatureGroup, ScalarArithmeticFeatureGroup}
+                {SqliteDataOpsTestDataCreator, OffsetFeatureGroup, RankFeatureGroup, ScalarArithmeticFeatureGroup}
             )
             results = mloda.run_all(
                 [Feature(name, options=options)],
@@ -157,6 +158,11 @@ class TestSqliteComputedColumnChains:
     def test_add_constant_over_all_null_lag(self) -> None:
         values = self._run("value_int__lag_100_offset__add_constant", self._CONTEXT)
         assert values == [None] * 12
+
+    def test_add_constant_over_bool_rank_rejected(self) -> None:
+        """A computed bool that keeps its type hint is rejected, naming the column."""
+        with pytest.raises(ValueError, match="'value_int__top_2_ranked' must be numeric"):
+            self._run("value_int__top_2_ranked__add_constant", self._CONTEXT)
 
 
 class TestReducingNextToRowPreserving:

@@ -21,6 +21,10 @@ from mloda.community.feature_groups.data_operations.row_preserving.offset.base i
 )
 
 
+def _bool_descriptor(data: dict[str, list[Any]], source_col: str) -> str | None:
+    return "bool" if any(isinstance(v, bool) for v in data[source_col]) else None
+
+
 class PythonDictOffset(Implementation[OffsetFeatureGroup]):
     feature_group = OffsetFeatureGroup
     compute_framework = PythonDictFramework
@@ -29,7 +33,7 @@ class PythonDictOffset(Implementation[OffsetFeatureGroup]):
     def calculate(
         cls, group: type[OffsetFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
-        return group.offset(data, features, compute_offset=cls._compute_offset)
+        return group.offset(data, features, compute_offset=cls._compute_offset, unsupported_source=_bool_descriptor)
 
     @classmethod
     def _compute_offset(

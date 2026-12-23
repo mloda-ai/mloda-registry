@@ -15,6 +15,11 @@ from mloda.community.feature_groups.data_operations.row_preserving.offset.base i
 )
 
 
+def _bool_descriptor(data: pl.LazyFrame, source_col: str) -> pl.DataType | None:
+    dtype = data.collect_schema()[source_col]
+    return dtype if dtype == pl.Boolean else None
+
+
 class PolarsLazyOffset(Implementation[OffsetFeatureGroup]):
     feature_group = OffsetFeatureGroup
     compute_framework = PolarsLazyDataFrame
@@ -23,7 +28,7 @@ class PolarsLazyOffset(Implementation[OffsetFeatureGroup]):
     def calculate(
         cls, group: type[OffsetFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
-        return group.offset(data, features, compute_offset=cls._compute_offset)
+        return group.offset(data, features, compute_offset=cls._compute_offset, unsupported_source=_bool_descriptor)
 
     @classmethod
     def _compute_offset(

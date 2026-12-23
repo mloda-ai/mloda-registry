@@ -107,6 +107,13 @@ def _compute_offset(
     return table.append_column(feature_name, pa.array(result_values, type=declared))
 
 
+def _bool_descriptor(table: pa.Table, source_col: str) -> pa.DataType | None:
+    import pyarrow as pa
+
+    source_type = table.schema.field(source_col).type
+    return source_type if pa.types.is_boolean(source_type) else None
+
+
 def reference_offset(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:
     """Run the group's offset loop with the PyArrow-backed reference compute."""
-    return group.offset(table, features, compute_offset=_compute_offset)
+    return group.offset(table, features, compute_offset=_compute_offset, unsupported_source=_bool_descriptor)

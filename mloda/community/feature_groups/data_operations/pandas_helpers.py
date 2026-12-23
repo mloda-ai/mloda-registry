@@ -138,12 +138,19 @@ def coerce_count_dtype(data: Any, feature_name: str, agg_type: str) -> None:
         data[feature_name] = data[feature_name].astype("int64")
 
 
+def is_object_bool(column: Any) -> bool:
+    """A bool column with a None is object."""
+    return bool(
+        pd.api.types.is_object_dtype(column.dtype) and pd.api.types.infer_dtype(column, skipna=True) == "boolean"
+    )
+
+
 def sum_source(series: Any) -> Any:
     """Widen *series* to the reference sum dtype (int64, uint64 or float64, nullable kept); others unchanged."""
     dtype = series.dtype
     nullable = isinstance(dtype, pd.api.extensions.ExtensionDtype)
-    if pd.api.types.is_object_dtype(dtype) and pd.api.types.infer_dtype(series, skipna=True) == "boolean":
-        return series.astype("UInt64")  # a bool column with a None is object
+    if is_object_bool(series):
+        return series.astype("UInt64")
     if pd.api.types.is_bool_dtype(dtype) or pd.api.types.is_unsigned_integer_dtype(dtype):
         return series.astype("UInt64" if nullable else "uint64")
     if pd.api.types.is_integer_dtype(dtype):

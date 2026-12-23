@@ -433,6 +433,28 @@ class OffsetTestBase(
         ref = self.reference_calculate(arrow_table_of(table), fs)
         assert [_as_timedelta(v) for v in extract_column(ref, "v__diff_1_offset")] == expected
 
+    @pytest.mark.parametrize(
+        "values",
+        [pytest.param([True, False], id="without_null"), pytest.param([True, None, False], id="with_null")],
+    )
+    @pytest.mark.parametrize("op", ["diff_1", "pct_change_1"])
+    def test_bool_source_rejected_for_diff_and_pct_change(self, op: str, values: list[bool | None]) -> None:
+        """A bool source raises ValueError naming the column, on the backend and on the reference."""
+        self._skip_if_unsupported(op.rsplit("_", 1)[0])
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * len(values)),
+                "k": (DataType.INT64, list(range(len(values)))),
+                "v": (DataType.BOOLEAN, values),
+            }
+        )
+        data = self.create_test_data(table)
+        fs = make_feature_set(f"v__{op}_offset", ["region"], "k")
+        with pytest.raises(ValueError, match="'v' must be numeric"):
+            calculate_with(self.implementation_class(), data, fs)
+        with pytest.raises(ValueError, match="'v' must be numeric"):
+            self.reference_calculate(arrow_table_of(table), fs)
+
     def test_null_policy_edge_null(self) -> None:
         """NullPolicy.EDGE_NULL: lag at start of partition produces null."""
         fs = make_feature_set("value_int__lag_1_offset", ["region"], "value_int")

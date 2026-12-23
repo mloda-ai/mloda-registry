@@ -80,8 +80,8 @@ Offset types:
 |---|---|
 | `lag_N` | Value from N rows earlier (NULL for first N rows per partition) |
 | `lead_N` | Value from N rows later |
-| `diff_N` | `value - lag_N(value)`; integer source gives int64, float gives float64, timestamp gives a duration, other types raise; a uint64 source is subtracted exactly (pandas rejects values of 2**63 or more); SQLite rejects a timestamp or bool source (no duration type for a timestamp); a timestamp diff on DuckDB is an INTERVAL |
-| `pct_change_N` | `(value - lag_N(value)) / lag_N(value)`; SQLite rejects a non-numeric source, bool included |
+| `diff_N` | `value - lag_N(value)`; integer source gives int64, float gives float64, timestamp gives a duration, other types raise (bool on every backend, except an all-null bool column on pandas and PythonDict, which has no type to read and gives nulls); a uint64 source is subtracted exactly (pandas rejects values of 2**63 or more); SQLite rejects a timestamp source (no duration type); a timestamp diff on DuckDB is an INTERVAL, and DuckDB rejects `TIMESTAMP_NS` with sub-microsecond digits and `TIMESTAMPTZ_NS` |
+| `pct_change_N` | `(value - lag_N(value)) / lag_N(value)`; a bool source raises as for `diff_N`; SQLite also rejects any other non-numeric source |
 | `first_value` | First value in the partition by `order_by` |
 | `last_value` | Last value in the partition by `order_by` |
 

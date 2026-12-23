@@ -25,14 +25,11 @@ class TestSqlitePointArithmetic(SqliteTestMixin, PointArithmeticTestBase):
     def keeps_zero_sign(cls) -> bool:
         return False
 
-    @classmethod
-    def detects_non_numeric_source(cls) -> set[str]:
-        # SqliteRelation.from_arrow stores boolean columns with SQLite INTEGER
-        # affinity (see mloda_plugins ``_arrow_type_to_sqlite``), so a boolean
-        # source column is indistinguishable from int64 at the relation level.
-        # We can still reject TEXT-affinity (string) columns.
-        return {"string"}
-
 
 class TestSqlitePointArithmeticComputedInput(SqliteComputedColumnTestMixin, TestSqlitePointArithmetic):
     """Runs the PointArithmetic suite on computed (empty declared type) input columns."""
+
+    @classmethod
+    def detects_non_numeric_source(cls) -> set[str]:
+        # A computed column has no type hint, so a bool looks like an integer.
+        return {"string"}
