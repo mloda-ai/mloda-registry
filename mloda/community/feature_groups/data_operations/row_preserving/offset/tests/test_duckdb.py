@@ -51,17 +51,17 @@ class TestDuckdbOffset(DuckdbTestMixin, OffsetTestBase):
             calculate_with(self.implementation_class(), data, fs)
 
     def test_diff_over_whole_microsecond_nanosecond_source_is_exact(self) -> None:
-        """diff over a whole-microsecond TIMESTAMP_NS source gives the exact gap."""
         data = self._ns_source(1_500_000, None)
         fs = make_feature_set("v__diff_1_offset", ["region"], "k")
         result = calculate_with(self.implementation_class(), data, fs)
 
         assert self.extract_column(result, "v__diff_1_offset") == [None, pa.MonthDayNano([0, 0, 1_500_000])]
 
-    def test_lag_over_sub_microsecond_nanosecond_source_runs(self) -> None:
-        """Only diff is gated: lag still takes a sub-microsecond source."""
+    def test_lead_over_sub_microsecond_nanosecond_source_keeps_nanoseconds(self) -> None:
+        """Only diff is gated: lead still takes a sub-microsecond source, without rounding it."""
         data = self._ns_source(1_500, None)
-        fs = make_feature_set("v__lag_1_offset", ["region"], "k")
+        fs = make_feature_set("v__lead_1_offset", ["region"], "k")
         result = calculate_with(self.implementation_class(), data, fs)
 
-        assert self.get_row_count(result) == 2
+        column = result.to_arrow_table().column("v__lead_1_offset")
+        assert column.cast(pa.int64()).to_pylist() == [_BASE_NS + 1_500, None]

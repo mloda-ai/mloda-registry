@@ -124,11 +124,7 @@ class PointArithmeticTestBase(
 
     @classmethod
     def detects_non_numeric_source(cls) -> set[str]:
-        """Types of non-numeric source columns the backend can reject.
-
-        Default is ``{"string", "boolean"}``. A backend overrides it when it cannot
-        tell a type apart (SQLite: a bool computed in SQL, without a type hint).
-        """
+        """Non-numeric source types the backend can reject; override to drop those it cannot tell apart."""
         return {"string", "boolean"}
 
     @classmethod
