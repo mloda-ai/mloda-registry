@@ -19,6 +19,7 @@ from mloda.provider import ComputeFramework, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, quote_ident
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    assert_whole_microseconds,
     cast_to_column_type,
     column_types,
     floor_expr,
@@ -81,11 +82,12 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
         time_type = types[time_column].upper().strip('"')
         if time_type == "NULL":
             raise ResampleFeatureGroup.time_column_error(time_column, "null")
-        if time_type in ("TIMESTAMP_NS", "TIMESTAMPTZ_NS"):
+        if time_type == "TIMESTAMPTZ_NS":
             raise ValueError(
                 f"Resample time_column {time_column!r} has type {time_type}, which DuckDB rounds to microseconds "
                 "before flooring; cast it to microseconds first."
             )
+        assert_whole_microseconds(data, time_column, "Resample time_column")
         for spec in aggs:
             if spec.agg in ("min", "max") and types[spec.source_col].upper() == "INTERVAL":
                 raise ResampleFeatureGroup.duration_min_max_error(spec.agg, spec.source_col, "DuckDB")

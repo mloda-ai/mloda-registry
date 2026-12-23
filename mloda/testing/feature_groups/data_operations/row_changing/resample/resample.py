@@ -393,7 +393,12 @@ class ResampleTestBase(
 
     @classmethod
     def rejects_nanosecond_time_column(cls, tz: str | None) -> bool:
-        """True when a nanosecond time column (naive or in ``tz``) raises a ValueError naming the column and the type."""
+        """True when a nanosecond time column (naive or in ``tz``) is rejected by type, naming the column and the type."""
+        return False
+
+    @classmethod
+    def rejects_sub_microsecond_time_column(cls) -> bool:
+        """True when a nanosecond time column with sub-microsecond digits raises a ValueError naming the column."""
         return False
 
     # -- OutputContractTestMixin configuration ----------------------------------
@@ -901,15 +906,21 @@ class ResampleTestBase(
         assert self.extract_column(result, "ts") == [None]
         assert self.extract_column(result, feature_name) == [6]
 
+    @pytest.mark.parametrize("tick_ns", [1, 1000], ids=["sub_microsecond", "whole_microsecond"])
     @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
-    def test_nanosecond_time_column(self, tz: str | None) -> None:
-        """A ns time column floors exactly (1 ns before the hour stays in the earlier bucket), or is rejected."""
+    def test_nanosecond_time_column(self, tz: str | None, tick_ns: int) -> None:
+        """A ns time column floors exactly (one tick before the hour stays in the earlier bucket), or is rejected."""
         pa = pytest.importorskip("pyarrow")
+        if tick_ns == 1 and not self.holds_sub_microsecond_timestamps(tz):
+            pytest.skip("framework cannot hold a sub-microsecond timestamp")
         base_ns = 1_672_567_200 * 1_000_000_000  # 2023-01-01 10:00:00 UTC
         hour_ns = 3_600_000_000_000
-        last = hour_ns - 1 if self.holds_sub_microsecond_timestamps(tz) else hour_ns - 1000  # 10:59:59.999999(999)
+        last = hour_ns - tick_ns  # 10:59:59.999999(999)
         typed = TypedTestData(
-            {"ts": (DataType.INT64, [base_ns, base_ns + last, base_ns + hour_ns]), "v": (DataType.INT64, [1, 2, 3])}
+            {
+                "ts": (DataType.INT64, [base_ns, base_ns + last, base_ns + hour_ns, None]),
+                "v": (DataType.INT64, [1, 2, 3, 4]),
+            }
         )
         data = self.create_test_data(typed, arrow_types={"ts": pa.timestamp("ns", tz=tz)})
         feature_name = "v__resample_1_hour_count"
@@ -920,10 +931,18 @@ class ResampleTestBase(
             assert re.search(r"(?i)timestamp(tz)?_ns", str(exc_info.value))
             assert re.search(r"(?i)microsecond", str(exc_info.value))
             return
+        if tick_ns == 1 and self.rejects_sub_microsecond_time_column():
+            with pytest.raises(ValueError, match=r"(?is)'ts'.*sub-microsecond"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
         zone = timezone.utc if tz else None
         result = calculate_with(self.implementation_class(), data, fs)
         actual = self._build_resample_map(result, feature_name, "ts", [])
-        expected = {(datetime(2023, 1, 1, 10, tzinfo=zone),): 2, (datetime(2023, 1, 1, 11, tzinfo=zone),): 1}
+        expected = {
+            (datetime(2023, 1, 1, 10, tzinfo=zone),): 2,
+            (datetime(2023, 1, 1, 11, tzinfo=zone),): 1,
+            (None,): 1,
+        }
         self._assert_map_equals(actual, expected)
 
     @pytest.mark.parametrize(

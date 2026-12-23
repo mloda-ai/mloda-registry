@@ -38,8 +38,12 @@ class TestDuckdbResample(DuckdbTestMixin, ResampleTestBase):
 
     @classmethod
     def rejects_nanosecond_time_column(cls, tz: str | None) -> bool:
-        # DuckDB 1.x stores an aware ns column as microseconds.
-        return not (tz is not None and duckdb_below_2())
+        # Only TIMESTAMPTZ_NS; DuckDB 1.x stores an aware ns column as microseconds.
+        return tz is not None and not duckdb_below_2()
+
+    @classmethod
+    def rejects_sub_microsecond_time_column(cls) -> bool:
+        return True
 
     @classmethod
     def pinned_divergences(cls) -> Mapping[str, Mapping[str, list[Any]]]:
