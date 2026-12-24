@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import statistics
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -12,12 +12,14 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from mloda.community.feature_groups.data_operations.python_dict_helpers import (
+    gap,
     group_key_value,
     instant_key,
     is_nan,
     is_null_like,
     mode,
     nulls_last_sort_key,
+    order_ns,
     order_values_equal,
     partition_sort_key,
     reduce_agg,
@@ -384,6 +386,8 @@ def _ny(hour_utc: int, minute: int) -> datetime:
 # one wall clock (01:20) at 05:20Z (EDT) and 06:20Z (EST); 01:50 EDT (05:50Z) sorts before 01:10 EST (06:10Z)
 _EDT_120, _EST_120 = _ny(5, 20), _ny(6, 20)
 _EDT_150, _EST_110 = _ny(5, 50), _ny(6, 10)
+_FAR = datetime(3000, 1, 1, tzinfo=ZoneInfo("America/New_York"))
+_FAR_GAP = timedelta(days=365060, seconds=46800)  # from 2000-07-01 12:00 New York
 
 
 class TestInstantValues:
@@ -431,3 +435,66 @@ class TestInstantValues:
     def test_nat_equals_nat(self, equal: Any) -> None:
         pd = pytest.importorskip("pandas")
         assert equal(pd.NaT, pd.NaT) is True
+
+    @pytest.mark.parametrize(
+        ("cur", "prev", "expected"),
+        [
+            pytest.param(
+                "2024-11-03 06:20:00.000001002",
+                "2024-11-03 05:20:00.000000001",
+                3_600_000_001_001,
+                id="timestamp-timestamp",
+            ),
+            pytest.param("2024-11-03 06:20:00", _EDT_120, timedelta(hours=1), id="timestamp-datetime"),
+            pytest.param(_EST_120, "2024-11-03 05:20:00", timedelta(hours=1), id="datetime-timestamp"),
+            # 3000-01-01 is beyond the ns range; the Timestamp is 2000-07-01 12:00 New York
+            pytest.param(_FAR, "2000-07-01 16:00:00", _FAR_GAP, id="far_datetime-timestamp"),
+            pytest.param("2000-07-01 16:00:00", _FAR, -_FAR_GAP, id="timestamp-far_datetime"),
+        ],
+    )
+    def test_gap_across_the_fall_back_is_exact_elapsed_time(
+        self, cur: Any, prev: Any, expected: timedelta | int
+    ) -> None:
+        pd = pytest.importorskip("pandas")
+        # a string is a UTC instant held as a New York Timestamp in ns unit
+        cur, prev = (
+            pd.Timestamp(v, tz="UTC").tz_convert("America/New_York").as_unit("ns") if isinstance(v, str) else v
+            for v in (cur, prev)
+        )
+        if isinstance(expected, int):  # nanoseconds, which a stdlib timedelta cannot hold
+            expected = pd.Timedelta(expected, unit="ns")
+        assert gap(cur, prev) == expected
+
+    @pytest.mark.parametrize("timestamp_first", [True, False], ids=["timestamp-datetime", "datetime-timestamp"])
+    def test_gap_of_a_sub_microsecond_timestamp_and_a_datetime_raises(self, timestamp_first: bool) -> None:
+        pd = pytest.importorskip("pandas")
+        ts = pd.Timestamp("2024-11-03 06:20:00.000000007", tz="UTC").tz_convert("America/New_York")
+        cur, prev = (ts, _EDT_120) if timestamp_first else (_EDT_120, ts)
+        with pytest.raises(ValueError, match="sub-microsecond"):
+            gap(cur, prev)
+
+    def test_gap_beyond_the_nanosecond_range_raises(self) -> None:
+        pd = pytest.importorskip("pandas")
+        early = pd.Timestamp("1700-01-01", tz="UTC").as_unit("ns")
+        late = pd.Timestamp("2200-01-01", tz="UTC").as_unit("ns")
+        with pytest.raises(ValueError):
+            gap(late, early)
+
+    def test_gap_of_nat_and_an_aware_timestamp_is_nat(self) -> None:
+        pd = pytest.importorskip("pandas")
+        aware = pd.Timestamp("2024-11-03 05:20:00", tz="UTC")
+        assert gap(pd.NaT, aware) is pd.NaT
+        assert gap(aware, pd.NaT) is pd.NaT
+
+    @pytest.mark.parametrize("nanos", [-(2**63) + 1, 2**63 - 1], ids=["low", "high"])
+    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    def test_order_ns_is_exact_at_the_ends_of_the_nanosecond_range(self, tz: str | None, nanos: int) -> None:
+        pd = pytest.importorskip("pandas")
+        assert order_ns(pd.Timestamp(nanos, tz=tz)) == nanos
+
+    def test_order_ns_keeps_the_fold_of_a_named_zone(self) -> None:
+        pd = pytest.importorskip("pandas")
+        # 06:20Z plus 1 ns: the second 01:20 in New York
+        ts = pd.Timestamp(_EST_120).as_unit("ns") + pd.Timedelta(1, unit="ns")
+        assert ts.fold == 1
+        assert order_ns(ts) == ts.value

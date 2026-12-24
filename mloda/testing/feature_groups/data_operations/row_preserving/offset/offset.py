@@ -46,6 +46,7 @@ from mloda.testing.feature_groups.data_operations.row_preserving.offset.pinning_
     OFFSET_PINNING,
 )
 from mloda.testing.feature_groups.data_operations.tie_layouts import TIE_LONG, TIE_SMALL
+from mloda.testing.import_isolation import require_pyarrow
 from mloda.testing.typed_data import TypedTestData
 
 if TYPE_CHECKING:
@@ -107,6 +108,13 @@ def _as_timedelta(value: Any) -> timedelta | None:
     return value
 
 
+def _as_nanoseconds(values: list[Any]) -> list[int | None]:
+    """Durations as integer nanoseconds; needs pandas."""
+    import pandas as pd
+
+    return [None if pd.isna(v) else pd.Timedelta(v).value for v in values]
+
+
 class OffsetTestBase(
     PinnedRowTestMixin,
     IntegerOverflowTestMixin,
@@ -136,6 +144,15 @@ class OffsetTestBase(
     def rejects_timestamp_diff(cls) -> bool:
         """True when diff rejects a timestamp source with a ValueError."""
         return False
+
+    @classmethod
+    def rejects_sub_microsecond_diff(cls) -> bool:
+        """True when diff rejects a timestamp source with sub-microsecond digits with a ValueError."""
+        return False
+
+    def duration_ns(self, result: Any, column_name: str) -> list[int | None]:
+        """A duration column in integer nanoseconds; override where extraction truncates."""
+        return _as_nanoseconds(self.extract_column(result, column_name))
 
     @classmethod
     def integer_overflow_rows(cls) -> tuple[OverflowRow, ...]:
@@ -432,6 +449,40 @@ class OffsetTestBase(
         assert [_as_timedelta(v) for v in self.extract_column(result, "v__diff_1_offset")] == expected
         ref = self.reference_calculate(arrow_table_of(table), fs)
         assert [_as_timedelta(v) for v in extract_column(ref, "v__diff_1_offset")] == expected
+
+    @pytest.mark.parametrize("tz", [None, "UTC"], ids=["naive", "utc"])
+    def test_diff_over_nanosecond_source_matches_reference(self, tz: str | None) -> None:
+        """diff over a ns source with sub-microsecond gaps is exact to the nanosecond, or is rejected."""
+        self._skip_if_unsupported("diff")
+        require_pyarrow()
+        import pyarrow as pa
+
+        # Arrow needs pandas to read sub-microsecond values into Python; a rejecting framework never reads them.
+        if not self.rejects_sub_microsecond_diff():
+            pytest.importorskip("pandas")
+        if not self.holds_sub_microsecond_timestamps(tz):
+            pytest.skip("framework cannot hold a sub-microsecond timestamp")
+        base = 1_672_567_200_000_000_000  # 2023-01-01 10:00:00 UTC
+        table = TypedTestData(
+            {
+                "p": (DataType.STRING, ["a"] * 5),
+                "o": (DataType.INT64, [1, 2, 3, 4, 5]),
+                "v": (DataType.INT64, [base, base + 1_001, None, base + 2_003, base + 1_000]),
+            }
+        )
+        arrow_types = {"v": pa.timestamp("ns", tz=tz)}
+        data = self.create_test_data(table, arrow_types=arrow_types)
+        fs = make_feature_set("v__diff_1_offset", ["p"], "o")
+        if self.rejects_sub_microsecond_diff():
+            with pytest.raises(ValueError, match=r"(?is)'v'.*(sub-microsecond|TIMESTAMPTZ_NS)"):
+                calculate_with(self.implementation_class(), data, fs)
+            return
+
+        result = calculate_with(self.implementation_class(), data, fs)
+        expected = [None, 1_001, None, None, -1_003]
+        assert self.duration_ns(result, "v__diff_1_offset") == expected
+        ref = self.reference_calculate(arrow_table_of(table, arrow_types), fs)
+        assert _as_nanoseconds(extract_column(ref, "v__diff_1_offset")) == expected
 
     @pytest.mark.parametrize(
         "values",

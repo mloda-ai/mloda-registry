@@ -24,6 +24,10 @@ class TestDuckdbOffset(DuckdbTestMixin, OffsetTestBase):
     def implementation_class(cls) -> Any:
         return DuckdbOffset
 
+    @classmethod
+    def rejects_sub_microsecond_diff(cls) -> bool:
+        return True
+
     def _ns_source(self, gap_ns: int, tz: str | None) -> Any:
         table = TypedTestData(
             {
@@ -34,20 +38,13 @@ class TestDuckdbOffset(DuckdbTestMixin, OffsetTestBase):
         )
         return self.create_test_data(table, arrow_types={"v": pa.timestamp("ns", tz=tz)})
 
-    @pytest.mark.parametrize(
-        ("tz", "gap_ns", "match"),
-        [
-            pytest.param(None, 1_500, r"(?is)'v'.*sub-microsecond", id="naive_sub_microsecond"),
-            pytest.param("UTC", 1_500_000, r"(?s)'v'.*TIMESTAMPTZ_NS", id="tz_aware"),
-        ],
-    )
-    def test_diff_over_nanosecond_source_rejected(self, tz: str | None, gap_ns: int, match: str) -> None:
+    def test_diff_over_nanosecond_source_rejected(self) -> None:
         """diff rejects a ns source DuckDB cannot subtract exactly, naming the column."""
-        if not self.holds_sub_microsecond_timestamps(tz):
+        if not self.holds_sub_microsecond_timestamps("UTC"):
             pytest.skip("framework cannot hold an aware nanosecond column")
-        data = self._ns_source(gap_ns, tz)
+        data = self._ns_source(1_500_000, "UTC")
         fs = make_feature_set("v__diff_1_offset", ["region"], "k")
-        with pytest.raises(ValueError, match=match):
+        with pytest.raises(ValueError, match=r"(?s)'v'.*TIMESTAMPTZ_NS"):
             calculate_with(self.implementation_class(), data, fs)
 
     def test_diff_over_whole_microsecond_nanosecond_source_is_exact(self) -> None:

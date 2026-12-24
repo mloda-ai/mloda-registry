@@ -17,3 +17,8 @@ class TestPolarsLazyOffset(PolarsLazyTestMixin, OffsetTestBase):
     @classmethod
     def implementation_class(cls) -> Any:
         return PolarsLazyOffset
+
+    def duration_ns(self, result: Any, column_name: str) -> list[int | None]:
+        # to_list() truncates durations to microseconds.
+        values: list[int | None] = result.collect()[column_name].dt.total_nanoseconds().to_list()
+        return values

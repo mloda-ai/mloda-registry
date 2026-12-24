@@ -1154,6 +1154,7 @@ mitigation_location:
 regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_duckdb.py::TestDuckdbOffset::test_diff_over_timestamp_source_is_elapsed_time
 - mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_duckdb.py::TestDuckdbOffset::test_diff_over_nanosecond_source_rejected
+- mloda/community/feature_groups/data_operations/row_preserving/offset/tests/test_duckdb.py::TestDuckdbOffset::test_diff_over_nanosecond_source_matches_reference
 -->
 
 - **Operations**: `offset` (`diff_N`).
