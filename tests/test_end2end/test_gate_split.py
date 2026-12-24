@@ -78,6 +78,12 @@ def _declared_envs() -> dict[str, str]:
     return declared
 
 
+def _env_section(env: str) -> configparser.SectionProxy:
+    section = _declared_envs().get(env)
+    assert section is not None, f"tox.ini declares no {env} env"
+    return _tox()[section]
+
+
 def _gate_envs() -> list[str]:
     envs = sorted(env for env in _declared_envs() if _GATE_ENV.fullmatch(env))
     assert envs, "tox.ini declares no python3XX gate env"
@@ -321,9 +327,8 @@ def test_duckdb1_env_runs_every_gate_step() -> None:
 
 def test_duckdb1_env_installs_duckdb_1_and_asserts_the_major() -> None:
     """``commands_pre`` pins an exact duckdb 1.x, then asserts the installed major is 1."""
-    section = _declared_envs().get("duckdb1")
-    assert section is not None, "tox.ini declares no duckdb1 env"
-    pre = [line.strip() for line in _tox()[section]["commands_pre"].splitlines() if line.strip()]
+    section = _env_section("duckdb1")
+    pre = [line.strip() for line in section["commands_pre"].splitlines() if line.strip()]
     installs = [index for index, line in enumerate(pre) if re.search(r"duckdb==1\.\d+\.\d+", line)]
     checks = [index for index, line in enumerate(pre) if "duckdb.__version__.startswith('1.')" in line]
     assert installs and checks, f"duckdb1 commands_pre must pin 'duckdb==1.x.y' and assert the major, has {pre}"
@@ -340,9 +345,7 @@ def test_ci_has_a_duckdb1_job_outside_the_build_matrix() -> None:
 
 def test_no_pyarrow_env_syncs_without_pyarrow_and_fails_on_errors() -> None:
     """The no-pyarrow env installs the frozen workspace minus pyarrow and does not ignore errors."""
-    section = _declared_envs().get("no-pyarrow")
-    assert section is not None, "tox.ini declares no no-pyarrow env"
-    env = _tox()[section]
+    env = _env_section("no-pyarrow")
     flags = env.get("uv_sync_flags", "").split()
     for flag in ("--frozen", "--all-packages"):
         assert flag in flags, f"no-pyarrow uv_sync_flags must contain {flag}, has {flags}"
@@ -352,9 +355,8 @@ def test_no_pyarrow_env_syncs_without_pyarrow_and_fails_on_errors() -> None:
 
 def test_no_pyarrow_env_asserts_pyarrow_absent_then_runs_the_python_dict_suites() -> None:
     """The commands check pyarrow is missing, then run the test_python_dict.py and test_python_dict_*.py files."""
-    section = _declared_envs().get("no-pyarrow")
-    assert section is not None, "tox.ini declares no no-pyarrow env"
-    commands = [line.strip() for line in _tox()[section].get("commands", "").splitlines() if line.strip()]
+    section = _env_section("no-pyarrow")
+    commands = [line.strip() for line in section.get("commands", "").splitlines() if line.strip()]
     checks = [i for i, line in enumerate(commands) if "find_spec(" in line and "pyarrow" in line and "is None" in line]
     runs = [
         i
@@ -396,16 +398,10 @@ def _data_operations_pyarrow_floor() -> str:
     return ".".join(str(part) for part in min(floors))
 
 
-def _pyarrow14_section() -> configparser.SectionProxy:
-    section = _declared_envs().get("pyarrow14")
-    assert section is not None, "tox.ini declares no pyarrow14 env"
-    return _tox()[section]
-
-
 def _pyarrow14_deps() -> dict[str, str]:
     """``deps`` of the pyarrow14 env as ``name -> specifier text`` (``==1.2`` gives ``{"name": "==1.2"}``)."""
     deps: dict[str, str] = {}
-    for line in _pyarrow14_section().get("deps", "").splitlines():
+    for line in _env_section("pyarrow14").get("deps", "").splitlines():
         if line.strip():
             match = re.fullmatch(r"([A-Za-z0-9_.-]+)\s*(.*)", line.strip())
             assert match is not None, f"unparseable pyarrow14 dep {line!r}"
@@ -414,7 +410,7 @@ def _pyarrow14_deps() -> dict[str, str]:
 
 
 def _pyarrow14_commands_pre() -> list[str]:
-    return [line.strip() for line in _pyarrow14_section().get("commands_pre", "").splitlines() if line.strip()]
+    return [line.strip() for line in _env_section("pyarrow14").get("commands_pre", "").splitlines() if line.strip()]
 
 
 def _uv_option_values(tokens: list[str], option: str) -> list[str]:
@@ -443,7 +439,9 @@ def test_pyarrow14_env_installs_only_pyarrow_and_numpy_through_tox() -> None:
     assert set(deps) == {"pyarrow", "numpy"}, f"pyarrow14 deps must name only pyarrow and numpy, has {sorted(deps)}"
     unpinned = {name: spec for name, spec in deps.items() if not re.fullmatch(r"==\d[\w.]*", spec)}
     assert not unpinned, f"pyarrow14 must pin '<name>==x.y.z', has {unpinned}"
-    assert _pyarrow14_section().get("skip_install", "").strip() == "true", "pyarrow14 must set 'skip_install = true'"
+    assert _env_section("pyarrow14").get("skip_install", "").strip() == "true", (
+        "pyarrow14 must set 'skip_install = true'"
+    )
 
 
 def test_pyarrow14_env_installs_under_constraints_exported_from_uv_lock() -> None:
@@ -452,7 +450,7 @@ def test_pyarrow14_env_installs_under_constraints_exported_from_uv_lock() -> Non
     install_index, install = _pyarrow14_uv_line(("uv", "pip", "install"))
     pre = _pyarrow14_commands_pre()
     assert export_index < install_index, f"pyarrow14 must export the lock before installing: {pre}"
-    commands = [line.strip() for line in _pyarrow14_section().get("commands", "").splitlines() if line.strip()]
+    commands = [line.strip() for line in _env_section("pyarrow14").get("commands", "").splitlines() if line.strip()]
     late = [line for line in commands if shlex.split(line)[:3] == ["uv", "pip", "install"]]
     assert not late, f"pyarrow14 commands must not install outside the lock constraints: {late}"
     for flag in ("--frozen", "--all-packages", "--all-extras", "--no-emit-workspace"):
@@ -511,7 +509,7 @@ def test_pyarrow14_downloads_the_timezone_database_after_install_and_points_pyte
     assert index > install_index, f"pyarrow14 must run pyarrow_tzdb.py after the install: {pre}"
     assert len(tokens) == 3, f"pyarrow14 pyarrow_tzdb.py line takes exactly one directory: {pre[index]}"
     setenv = {}
-    for line in _pyarrow14_section().get("setenv", "").splitlines():
+    for line in _env_section("pyarrow14").get("setenv", "").splitlines():
         if "=" in line:
             key, _, value = line.partition("=")
             setenv[key.strip()] = value.strip()
@@ -522,7 +520,7 @@ def test_pyarrow14_downloads_the_timezone_database_after_install_and_points_pyte
 
 def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:
     """The commands assert the installed pyarrow version, then run pytest."""
-    commands = [line.strip() for line in _pyarrow14_section().get("commands", "").splitlines() if line.strip()]
+    commands = [line.strip() for line in _env_section("pyarrow14").get("commands", "").splitlines() if line.strip()]
     floor = _data_operations_pyarrow_floor()
     checks = [i for i, line in enumerate(commands) if "pyarrow.__version__" in line and f"'{floor}'" in line]
     runs = [i for i, line in enumerate(commands) if line.startswith("pytest")]
@@ -531,7 +529,7 @@ def test_pyarrow14_env_asserts_the_pyarrow_version_before_pytest() -> None:
 
 
 def test_pyarrow14_env_fails_on_errors() -> None:
-    assert _pyarrow14_section().get("ignore_errors", "").strip() == "false", (
+    assert _env_section("pyarrow14").get("ignore_errors", "").strip() == "false", (
         "pyarrow14 must set 'ignore_errors = false'"
     )
 
@@ -542,3 +540,106 @@ def test_ci_has_a_pyarrow14_job_outside_the_build_matrix() -> None:
         "the ci.yaml pyarrow14 job has no 'run: tox -e pyarrow14' step"
     )
     assert "pyarrow14" not in _build_job(), "the ci.yaml build job must not name pyarrow14: it has its own job"
+
+
+_OTEL_ENVS = ("otel130", "otel137")
+_OTEL_SUITES = (
+    "mloda/community/extenders/otel",
+    "mloda/community/extenders/shared",
+    "mloda/testing/tests/test_extenders.py",
+    "mloda/testing/tests/test_extenders_otel.py",
+    "tests/test_end2end/test_otel_child_bootstrap_multiprocessing.py",
+    "tests/test_end2end/test_openlineage_trace_link.py",
+    "tests/test_end2end/test_openlineage_sdk_defaults_multiprocessing.py",
+)
+_OTEL_AUDIT_SUITE = "mloda/enterprise/extenders/audit"
+
+
+def _declared_floor(requirements: list[str], name: str) -> str:
+    """The ``name>=`` floor among ``requirements``, padded to a three-part release."""
+    floors = [match.group(1) for dep in requirements if (match := re.match(rf"{re.escape(name)}>=([\d.]+)", dep))]
+    assert len(floors) == 1, f"expected one '{name}>=' requirement in config/packages.toml, has {requirements}"
+    parts = floors[0].split(".")
+    return ".".join(parts + ["0"] * (3 - len(parts)))
+
+
+def _otel_minimums(env: str) -> dict[str, str]:
+    """The opentelemetry versions ``env`` must pin, from config/packages.toml."""
+    packages = load_toml(_PACKAGES_TOML)["packages"]
+    if env == "otel130":
+        api = _declared_floor(packages["mloda-community-otel"]["dependencies"], "opentelemetry-api")
+        sdk = _declared_floor(packages["mloda-testing"]["optional_dependencies"]["otel"], "opentelemetry-sdk")
+    else:
+        api = _declared_floor(packages["mloda-enterprise"]["optional_dependencies"]["otel"], "opentelemetry-api")
+        sdk = api
+    return {"opentelemetry-api": api, "opentelemetry-sdk": sdk}
+
+
+def _otel_lines(env: str, option: str) -> list[str]:
+    """Lines of ``option`` that ``tox -e <env>`` runs: continuations joined, factor conditions applied."""
+    text = re.sub(r"\\\n\s*", " ", _env_section(env).get(option, ""))
+    conditioned = [split_factor_condition(line) for line in text.splitlines() if line.strip()]
+    return [command for condition, command in conditioned if _condition_holds(condition, set(env.split("-")))]
+
+
+@pytest.mark.parametrize("env", _OTEL_ENVS)
+def test_otel_env_installs_the_declared_minimums_reproducibly(env: str) -> None:
+    """The one ``uv pip install`` line pins api and sdk to their floors, with a fixed ``--exclude-newer`` date."""
+    pre = _otel_lines(env, "commands_pre")
+    installs = [tokens for line in pre if (tokens := shlex.split(line))[:3] == ["uv", "pip", "install"]]
+    assert len(installs) == 1, f"{env} commands_pre needs exactly one 'uv pip install' line, has {pre}"
+    for name, version in _otel_minimums(env).items():
+        assert f"{name}=={version}" in installs[0], f"{env} must pin '{name}=={version}', has {installs[0]}"
+    dates = _uv_option_values(installs[0], "--exclude-newer")
+    assert len(dates) == 1 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", dates[0]), (
+        f"{env} 'uv pip install' needs one '--exclude-newer YYYY-MM-DD', has {installs[0]}"
+    )
+
+
+@pytest.mark.parametrize("env", _OTEL_ENVS)
+def test_otel_env_asserts_the_installed_versions_before_pytest(env: str) -> None:
+    """The installed versions are asserted before pytest runs."""
+    commands = _otel_lines(env, "commands")
+    expected = [f"version('{name}') == '{version}'" for name, version in _otel_minimums(env).items()]
+    checks = [
+        i
+        for i, line in enumerate(commands)
+        if line.startswith("python -c")
+        and "importlib.metadata" in line
+        and "assert" in line
+        and all(check in line for check in expected)
+    ]
+    runs = [i for i, line in enumerate(commands) if _step(line) == _PYTEST]
+    assert checks and runs, f"{env} commands need an importlib.metadata check of {expected} and a pytest run"
+    assert checks[0] < runs[0], f"{env} must assert the installed versions before pytest: {commands}"
+
+
+@pytest.mark.parametrize("env", _OTEL_ENVS)
+def test_otel_env_runs_the_opentelemetry_suites_and_fails_on_errors(env: str) -> None:
+    """pytest covers every OpenTelemetry suite; the audit suite only on otel137, its floor being higher."""
+    assert _env_section(env).get("ignore_errors", "").strip() == "false", f"{env} must set 'ignore_errors = false'"
+    absent = [path for path in (*_OTEL_SUITES, _OTEL_AUDIT_SUITE) if not (_REPO_ROOT / path).exists()]
+    assert not absent, f"listed suites no longer exist in the repo: {absent}"
+    targets = [
+        token
+        for line in _otel_lines(env, "commands")
+        if _step(line) == _PYTEST
+        for token in shlex.split(line)[1:]
+        if not token.startswith("-")
+    ]
+    covered = {
+        path for path in (*_OTEL_SUITES, _OTEL_AUDIT_SUITE) if any(Path(path).is_relative_to(t) for t in targets)
+    }
+    expected = set(_OTEL_SUITES) | ({_OTEL_AUDIT_SUITE} if env == "otel137" else set())
+    assert covered == expected, (
+        f"{env} pytest lines miss {sorted(expected - covered)} and must not run {sorted(covered - expected)}"
+    )
+
+
+def test_ci_has_an_otel_minimum_job_outside_the_build_matrix() -> None:
+    """A separate ci.yaml job runs both otel envs; the build job never names them."""
+    assert re.search(r"^\s*run:\s*tox -e otel130,otel137\s*$", _job_text("otel-minimum"), re.MULTILINE), (
+        "the ci.yaml otel-minimum job has no 'run: tox -e otel130,otel137' step"
+    )
+    named = [env for env in _OTEL_ENVS if env in _build_job()]
+    assert not named, f"the ci.yaml build job must not name {named}: they have their own job"

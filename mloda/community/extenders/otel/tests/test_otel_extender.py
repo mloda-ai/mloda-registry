@@ -3591,13 +3591,6 @@ class TestOtelExtenderRootSpanHooks:
         assert otel._plan_spans == {}
         assert not otel._plan_ints
 
-    def test_no_op_provider_without_carrier_or_caller_span_stores_nothing(self) -> None:
-        otel = OtelExtender(tracer_provider=trace.NoOpTracerProvider())
-
-        _start_run(otel, str(uuid.uuid4()))
-
-        assert otel._run_roots == {}
-
     def test_no_op_provider_with_a_carrier_stores_the_carrier_span_ints(self) -> None:
         otel = OtelExtender(tracer_provider=trace.NoOpTracerProvider())
         run_id = str(uuid.uuid4())

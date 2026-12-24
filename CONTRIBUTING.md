@@ -84,6 +84,8 @@ pytest -n 2
 
 `tox -e pyarrow14` runs the per-backend `test_pyarrow*` data-operation suites at the declared PyArrow 14.0.1 minimum. On Windows the env first downloads the IANA timezone database pyarrow 14 needs, so it needs network; bump the pins in `scripts/pyarrow_tzdb.py` with the locked `tzdata`.
 
+`tox -e otel130` and `tox -e otel137` run the OpenTelemetry suites with `opentelemetry-api` and `opentelemetry-sdk` pinned to 1.30.0 and 1.37.0. Only `otel137` includes the enterprise audit suite, whose log sink needs 1.37.
+
 ## Ways to Contribute
 
 ### Improve a Community Plugin
