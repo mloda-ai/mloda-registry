@@ -418,7 +418,10 @@ class OtelExtender(Extender):
         span = self._tracer().start_span("mloda.run", context=parent, links=links, attributes=attributes)
         span_context = span.get_span_context()
         if not span_context.is_valid:
-            return
+            # Older NoOpTracer returns an invalid span instead of the parent's context.
+            if caller is None:
+                return
+            span_context = caller
         with self._lock:
             self._run_roots[run_id] = _ints(span_context)
             self._root_spans[run_id] = span
