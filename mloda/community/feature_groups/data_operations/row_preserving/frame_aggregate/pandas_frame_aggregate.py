@@ -52,6 +52,15 @@ _PANDAS_FRAME_AGG_FUNCS: dict[str, str] = {
     "median": "median",
 }
 
+# infer_dtype results that pandas windows cannot aggregate, by the kind named in the error.
+_TEMPORAL_KINDS: dict[str, str] = {
+    "date": "date",
+    "datetime": "datetime",
+    "datetime64": "datetime",
+    "timedelta": "timedelta",
+    "timedelta64": "timedelta",
+}
+
 
 class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
     feature_group = FrameAggregateFeatureGroup
@@ -145,15 +154,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 operation="frame aggregate",
             )
 
-        source_kind = (
-            "datetime"
-            if pd.api.types.is_datetime64_any_dtype(data[source_col])
-            else "timedelta"
-            if pd.api.types.is_timedelta64_dtype(data[source_col])
-            else "date"
-            if data[source_col].dtype == object and pd.api.types.infer_dtype(data[source_col], skipna=True) == "date"
-            else None
-        )
+        source_kind = _TEMPORAL_KINDS.get(pd.api.types.infer_dtype(data[source_col], skipna=True))
         if agg_type != "count" and source_kind is not None:
             raise ValueError(
                 f"Pandas frame aggregate cannot compute {agg_type!r} over {source_kind} column {source_col!r}: "

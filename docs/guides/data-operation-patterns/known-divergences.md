@@ -426,13 +426,14 @@ mitigation_location:
 regression_test:
 - mloda/testing/feature_groups/data_operations/row_preserving/frame_aggregate/frame_aggregate.py::FrameAggregateTestBase::test_cross_framework_time_window_source_equals_order_with_mask
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_pandas_rejects_datetime_min_max_in_rolling_frame
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_pandas_rejects_temporal_sources_of_any_dtype
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_pandas_rejects_min_max_over_a_bool_source_made_object_by_a_mask
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_pandas.py::TestPandasFrameAggregate::test_mixin_pinned_row
 -->
 
 - **Operations**: `row_preserving/frame_aggregate` (every frame type; min, max and median over datetime, date or timedelta sources, other non-count aggregates over datetimes are unsupported everywhere).
 - **Mitigation kind**: Explicit runtime error.
-- **How**: `PandasFrameAggregate._compute_frame` checks the source dtype up front and raises a `ValueError` naming the aggregate and the datetime, date or timedelta column, instead of pandas' `DataError`. `count` works and is unaffected. The same check raises for `min` and `max` over a bool column holding a null, or made object by a mask, since pandas windows return floats there. Use Polars or DuckDB for these aggregates. `FrameAggregateTestBase.supports_datetime_min_max_source()` defaults `True`; pandas overrides it to `False`.
+- **How**: `PandasFrameAggregate._compute_frame` checks the source's inferred type up front (object columns by their values) and raises a `ValueError` naming the aggregate and the datetime, date or timedelta column, instead of pandas' `DataError`. `count` works and is unaffected. The same check raises for `min` and `max` over a bool column holding a null, or made object by a mask, since pandas windows return floats there. Use Polars or DuckDB for these aggregates. `FrameAggregateTestBase.supports_datetime_min_max_source()` defaults `True`; pandas overrides it to `False`.
 
 ### SQLite + Polars reject std/var/median frame aggregates at match time
 

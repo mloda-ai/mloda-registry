@@ -14,6 +14,7 @@ function, so mixed offsets order by instant and the gap test is exact.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from mloda.provider import MICROS_PER_SECOND, ComputeFramework, FeatureSet, Implementation
@@ -22,7 +23,7 @@ from mloda.user.sqlite import SqliteFramework, SqliteRelation, pick_helper_colum
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization.base import (
     SessionizationFeatureGroup,
 )
-from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_expr
+from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_expr, unreadable_instant_error
 
 
 class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
@@ -98,6 +99,11 @@ class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
         )
         try:
             values = [int(row[0]) for row in data.connection.execute(sql).fetchall()]
+        except sqlite3.OperationalError as exc:
+            error = unreadable_instant_error(data, order_col, "SQLite sessionization: time column")
+            if error is None:
+                raise
+            raise error from exc
         finally:
             tagged.drop()
 
