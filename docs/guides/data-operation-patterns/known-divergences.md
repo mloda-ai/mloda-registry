@@ -405,11 +405,12 @@ mitigation_location:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/sqlite_frame_aggregate.py
 regression_test:
 - mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_time_window_over_a_text_order_by
+- mloda/community/feature_groups/data_operations/row_preserving/frame_aggregate/tests/test_sqlite.py::TestSqliteFrameAggregate::test_time_frame_unreadable_order_by_names_column_and_value
 -->
 
 - **Operations**: `row_preserving/frame_aggregate` (only the `time` frame type).
 - **Reference behavior**: A string `order_by` raises `ValueError` as neither a timestamp nor a date.
-- **Native SQLite behavior**: SQLite has no timestamp type. A column ingested from Arrow keeps a type hint, but a timestamp in a native table or a computed column is plain TEXT, the same as a string. ISO 8601 text, date-only included, computes.
+- **Native SQLite behavior**: SQLite has no timestamp type. A column ingested from Arrow keeps a type hint, but a timestamp in a native table or a computed column is plain TEXT, the same as a string. ISO 8601 text, date-only included, computes; any other value raises a `ValueError` naming the column and the value.
 - **Mitigation kind**: Accepted divergence. Rejecting TEXT would reject unhinted timestamps.
 - **How**: `SqliteFrameAggregate` treats TEXT semantics as unknown, so the shared `order_by` type check skips it. Not declared in `divergences`, since a `gap` record would flag every SQLite frame aggregate plan ([When to add](#when-to-add-to-this-page)).
 - **Regression signal**: The regression test fails if such text stops computing.

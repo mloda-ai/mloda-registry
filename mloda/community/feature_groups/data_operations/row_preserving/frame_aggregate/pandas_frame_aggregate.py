@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import pandas as pd
@@ -14,6 +15,7 @@ from mloda.provider import (
     FeatureSet,
     Implementation,
     TimeRule,
+    TimeValueError,
 )
 from mloda.user import Options
 from mloda.user.pandas import PandasDataFrame
@@ -168,8 +170,34 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         taken = taken | {rn_col}
         data[rn_col] = range(len(data))
 
+        roll_on = order_by
+        if frame_type == "time":
+            if data[order_by].isna().any():
+                # pandas groupby().rolling(on=ts) raises "ts values must not have NaT".
+                # Convert that cryptic error into an explicit refusal naming the column.
+                # See known-divergences.md.
+                raise ValueError(
+                    f"Pandas frame aggregate (time frame): order_by column {order_by!r} "
+                    "contains null/NaT values, which pandas groupby().rolling(on=...) does "
+                    "not support. See known-divergences.md."
+                )
+            order = data[order_by]
+            # Arrow dates count as datetime64 to pandas but cannot be rolled on.
+            if not pd.api.types.is_datetime64_any_dtype(order) or order.dtype.type is date:
+                # pandas cannot roll on date or datetime objects; the caller's column stays as it is.
+                roll_on = unique_helper_name("__mloda_ts__", taken)
+                taken = taken | {roll_on}
+                try:
+                    data[roll_on] = pd.to_datetime(order)
+                except ValueError as exc:
+                    raise TimeValueError(
+                        f"Pandas frame aggregate (time frame): order_by column {order_by!r} cannot be read as one "
+                        f"datetime column: {str(exc).rstrip('.')}. "
+                        "For mixed UTC offsets or zones, convert the values to UTC."
+                    ) from exc
+
         # kind="mergesort" (stable) preserves original row order on order_by ties.
-        data = data.sort_values(by=[*partition_by, order_by], na_position="last", kind="mergesort")
+        data = data.sort_values(by=[*partition_by, roll_on], na_position="last", kind="mergesort")
 
         # PyArrow parity: sort on unmasked values; masked values go to a temp column.
         agg_col = source_col
@@ -206,22 +234,7 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     {f"time:{u}" for u in cls._FIXED_FREQ_CODES},
                     framework="Pandas",
                 )
-            if data[order_by].isna().any():
-                # pandas groupby().rolling(on=ts) raises "ts values must not have NaT".
-                # Convert that cryptic error into an explicit refusal naming the column.
-                # See known-divergences.md.
-                raise ValueError(
-                    f"Pandas frame aggregate (time frame): order_by column {order_by!r} "
-                    "contains null/NaT values, which pandas groupby().rolling(on=...) does "
-                    "not support. See known-divergences.md."
-                )
-            cls._assert_time_rule_supported(data[order_by], order_by, size, unit, time_rule)
-            roll_on, helpers = order_by, []
-            if data[order_by].dtype == object and pd.api.types.infer_dtype(data[order_by], skipna=True) == "date":
-                # pandas cannot roll on date objects; the caller's column stays a date.
-                roll_on = unique_helper_name("__mloda_ts__", set(data.columns) | {feature_name})
-                data[roll_on] = data[order_by].to_numpy(dtype="datetime64[us]")
-                helpers = [roll_on]
+            cls._assert_time_rule_supported(data[roll_on], order_by, size, unit, time_rule)
             data[feature_name] = cls._compute_fixed_freq_time(
                 data, agg_col, partition_by, roll_on, agg_type, size, unit
             )
@@ -229,7 +242,9 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 data[feature_name] = cls._restore_extreme(data[feature_name], data[agg_col])
             coerce_count_dtype(data, feature_name, agg_type)
             data = data.sort_values(by=rn_col)
-            drop_cols = [rn_col, *helpers]
+            drop_cols = [rn_col]
+            if roll_on != order_by:
+                drop_cols.append(roll_on)
             if agg_col != source_col:
                 drop_cols.append(agg_col)
             data = data.drop(columns=drop_cols)

@@ -17,7 +17,9 @@ from mloda.user.duckdb import (
 )
 
 from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    column_types,
     instant_sql,
+    is_null_type,
     keep_source_zone,
     localize_candidates,
     nan_policy_agg_sql,
@@ -292,8 +294,13 @@ class DuckdbFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         """
         size = int(frame_size) if frame_size is not None else 1
         unit = str(frame_unit or "day").upper()
-        cls._assert_time_rule_holds(data, data.time_zone(order_by), quoted_order, size, unit, time_rule, order_by)
-        lower_bound = cls._lower_bound_sql(data.time_zone(order_by), quoted_order, size, unit, time_rule)
+        if is_null_type(column_types(data)[order_by]):
+            # No order value to shift or check: each row sees only itself.
+            lower_bound = "NULL"
+        else:
+            zone_name = data.time_zone(order_by)
+            cls._assert_time_rule_holds(data, zone_name, quoted_order, size, unit, time_rule, order_by)
+            lower_bound = cls._lower_bound_sql(zone_name, quoted_order, size, unit, time_rule)
 
         if partition_by:
             partition_eq = " AND ".join(
