@@ -8,11 +8,15 @@
 
 ## Key Characteristic
 
-| Method | Behavior |
+| Member | Behavior |
 |--------|----------|
 | `artifact()` | Returns `BaseArtifact` subclass |
-| `custom_saver()` | Override to save artifact |
-| `custom_loader()` | Override to load artifact |
+| `features.save_artifact` | Set it in `calculate_feature` when training; mloda passes it to `custom_saver()` |
+| `cls.load_artifact(features)` | Call it when `features.artifact_to_load` is set |
+| `custom_saver()` | Stores the artifact and returns its path, which the run lists in `result.artifacts` |
+| `custom_loader()` | Opens the path in `features.artifact_value` |
+
+Pass a run's `artifacts` to a later `session.run(artifacts=...)`, see [Realtime](24-realtime.md#composability).
 
 ## Complete Example
 
@@ -22,6 +26,7 @@ from mloda.provider import FeatureGroup
 from mloda.provider import FeatureChainParserMixin, BaseArtifact, FeatureSet
 from mloda.user import Feature, Options, FeatureName
 import pickle
+import uuid
 from pathlib import Path
 
 # A real plugin would take this location from an option
@@ -34,18 +39,16 @@ class ScalerArtifact(BaseArtifact):
     @classmethod
     def custom_saver(cls, features: FeatureSet, artifact: Any) -> str | None:
         ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-        path = str(ARTIFACT_DIR / f"scaler_{features.name_of_one_feature}.pkl")
+        path = str(ARTIFACT_DIR / f"scaler_{features.name_of_one_feature}_{uuid.uuid4().hex}.pkl")
         with open(path, "wb") as f:
             pickle.dump(artifact, f)
         return path
 
     @classmethod
     def custom_loader(cls, features: FeatureSet) -> Any | None:
-        path = str(ARTIFACT_DIR / f"scaler_{features.name_of_one_feature}.pkl")
-        if Path(path).exists():
-            with open(path, "rb") as f:
-                return pickle.load(f)
-        return None
+        # pickle runs code on load, so load only artifacts you trust
+        with open(features.artifact_value, "rb") as f:
+            return pickle.load(f)
 
 
 class StandardScaledFeature(FeatureChainParserMixin, FeatureGroup):
@@ -67,12 +70,13 @@ class StandardScaledFeature(FeatureChainParserMixin, FeatureGroup):
         source = feature_name.replace("__standard_scaled", "")
         col = data[source]
 
-        artifact = ScalerArtifact.custom_loader(features)
-        if artifact:
+        if features.artifact_to_load is not None:
+            artifact = cls.load_artifact(features)
             mean, std = artifact["mean"], artifact["std"]
         else:
             mean, std = col.mean(), col.std()
-            ScalerArtifact.custom_saver(features, {"mean": mean, "std": std})
+            # mloda passes this to custom_saver
+            features.save_artifact = {"mean": mean, "std": std}
 
         return (col - mean) / std
 ```
@@ -80,20 +84,34 @@ class StandardScaledFeature(FeatureChainParserMixin, FeatureGroup):
 ## Test
 
 ```python
-import pandas as pd
-from mloda.user import FeatureName
+import pytest
+from mloda.provider import ApiDataFG
+from mloda.user import PluginCollector, mloda
+from mloda.user.pandas import PandasDataFrame
 
 
-def test_standard_scaled_feature():
-    assert StandardScaledFeature.artifact() == ScalerArtifact
+def test_each_run_uses_the_artifact_it_is_given(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # ARTIFACT_DIR is relative
+    name = "price__standard_scaled"
 
-    df = pd.DataFrame({"price": [10, 20, 30]})
+    def prices(*values):
+        return {"Prices": {"price": list(values)}}
 
-    class MockFeatures:
-        name_of_one_feature = FeatureName("price__standard_scaled")
+    session = mloda.prepare(
+        [name],
+        compute_frameworks=[PandasDataFrame],
+        api_data=prices(0),
+        plugin_collector=PluginCollector.enabled_feature_groups({StandardScaledFeature, ApiDataFG}),
+    )
 
-    result = StandardScaledFeature.calculate_feature(df, MockFeatures())
-    assert abs(result.mean()) < 0.01
+    first = session.run(api_data=prices(10, 20, 30))
+    assert list(first[0][name]) == [-1, 0, 1]
+    second = session.run(api_data=prices(100, 200, 300))
+
+    assert list(session.run(api_data=prices(40), artifacts=first.artifacts)[0][name]) == [2.0]
+    assert list(session.run(api_data=prices(40), artifacts=second.artifacts)[0][name]) == [-1.6]
+    with pytest.raises(FileNotFoundError):
+        session.run(api_data=prices(40), artifacts={name: "no/such/file.pkl"})
 ```
 
 ## Real Implementations
