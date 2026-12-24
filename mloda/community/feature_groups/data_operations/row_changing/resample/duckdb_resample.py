@@ -24,6 +24,7 @@ from mloda.community.feature_groups.data_operations.duckdb_helpers import (
     column_types,
     floor_expr,
     instant_sql,
+    is_null_type,
     nan_policy_agg_sql,
     wall_clock_sql,
 )
@@ -80,7 +81,7 @@ class DuckdbResample(Implementation[ResampleFeatureGroup]):
 
         types = column_types(data)
         time_type = types[time_column].upper().strip('"')
-        if time_type == "NULL":
+        if is_null_type(time_type):
             raise ResampleFeatureGroup.time_column_error(time_column, "null")
         if time_type == "TIMESTAMPTZ_NS":
             raise ValueError(

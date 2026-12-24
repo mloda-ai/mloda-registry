@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
 from typing import Any
 
@@ -18,6 +19,7 @@ from mloda.provider import (
     Implementation,
     TimeRule,
     TimeUnit,
+    TimeValueError,
 )
 from mloda.user import Options
 from mloda.user.sqlite import (
@@ -31,6 +33,7 @@ from mloda.user.sqlite import (
     pick_helper_column_name,
     quote_ident,
 )
+from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import INSTANT_FN
 
 from mloda.community.feature_groups.data_operations.errors import (
     unsupported_agg_type_error,
@@ -48,6 +51,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     encode_instant,
     instant_expr,
     is_temporal_extreme,
+    register_instant,
     sqlite_numeric_type,
     temporal_source_type,
     window_temporal_extreme,
@@ -206,6 +210,21 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return rel.select(*original_cols, feature_name)
 
     @classmethod
+    def _first_unreadable_instant(cls, data: SqliteRelation, column: str) -> tuple[Any] | None:
+        """The first non-null value of ``column`` that the instant function rejects, boxed, else None."""
+        register_instant(data.connection)
+        quoted = quote_ident(column)
+        values = data.connection.execute(
+            f"SELECT {quoted} FROM {quote_ident(data.table_name)} WHERE {quoted} IS NOT NULL"  # nosec
+        ).fetchall()
+        for (value,) in values:
+            try:
+                data.connection.execute(f"SELECT {INSTANT_FN}(?)", (value,)).fetchone()  # nosec
+            except sqlite3.OperationalError:
+                return (value,)
+        return None
+
+    @classmethod
     def _compute_time_frame(
         cls,
         data: SqliteRelation,
@@ -315,10 +334,19 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     *[f"{data._sort_key(c)} AS {k}" for c, k in zip(partition_by, key_names, strict=True)],
                 ]
             )
-            data.connection.execute(
-                f"CREATE TEMP TABLE {quoted_table} AS SELECT *, {helper_cols} "  # nosec
-                f"FROM {quote_ident(tagged.table_name)}"
-            )
+            try:
+                data.connection.execute(
+                    f"CREATE TEMP TABLE {quoted_table} AS SELECT *, {helper_cols} "  # nosec
+                    f"FROM {quote_ident(tagged.table_name)}"
+                )
+            except sqlite3.OperationalError as exc:
+                found = cls._first_unreadable_instant(data, order_by)
+                if found is None:
+                    raise
+                raise TimeValueError(
+                    f"SQLite frame aggregate (time frame): order_by column {order_by!r} must hold "
+                    f"ISO 8601 timestamps or dates; got {found[0]!r}."
+                ) from exc
             sql = " ".join(  # nosec
                 [
                     "SELECT",

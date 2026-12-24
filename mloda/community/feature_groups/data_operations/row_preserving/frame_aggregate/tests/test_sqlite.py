@@ -5,6 +5,8 @@ Uses the unified FrameAggregateTestBase.
 
 from __future__ import annotations
 
+import re
+import sqlite3
 from datetime import datetime
 from typing import Any
 
@@ -131,6 +133,45 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         fs = make_feature_set("value__sum_1_hour_window", ["k"], "ts")
         result = calculate_with(self.implementation_class(), data, fs)
         assert result.to_arrow_table().column("value__sum_1_hour_window").to_pylist() == [1, 10, 101]
+
+    @pytest.mark.parametrize(
+        "order_values, bad",
+        [
+            pytest.param(["a"], "a", id="text"),
+            pytest.param([None, "2023-01-01T00:00:00+00:00", "a"], "a", id="after_null_and_good"),
+            pytest.param(["10:00:00"], "10:00:00", id="time_of_day"),
+            pytest.param([b"zz"], b"zz", id="blob"),
+        ],
+    )
+    def test_time_frame_unreadable_order_by_names_column_and_value(
+        self, order_values: list[str | bytes | None], bad: str | bytes
+    ) -> None:
+        """An order_by value that is no ISO 8601 text raises a ValueError naming the column and the value."""
+        rows = len(order_values)
+        data = sqlite_raw_text_relation(
+            {
+                "region": (pa.string(), ["A"] * rows),
+                "ts": (pa.string(), order_values),
+                "value": (pa.int64(), [1] * rows),
+            }
+        )
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+        with pytest.raises(ValueError, match=rf"order_by column 'ts' .*{re.escape(repr(bad))}"):
+            calculate_with(self.implementation_class(), data, fs)
+
+    def test_time_frame_unreadable_source_text_is_not_blamed_on_order_by(self) -> None:
+        """A min over unreadable timestamp text keeps the engine error when order_by is readable."""
+        data = sqlite_raw_text_relation(
+            {
+                "region": (pa.string(), ["A"]),
+                "ts": (pa.string(), ["2023-01-01T00:00:00+00:00"]),
+                "value": (pa.timestamp("us"), ["a"]),
+            }
+        )
+        fs = make_feature_set("value__min_1_day_window", ["region"], "ts")
+        with pytest.raises(sqlite3.OperationalError) as exc:
+            calculate_with(self.implementation_class(), data, fs)
+        assert "order_by column 'ts'" not in str(exc.value)
 
     def test_time_frame_avg_keeps_double_on_zero_rows(self) -> None:
         """A time-frame avg over an integer source keeps the double type on zero rows."""

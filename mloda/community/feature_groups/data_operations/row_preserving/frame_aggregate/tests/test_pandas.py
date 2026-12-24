@@ -7,14 +7,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pyarrow as pa
 import pytest
 
-pytest.importorskip("pandas")
+pd = pytest.importorskip("pandas")
 
 from mloda.provider import TimeRule
 from mloda.user import DataType, Options
@@ -128,16 +128,93 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
             }
         )
 
-    def test_pandas_date_order_by_adds_only_the_feature_column(self) -> None:
-        """The helper column a date order_by rolls on never reaches the result."""
-        data = self.create_test_data(self._date_table([date(2023, 1, 1), date(2023, 1, 2)]))
+    def _order_data(self, order: Any) -> Any:
+        """One partition, one row per order value, with ``order`` put in as ``ts`` untouched."""
+        rows = len(order)
+        table = TypedTestData(
+            {
+                "region": (DataType.STRING, ["A"] * rows),
+                "value": (DataType.INT64, [10**i for i in range(rows)]),
+            }
+        )
+        data = self.create_test_data(table)
+        data["ts"] = order
+        return data
+
+    @pytest.mark.parametrize(
+        "order",
+        [
+            pytest.param(pd.Series([date(2023, 1, 1), date(2023, 1, 2)], dtype=object), id="date_objects"),
+            pytest.param(pd.Series([datetime(2023, 1, d) for d in (1, 2)], dtype=object), id="object_naive"),
+            pytest.param(
+                pd.Series([datetime(2023, 1, d, tzinfo=timezone.utc) for d in (1, 2)], dtype=object), id="object_utc"
+            ),
+            pytest.param(
+                pd.Series([datetime(2023, 1, d, tzinfo=ZoneInfo("Europe/Berlin")) for d in (1, 2)], dtype=object),
+                id="object_named_zone",
+            ),
+            pytest.param(
+                pd.Series([date(2023, 1, 1), date(2023, 1, 2)], dtype=pd.ArrowDtype(pa.date32())), id="arrow_date32"
+            ),
+            pytest.param(
+                pd.Series([date(2023, 1, 1), date(2023, 1, 2)], dtype=pd.ArrowDtype(pa.date64())), id="arrow_date64"
+            ),
+            pytest.param(pd.Series([], dtype=object), id="empty_object"),
+            pytest.param(pd.Series([], dtype=pd.ArrowDtype(pa.date32())), id="empty_arrow_date32"),
+        ],
+    )
+    def test_pandas_time_window_keeps_the_order_column(self, order: Any) -> None:
+        """Order values pandas cannot roll on compute; only the feature column is added."""
+        data = self._order_data(order)
         columns = list(data.columns)
+        before = data["ts"].copy()
         fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
         result = calculate_with(self.implementation_class(), data, fs)
         assert list(result.columns) == [*columns, "value__sum_1_day_window"]
+        pd.testing.assert_series_equal(result["ts"], before)
+        assert self.extract_column(result, "value__sum_1_day_window") == [1, 10][: len(order)]
 
-    def test_pandas_rejects_a_null_in_a_date_order_by(self) -> None:
+    def test_pandas_object_datetimes_in_a_repeated_hour_order_by_instant(self) -> None:
+        """01:30 daylight time comes before 01:10 standard time, against the wall clock."""
+        zone = ZoneInfo("America/New_York")
+        instants = [
+            datetime(2023, 11, 5, 6, 10, tzinfo=timezone.utc),
+            datetime(2023, 11, 5, 5, 30, tzinfo=timezone.utc),
+        ]
+        data = self._order_data(pd.Series([i.astimezone(zone) for i in instants], dtype=object))
+        fs = make_feature_set("value__sum_1_hour_window", ["region"], "ts")
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert self.extract_column(result, "value__sum_1_hour_window") == [11, 10]
+
+    @pytest.mark.parametrize(
+        "second_zone",
+        [
+            pytest.param(timezone(timedelta(hours=2)), id="two_fixed_offsets"),
+            pytest.param(ZoneInfo("America/New_York"), id="utc_and_named_zone"),
+        ],
+    )
+    def test_pandas_rejects_object_datetimes_with_mixed_offsets(self, second_zone: Any) -> None:
+        first_zone = timezone.utc if isinstance(second_zone, ZoneInfo) else timezone(timedelta(hours=1))
+        order = pd.Series(
+            [datetime(2023, 1, 1, tzinfo=first_zone), datetime(2023, 1, 2, tzinfo=second_zone)], dtype=object
+        )
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+        with pytest.raises(ValueError, match=r"order_by column 'ts'"):
+            calculate_with(self.implementation_class(), self._order_data(order), fs)
+
+    def test_pandas_rejects_a_day_window_over_object_datetimes_across_dst(self) -> None:
+        zone = ZoneInfo("America/New_York")
+        order = pd.Series([datetime(2023, 3, d, 12, tzinfo=zone) for d in (11, 12)], dtype=object)
+        fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
+        with pytest.raises(ValueError, match=r"'America/New_York' follows the zone's wall clock"):
+            calculate_with(self.implementation_class(), self._order_data(order), fs)
+
+    @pytest.mark.parametrize(
+        "dtype", [pytest.param(object, id="object"), pytest.param(pd.ArrowDtype(pa.date32()), id="arrow_date32")]
+    )
+    def test_pandas_rejects_a_null_in_a_date_order_by(self, dtype: Any) -> None:
         data = self.create_test_data(self._date_table([date(2023, 1, 1), None]))
+        data["ts"] = data["ts"].astype(dtype)
         fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
         with pytest.raises(ValueError, match=r"order_by column 'ts' contains null"):
             calculate_with(self.implementation_class(), data, fs)

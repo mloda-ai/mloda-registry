@@ -10,7 +10,11 @@ import pyarrow as pa
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
 from mloda.user.duckdb import DuckDBFramework, DuckdbRelation, pick_helper_column_name, quote_ident
 
-from mloda.community.feature_groups.data_operations.duckdb_helpers import NARROW_INTEGER_TYPES, column_types
+from mloda.community.feature_groups.data_operations.duckdb_helpers import (
+    NARROW_INTEGER_TYPES,
+    column_types,
+    is_null_type,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.lookup.base import (
     LookupFeatureGroup,
     LookupUnmatchedError,
@@ -74,7 +78,7 @@ class DuckdbLookup(Implementation[LookupFeatureGroup]):
         source_type = column_types(data)[source_col]
         # DuckDB 2 reports an Arrow null column as the quoted type "NULL" (1.x reads it as INTEGER).
         # An untyped all-null column matches any key family, as in PyArrow/SQLite.
-        if source_type.strip('"').upper() != "NULL":
+        if not is_null_type(source_type):
             assert_key_family(feature_name, source_col, mapping, _source_family(source_type), source_type)
 
         original_cols = list(data.columns)

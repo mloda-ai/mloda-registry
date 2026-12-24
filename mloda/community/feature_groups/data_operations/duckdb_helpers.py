@@ -136,6 +136,11 @@ def column_types(data: "DuckdbRelation") -> dict[str, str]:
     return dict(zip(data.columns, [str(t) for t in data.types]))
 
 
+def is_null_type(type_name: str) -> bool:
+    """Whether a DuckDB type string is the null type, which DuckDB 2 reports quoted."""
+    return type_name.strip('"').upper() == "NULL"
+
+
 def cast_to_column_type(expr: str, data: "DuckdbRelation", column: str) -> str:
     """Cast ``expr`` back to the type of ``column`` (DATE_TRUNC and interval math return TIMESTAMP us)."""
     return f"CAST(({expr}) AS {column_types(data)[column]})"
