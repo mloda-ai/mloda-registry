@@ -91,6 +91,22 @@ jobs:
       env:
         PYTEST_WORKERS: "4"
 
+  otel-minimum:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - name: Install tox
+      uses: ./.github/actions/setup-tox
+    - name: Run the OpenTelemetry suites at the declared minimums
+      run: tox -e otel130,otel137
+      timeout-minutes: 15
+      env:
+        PYTEST_WORKERS: "4"
+
   no-pyarrow:
     runs-on: ubuntu-latest
     steps:
