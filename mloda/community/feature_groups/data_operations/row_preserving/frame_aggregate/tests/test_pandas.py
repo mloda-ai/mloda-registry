@@ -118,23 +118,14 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
             calculate_with(self.implementation_class(), self.create_test_data(table), fs)
         assert str(exc.value) == expected
 
-    @staticmethod
-    def _date_table(days: list[date | None]) -> TypedTestData:
-        return TypedTestData(
-            {
-                "region": (DataType.STRING, ["A"] * len(days)),
-                "ts": (DataType.DATE, days),
-                "value": (DataType.INT64, [10**i for i in range(len(days))]),
-            }
-        )
-
     def _order_data(self, order: Any) -> Any:
-        """One partition, one row per order value, with ``order`` put in as ``ts`` untouched."""
+        """One partition, one row per order value, ``order`` as ``ts`` untouched and a user ``__mloda_ts__`` column."""
         rows = len(order)
         table = TypedTestData(
             {
                 "region": (DataType.STRING, ["A"] * rows),
                 "value": (DataType.INT64, [10**i for i in range(rows)]),
+                "__mloda_ts__": (DataType.INT64, list(range(rows))),
             }
         )
         data = self.create_test_data(table)
@@ -168,10 +159,12 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         data = self._order_data(order)
         columns = list(data.columns)
         before = data["ts"].copy()
+        user_column = data["__mloda_ts__"].copy()
         fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
         result = calculate_with(self.implementation_class(), data, fs)
         assert list(result.columns) == [*columns, "value__sum_1_day_window"]
         pd.testing.assert_series_equal(result["ts"], before)
+        pd.testing.assert_series_equal(result["__mloda_ts__"], user_column)
         assert self.extract_column(result, "value__sum_1_day_window") == [1, 10][: len(order)]
 
     def test_pandas_object_datetimes_in_a_repeated_hour_order_by_instant(self) -> None:
@@ -199,7 +192,7 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
             [datetime(2023, 1, 1, tzinfo=first_zone), datetime(2023, 1, 2, tzinfo=second_zone)], dtype=object
         )
         fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
-        with pytest.raises(ValueError, match=r"order_by column 'ts'"):
+        with pytest.raises(ValueError, match=r"order_by column 'ts' cannot be read as one datetime column"):
             calculate_with(self.implementation_class(), self._order_data(order), fs)
 
     def test_pandas_rejects_a_day_window_over_object_datetimes_across_dst(self) -> None:
@@ -213,8 +206,7 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         "dtype", [pytest.param(object, id="object"), pytest.param(pd.ArrowDtype(pa.date32()), id="arrow_date32")]
     )
     def test_pandas_rejects_a_null_in_a_date_order_by(self, dtype: Any) -> None:
-        data = self.create_test_data(self._date_table([date(2023, 1, 1), None]))
-        data["ts"] = data["ts"].astype(dtype)
+        data = self._order_data(pd.Series([date(2023, 1, 1), None], dtype=dtype))
         fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
         with pytest.raises(ValueError, match=r"order_by column 'ts' contains null"):
             calculate_with(self.implementation_class(), data, fs)

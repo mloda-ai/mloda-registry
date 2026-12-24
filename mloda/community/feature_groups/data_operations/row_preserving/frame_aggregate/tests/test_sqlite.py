@@ -137,7 +137,6 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
     @pytest.mark.parametrize(
         "order_values, bad",
         [
-            pytest.param(["a"], "a", id="text"),
             pytest.param([None, "2023-01-01T00:00:00+00:00", "a"], "a", id="after_null_and_good"),
             pytest.param(["10:00:00"], "10:00:00", id="time_of_day"),
             pytest.param([b"zz"], b"zz", id="blob"),
