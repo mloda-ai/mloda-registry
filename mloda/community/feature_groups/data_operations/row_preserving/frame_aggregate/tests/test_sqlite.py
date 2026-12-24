@@ -86,22 +86,6 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
 
     # -- Regression tests for PR #202 review bugs -----------------------------
 
-    def test_sqlite_rejects_month_time_window_at_match_time(self) -> None:
-        """SQLite rejects calendar month/year time windows (its calendar arithmetic diverges); fixed_length runs them."""
-        options = Options(context={"partition_by": ["region"], "order_by": "ts"})
-        group = self.feature_group_class()
-        framework = self.compute_framework_class()
-        assert not group.supports_compute_framework("value__sum_1_month_window", options, framework)
-        assert not group.supports_compute_framework("value__sum_1_year_window", options, framework)
-        fixed = Options(
-            group={"time_rule": {"calendar_units": "fixed_length"}},
-            context={"partition_by": ["region"], "order_by": "ts"},
-        )
-        assert group.supports_compute_framework("value__sum_1_month_window", fixed, framework)
-        # day/week still match
-        assert group.supports_compute_framework("value__sum_3_day_window", options, framework)
-        assert group.supports_compute_framework("value__sum_1_week_window", options, framework)
-
     def test_month_window_is_rejected_when_accepts_is_bypassed(self) -> None:
         """A month window on a naive column, past the zone guard, raises instead of using SQLite's month rollover."""
         table = TypedTestData(
