@@ -51,7 +51,6 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     encode_instant,
     instant_expr,
     is_temporal_extreme,
-    register_instant,
     sqlite_numeric_type,
     temporal_source_type,
     window_temporal_extreme,
@@ -210,9 +209,8 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return rel.select(*original_cols, feature_name)
 
     @classmethod
-    def _first_unreadable_instant(cls, data: SqliteRelation, column: str) -> tuple[Any] | None:
-        """The first non-null value of ``column`` that the instant function rejects, boxed, else None."""
-        register_instant(data.connection)
+    def _first_unreadable_instant(cls, data: SqliteRelation, column: str) -> Any:
+        """The first non-null value of ``column`` that the instant function rejects, else None."""
         quoted = quote_ident(column)
         values = data.connection.execute(
             f"SELECT {quoted} FROM {quote_ident(data.table_name)} WHERE {quoted} IS NOT NULL"  # nosec
@@ -221,7 +219,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             try:
                 data.connection.execute(f"SELECT {INSTANT_FN}(?)", (value,)).fetchone()  # nosec
             except sqlite3.OperationalError:
-                return (value,)
+                return value
         return None
 
     @classmethod
@@ -345,7 +343,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                     raise
                 raise TimeValueError(
                     f"SQLite frame aggregate (time frame): order_by column {order_by!r} must hold "
-                    f"ISO 8601 timestamps or dates; got {found[0]!r}."
+                    f"ISO 8601 timestamps or dates; got {found!r}."
                 ) from exc
             sql = " ".join(  # nosec
                 [

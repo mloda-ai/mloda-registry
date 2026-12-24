@@ -192,7 +192,8 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 except ValueError as exc:
                     raise TimeValueError(
                         f"Pandas frame aggregate (time frame): order_by column {order_by!r} cannot be read as one "
-                        "datetime column (mixed UTC offsets or zones); convert the values to UTC."
+                        f"datetime column: {str(exc).rstrip('.')}. "
+                        "For mixed UTC offsets or zones, convert the values to UTC."
                     ) from exc
 
         # kind="mergesort" (stable) preserves original row order on order_by ties.
