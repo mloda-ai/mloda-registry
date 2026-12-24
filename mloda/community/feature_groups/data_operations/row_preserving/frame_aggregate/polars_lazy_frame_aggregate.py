@@ -52,7 +52,12 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         features: FeatureSet,
         framework: ComputeFramework | None,
     ) -> Any:
-        return group.aggregate(data, features, compute_frame=cls._compute_frame)
+        return group.aggregate(
+            data,
+            features,
+            compute_frame=cls._compute_frame,
+            column_semantics=cls.compute_framework.column_semantics,
+        )
 
     @classmethod
     def accepts(cls, feature_name: str, options: Options, *, part: str | None = None) -> bool:
@@ -227,9 +232,7 @@ class PolarsLazyFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             on_named_zone = zone is not None and zone.utcoffset(None) is None
             target_dtype = pl.Datetime("ns", time_zone=tz)
             stamp_ns = pl.col(order_by).cast(target_dtype, strict=False).dt.timestamp("ns")
-            # A non-temporal column is read as the ns stamps the kernel casts it to.
-            stamp_type = pl.Datetime("us", time_zone=tz) if ts_dtype.is_temporal() else target_dtype
-            stamp_us = pl.col(order_by).cast(stamp_type).dt.timestamp("us")
+            stamp_us = pl.col(order_by).cast(pl.Datetime("us", time_zone=tz)).dt.timestamp("us")
             # rolling_*_by never moves a window start back: refuse a calendar start that steps back in a partition.
             checks = [
                 pl.col(order_by).is_null().sum().alias("nulls"),

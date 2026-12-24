@@ -51,7 +51,12 @@ class PythonDictFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         features: FeatureSet,
         framework: ComputeFramework | None,
     ) -> Any:
-        return group.aggregate(data, features, compute_frame=cls._compute_frame)
+        return group.aggregate(
+            data,
+            features,
+            compute_frame=cls._compute_frame,
+            column_semantics=cls.compute_framework.column_semantics,
+        )
 
     @classmethod
     def _compute_frame(

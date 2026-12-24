@@ -94,4 +94,8 @@ def _time_window(
 
 def reference_frame_aggregate(group: Any, table: pa.Table, features: FeatureSet) -> pa.Table:
     """Run the group's frame aggregate loop with the pure-Python reference compute."""
-    return group.aggregate(table, features, compute_frame=_compute_frame)
+    from mloda.user.pyarrow import PyArrowTable
+
+    return group.aggregate(
+        table, features, compute_frame=_compute_frame, column_semantics=PyArrowTable.column_semantics
+    )

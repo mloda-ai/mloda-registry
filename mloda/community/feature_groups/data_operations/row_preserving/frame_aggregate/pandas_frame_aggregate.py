@@ -100,7 +100,12 @@ class PandasFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         features: FeatureSet,
         framework: ComputeFramework | None,
     ) -> Any:
-        return group.aggregate(data, features, compute_frame=cls._compute_frame)
+        return group.aggregate(
+            data,
+            features,
+            compute_frame=cls._compute_frame,
+            column_semantics=cls.compute_framework.column_semantics,
+        )
 
     @classmethod
     def accepts(cls, feature_name: str, options: Options, *, part: str | None = None) -> bool:
