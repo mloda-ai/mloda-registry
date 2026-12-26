@@ -40,7 +40,11 @@ def is_null_like(value: Any) -> bool:
 
 
 def gap(cur: Any, prev: Any) -> Any:
-    """``cur - prev``, by instant when both are aware datetimes, plain subtraction otherwise."""
+    """``cur - prev``, by instant for aware datetimes, plain subtraction otherwise."""
+    # Two pandas values subtract by instant to the nanosecond, which core's elapsed rejects;
+    # a mixed pair out of the ns range would subtract wall clocks.
+    if hasattr(cur, "nanosecond") and hasattr(prev, "nanosecond"):
+        return cur - prev
     if (
         isinstance(cur, datetime)
         and isinstance(prev, datetime)
@@ -68,7 +72,7 @@ def order_ns(value: Any) -> int | None:
     if isinstance(value, datetime):
         nanos = getattr(value, "nanosecond", 0)
         if nanos:
-            value = value.replace(nanosecond=0)  # type: ignore[call-arg]
+            value = value.to_pydatetime(warn=False)  # type: ignore[attr-defined]
         micros = wall_micros(value) if value.utcoffset() is None else instant_micros(value)
     else:
         micros = epoch_days(value) * 86_400 * 1_000_000
