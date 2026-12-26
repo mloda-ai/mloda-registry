@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Sequence
 from typing import Any
 
 import pyarrow as pa
+from mloda.provider import TimeValueError
 from mloda.user.sqlite import OrderBy, SqliteRelation, WindowFrame, pick_helper_column_name, quote_ident
 from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import (
     INSTANT_FN,
@@ -28,6 +30,20 @@ def instant_expr(data: SqliteRelation, column: str) -> str:
     """SQL for the instant of an ISO text column in integer microseconds (raises on unparsable text)."""
     register_instant_function(data.connection)
     return f"{INSTANT_FN}({quote_ident(column)})"
+
+
+def unreadable_instant_error(data: SqliteRelation, column: str, subject: str) -> TimeValueError | None:
+    """Error naming the first non-null value of ``column`` the instant function rejects, else None."""
+    quoted = quote_ident(column)
+    values = data.connection.execute(
+        f"SELECT {quoted} FROM {quote_ident(data.table_name)} WHERE {quoted} IS NOT NULL"  # nosec
+    ).fetchall()
+    for (value,) in values:
+        try:
+            data.connection.execute(f"SELECT {INSTANT_FN}(?)", (value,)).fetchone()  # nosec
+        except sqlite3.OperationalError:
+            return TimeValueError(f"{subject} {column!r} must hold ISO 8601 timestamps or dates; got {value!r}.")
+    return None
 
 
 # Offset that keeps the zero-padded 18 digit instant positive from year 1 (+14:00) to year 9999.

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pytest
 
+np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
 
 from mloda.provider import TimeRule
@@ -255,6 +256,91 @@ class TestPandasFrameAggregate(CapabilityHookTestMixin, PandasTestMixin, FrameAg
         fs = make_feature_set(f"{column}__{agg_type}_rolling_3", partition_by=["region"], order_by="ts")
         with pytest.raises(ValueError, match=rf"{source_kind}.*{column}|{column}.*{source_kind}"):
             calculate_with(self.implementation_class(), self.create_test_data(table, arrow_types), fs)
+
+    @pytest.mark.parametrize(
+        "order, order_by, feature, agg_type, source_kind",
+        [
+            pytest.param(
+                pd.Series([datetime(2023, 1, d) for d in (1, 2)], dtype=object),
+                "ts",
+                "ts__max_1_day_window",
+                "max",
+                "datetime",
+                id="naive_time_window",
+            ),
+            pytest.param(
+                pd.Series([date(2023, 1, 1), date(2023, 1, 2)], dtype=pd.ArrowDtype(pa.date32())),
+                "__mloda_ts__",
+                "ts__max_rolling_2",
+                "max",
+                "date",
+                id="arrow_date32",
+            ),
+            pytest.param(
+                pd.Series([datetime(2023, 1, d) for d in (1, 2)], dtype=object),
+                "__mloda_ts__",
+                "ts__cumsum",
+                "sum",
+                "datetime",
+                id="naive_cumsum",
+            ),
+            pytest.param(
+                pd.Series([datetime(2023, 1, 1, tzinfo=timezone.utc), None], dtype=object),
+                "__mloda_ts__",
+                "ts__max_rolling_2",
+                "max",
+                "datetime",
+                id="utc_with_null",
+            ),
+            pytest.param(
+                pd.Series([np.datetime64("2023-01-01T00:00:00"), np.datetime64("2023-01-02T00:00:00")], dtype=object),
+                "__mloda_ts__",
+                "ts__max_rolling_2",
+                "max",
+                "datetime",
+                id="numpy_datetime64",
+            ),
+            pytest.param(
+                pd.Series([timedelta(days=d) for d in (1, 2)], dtype=object),
+                "__mloda_ts__",
+                "ts__cumsum",
+                "sum",
+                "timedelta",
+                id="object_timedelta",
+            ),
+            pytest.param(
+                pd.Series([timedelta(days=d) for d in (1, 2)], dtype=pd.ArrowDtype(pa.duration("us"))),
+                "__mloda_ts__",
+                "ts__cumsum",
+                "sum",
+                "timedelta",
+                id="arrow_duration",
+            ),
+        ],
+    )
+    def test_pandas_rejects_temporal_sources_of_any_dtype(
+        self, order: Any, order_by: str, feature: str, agg_type: str, source_kind: str
+    ) -> None:
+        """A date, datetime or timedelta source is rejected with a ValueError, whatever dtype holds it."""
+        data = self._order_data(order)
+        assert data["ts"].dtype == order.dtype
+        fs = make_feature_set(feature, ["region"], order_by)
+        with pytest.raises(ValueError, match=rf"cannot compute '{agg_type}' over {source_kind} column 'ts'"):
+            calculate_with(self.implementation_class(), data, fs)
+
+    @pytest.mark.parametrize(
+        "order_by, feature, expected",
+        [
+            pytest.param("__mloda_ts__", "ts__count_rolling_2", [1, 2], id="rolling"),
+            pytest.param("ts", "ts__count_1_day_window", [1, 1], id="time_window"),
+        ],
+    )
+    def test_pandas_counts_object_datetimes(self, order_by: str, feature: str, expected: list[int]) -> None:
+        """count over object datetimes still computes."""
+        data = self._order_data(pd.Series([datetime(2023, 1, d) for d in (1, 2)], dtype=object))
+        fs = make_feature_set(feature, ["region"], order_by)
+        result = calculate_with(self.implementation_class(), data, fs)
+        assert self.extract_column(result, feature) == expected
 
     @pytest.mark.parametrize("agg_type", ["min", "max"])
     @pytest.mark.parametrize("big", [2**63 - 1, 2**53 + 1])
