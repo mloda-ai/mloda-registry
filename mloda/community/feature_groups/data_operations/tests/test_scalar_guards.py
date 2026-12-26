@@ -39,7 +39,16 @@ from mloda.community.feature_groups.data_operations.base import (
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import ResampleFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.binning.base import BinningFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.ffill.base import FfillFeatureGroup
+from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.base import (
+    PointArithmeticFeatureGroup,  # noqa: F401  (import registers the group)
+)
 from mloda.community.feature_groups.data_operations.row_preserving.rank.base import RankFeatureGroup
+from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
+    ScalarAggregateFeatureGroup,  # noqa: F401  (import registers the group)
+)
+from mloda.community.feature_groups.data_operations.row_preserving.scalar_arithmetic.base import (
+    ScalarArithmeticFeatureGroup,  # noqa: F401  (import registers the group)
+)
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
     WindowAggregationFeatureGroup,
 )
@@ -468,14 +477,26 @@ class TestKeyColumnFeaturesRowReplacingSource:
         [
             ("value_int__sum_agg", None, {}),
             ("value_int__sum_agg__sum_window", False, {"partition_by": ["region"]}),
+            ("value_int__sum_agg__sum_scalar", False, {"partition_by": ["region"]}),
+            ("value_int__sum_agg__add_constant", False, {"partition_by": ["region"]}),
         ],
-        ids=["direct", "two_steps_downstream"],
+        ids=["direct", "two_steps_downstream", "scalar_aggregate_between", "scalar_arithmetic_between"],
     )
     def test_name_matched_source_reached_by_partition_by_yields_the_part(
         self, source_name: str, forward_group: bool | None, context: dict[str, Any]
     ) -> None:
         keys = key_column_features(self._CASCADE, [Feature(source_name)], consumer_group=FeatureGroup)
         _assert_part(keys, "value_int__sum_agg~region", context, forward_group=forward_group)
+
+    def test_level_no_operation_group_computes_declares_nothing(self) -> None:
+        source = Feature("value_int__sum_agg__per_head")
+        assert key_column_features(self._CASCADE, [source], consumer_group=WindowAggregationFeatureGroup) == set()
+
+    def test_point_arithmetic_of_two_aggregates_declares_a_part_of_one_operand(self) -> None:
+        source = Feature("value_int__sum_agg&value_float__sum_agg__add_point")
+        keys = key_column_features(self._CASCADE, [source], consumer_group=WindowAggregationFeatureGroup)
+        assert len(keys) == 1
+        assert _names(keys) <= {"value_int__sum_agg~region", "value_float__sum_agg~region"}
 
     def test_plain_source_still_yields_keys(self) -> None:
         assert key_column_features(self._OPTIONS, [Feature("value_int")], consumer_group=FeatureGroup) == {
@@ -689,7 +710,8 @@ class TestKeyColumnFeaturesRowReplacingSource:
         source = self._reducer_source(partition_by, **source_kwargs)
         assert key_column_features(Options(context=consumer_context), [source], consumer_group=FeatureGroup) == set()
 
-    def test_part_takes_over_the_direct_source_identity_and_directives(self) -> None:
+    @pytest.mark.parametrize("nested", [False, True], ids=["direct", "nested"])
+    def test_part_takes_over_the_source_identity_and_directives(self, nested: bool) -> None:
         pytest.importorskip("pandas")
         importlib.import_module("mloda.user.pandas")  # registers the framework named below
         source = self._reducer_source(
@@ -702,15 +724,26 @@ class TestKeyColumnFeaturesRowReplacingSource:
             forward_group_exclude=frozenset({"unit"}),
             connection=object(),
         )
-        keys = key_column_features(Options(context={"partition_by": ["region"]}), [source], consumer_group=FeatureGroup)
-        part = _assert_part(keys, "value_int__sum_agg~region", {"partition_by": ["region"]})
+        consumed = source
+        if nested:
+            context = {"window_aggregation_type": "max", "in_features": source, "partition_by": ["region"]}
+            consumed = Feature("my_window_max", Options(context=context))
+        keys = key_column_features(
+            Options(context={"partition_by": ["region"]}), [consumed], consumer_group=FeatureGroup
+        )
+        forward_group = False if nested else None
+        part = _assert_part(
+            keys, "value_int__sum_agg~region", {"partition_by": ["region"]}, forward_group=forward_group
+        )
         assert part.domain == source.domain
         assert part.compute_frameworks == source.compute_frameworks
         assert part.implementation_pin == source.implementation_pin
         assert part.feature_group_scope == source.feature_group_scope
-        assert part.forward_group_exclude == source.forward_group_exclude
         assert source.framework_pinned and part.framework_pinned
         assert part.connection is source.connection is not None
+        if not nested:
+            # A nested part takes the options already forwarded and forwards nothing more.
+            assert part.forward_group_exclude == source.forward_group_exclude
         assert part.data_type is None
         assert part.uuid != source.uuid
 

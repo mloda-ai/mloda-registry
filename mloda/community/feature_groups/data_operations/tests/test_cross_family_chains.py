@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import gc
 import importlib
 import sqlite3
 from typing import Any
 
+import pyarrow as pa
 import pytest
-from mloda.provider import FeatureGroup, FeatureSet
-from mloda.user import DataAccessCollection, DataType, Feature, FeatureName, Options, mloda
+from mloda.provider import ComputeFramework, FeatureGroup, FeatureSet
+from mloda.user import DataAccessCollection, DataType, Domain, Feature, FeatureName, Options, mloda
 from mloda.user.pandas import PandasDataFrame
 from mloda.user.pyarrow import PyArrowTable
 from mloda.user.sqlite import SqliteFramework
 
+from mloda.community.feature_groups.data_operations import base as data_operations_base
 from mloda.community.feature_groups.data_operations.aggregation.base import AggregationFeatureGroup
 from mloda.community.feature_groups.data_operations.base import available_columns
 from mloda.community.feature_groups.data_operations.row_changing.resample.base import ResampleFeatureGroup
@@ -20,6 +23,9 @@ from mloda.community.feature_groups.data_operations.row_preserving.frame_aggrega
     FrameAggregateFeatureGroup,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.offset.base import OffsetFeatureGroup
+from mloda.community.feature_groups.data_operations.row_preserving.point_arithmetic.base import (
+    PointArithmeticFeatureGroup,
+)
 from mloda.community.feature_groups.data_operations.row_preserving.rank.base import RankFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.base import (
     ScalarAggregateFeatureGroup,
@@ -255,6 +261,9 @@ _CHAIN_GROUPS: set[type[FeatureGroup]] = {
     WindowAggregationFeatureGroup,
     _RegionKeyCleaner,
     _MergedRegionCleaner,
+    PointArithmeticFeatureGroup,
+    ScalarAggregateFeatureGroup,
+    ScalarArithmeticFeatureGroup,
 }
 
 
@@ -327,14 +336,25 @@ def test_chain_next_to_a_key_cleaning_group(
     assert sort_none_last(_column(results, cleaned)) == sort_none_last(expected_cleaned)
 
 
-def test_chain_plan_lists_the_key_part_as_input() -> None:
+@pytest.mark.parametrize(
+    ("chain", "lower"),
+    [
+        (_AGG_CHAIN, "value_int__sum_agg"),
+        # Groups without KeyColumnInputsMixin in between must not hide the reducer.
+        ("value_int__sum_agg__sum_scalar__max_agg", "value_int__sum_agg__sum_scalar"),
+        ("value_int__sum_agg__add_constant__max_agg", "value_int__sum_agg__add_constant"),
+    ],
+    ids=["direct", "scalar_aggregate_between", "scalar_arithmetic_between"],
+)
+def test_chain_plan_lists_the_key_part_as_input(chain: str, lower: str) -> None:
     plan = mloda.explain(
-        [Feature(_AGG_CHAIN, options=_cascaded({"partition_by": ["region"]}))],
+        [Feature(chain, options=_cascaded({"partition_by": ["region"], "constant": 5}))],
         compute_frameworks=[PandasDataFrame],
-        plugin_collector=enabled_with_implementations({PandasDataOpsTestDataCreator, AggregationFeatureGroup}),
+        plugin_collector=enabled_with_implementations({PandasDataOpsTestDataCreator, *_CHAIN_GROUPS}),
     )
-    (step,) = [step for step in plan if _AGG_CHAIN in step.feature_names]
-    assert set(step.input_feature_names) == {"value_int__sum_agg", "value_int__sum_agg~region"}
+    (step,) = [step for step in plan if chain in step.feature_names]
+    # Core lists the base of a declared part next to the part.
+    assert set(step.input_feature_names) == {lower, "value_int__sum_agg", "value_int__sum_agg~region"}
 
 
 _BY_REGION = {"partition_by": ["region"]}
@@ -360,6 +380,26 @@ def _typed_resample_next_to_chain() -> list[Feature]:
         Feature("value_int__resample_1_day_sum", options=options, data_type=DataType.INT64),
         Feature(_RESAMPLE_CHAIN, options=options),
     ]
+
+
+_ADDED_SUMS = "value_int__sum_agg&value_float__sum_agg__add_point"
+
+
+def _window_over_point_arithmetic() -> list[Feature]:
+    """The ``&`` name joins two aggregates, it is not one aggregate."""
+    source = Feature(_ADDED_SUMS, options=_cascaded(_BY_REGION))
+    context = {"window_aggregation_type": "max", "in_features": source, **_BY_REGION}
+    return [Feature("my_win", options=Options(group=NAN_AS_NULL, context=context))]
+
+
+def _window_over_configured_window_named_like_a_chain() -> list[Feature]:
+    """The source counts by its in_features, not by the ``__sum_agg__`` in its own name."""
+    lower = Feature("value_float__max_agg")
+    middle = Feature(
+        "total__sum_agg__top", options=Options(context={"window_aggregation_type": "max", "in_features": lower})
+    )
+    context = {"window_aggregation_type": "max", "in_features": middle}
+    return [Feature("my_win", options=Options(group={**NAN_AS_NULL, **_BY_REGION}, context=context))]
 
 
 def _masked_sibling() -> list[Feature]:
@@ -432,6 +472,22 @@ def _time_frame_behind_resample() -> list[Feature]:
             _TimedRowsCreator,
             {"value_int__resample_1_day_count__max_agg": [1, 1, 1, 1]},
         ),
+        (_window_over_point_arithmetic(), _TimedRowsCreator, {"my_win": [29, 130, 156.36, None]}),
+        (
+            _window_over_configured_window_named_like_a_chain(),
+            PandasDataOpsTestDataCreator,
+            {"my_win": [2.5, 7.5, 100, None]},
+        ),
+        (
+            _plain(_BY_REGION, "value_int__sum_agg__sum_scalar__max_agg"),
+            PandasDataOpsTestDataCreator,
+            {"value_int__sum_agg__sum_scalar__max_agg": [225, 225, 225, 225]},
+        ),
+        (
+            _plain({**_BY_REGION, "constant": 5}, "value_int__sum_agg__add_constant__max_agg"),
+            PandasDataOpsTestDataCreator,
+            {"value_int__sum_agg__add_constant__max_agg": [-5, 30, 75, 145]},
+        ),
     ],
     ids=[
         "over_count",
@@ -445,6 +501,10 @@ def _time_frame_behind_resample() -> list[Feature]:
         "order_by_masked_sibling",
         "time_frame_behind_resample",
         "over_resample_count",
+        "window_over_point_arithmetic",
+        "window_over_configured_window_named_like_a_chain",
+        "scalar_aggregate_between",
+        "scalar_arithmetic_between",
     ],
 )
 def test_chained_shapes_keep_their_values(
@@ -452,7 +512,7 @@ def test_chained_shapes_keep_their_values(
 ) -> None:
     results = _run_pandas(features, creator)
     for name, values in expected.items():
-        assert sort_none_last(_column(results, name)) == values, name
+        assert sort_none_last(_column(results, name)) == pytest.approx(values), name
 
 
 @pytest.mark.parametrize(
@@ -494,3 +554,126 @@ def test_aggregation_chain_on_other_frameworks(framework_path: str) -> None:
     finally:
         if connection is not None:
             connection.close()
+
+
+@pytest.mark.parametrize("identity", ["compute_framework", "implementation", "domain"])
+def test_reducer_two_levels_down_keeps_its_identity(identity: str) -> None:
+    pinned: dict[str, Any] = {
+        "compute_framework": {"compute_framework": "PandasDataFrame"},
+        "implementation": {"implementation": "PandasAggregation"},
+        "domain": {"domain": "default_domain"},
+    }[identity]
+    sales: set[type[FeatureGroup]] = set()
+    if identity == "domain":
+        # A twin in a second domain: the key part must stay in the domain of the pinned reducer.
+        class _SalesAggregation(AggregationFeatureGroup):
+            @classmethod
+            def get_domain(cls) -> Domain:
+                return Domain("sales")
+
+        sales.add(_SalesAggregation)
+
+    def _by_region(name: str, kind: str, operation: str, in_features: Any, **kwargs: Any) -> Feature:
+        context = {kind: operation, "in_features": in_features, **_BY_REGION}
+        return Feature(name, options=Options(group=NAN_AS_NULL, context=context), **kwargs)
+
+    inner = _by_region("my_sum", "aggregation_type", "sum", "value_int", **pinned)
+    middle = _by_region("mid", "window_aggregation_type", "max", inner)
+    try:
+        results = mloda.run_all(
+            [_by_region("out", "window_aggregation_type", "sum", middle)],
+            compute_frameworks=[PyArrowTable, PandasDataFrame],
+            plugin_collector=enabled_with_implementations(
+                {PyArrowDataOpsTestDataCreator, AggregationFeatureGroup, WindowAggregationFeatureGroup, *sales}
+            ),
+        )
+        assert sort_none_last(_column(results, "out")) == _SUMS
+    finally:
+        # A local subclass registers itself for the rest of the worker's session.
+        if sales:
+            data_operations_base._ROW_REPLACING_GROUPS.remove(_SalesAggregation)
+            sales.clear()
+            del _SalesAggregation
+            gc.collect()
+
+
+_PER_HEAD = "value_int__sum_agg__per_head"
+
+
+class _PerHead(FeatureGroup):
+    """A user group between two operations: it fixes the partition of the aggregate below it and doubles it."""
+
+    @classmethod
+    def feature_names_supported(cls) -> set[str]:
+        return {_PER_HEAD}
+
+    def input_features(self, options: Options, feature_name: FeatureName) -> set[Feature] | None:
+        context = {"partition_by": ["region", "category"]}
+        lower = Feature(
+            "value_int__sum_agg",
+            options=Options(context=context, cascade_context_keys=frozenset(context)),
+            forward_group=False,
+        )
+        return {lower}
+
+    @classmethod
+    def compute_framework_rule(cls) -> set[type[ComputeFramework]] | None:
+        return {PyArrowTable}
+
+    @classmethod
+    def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
+        doubled = [None if value is None else value * 2 for value in data["value_int__sum_agg"].to_pylist()]
+        return data.append_column(_PER_HEAD, pa.array(doubled))
+
+
+def test_window_over_a_user_group_between_reducer_and_window() -> None:
+    name = f"{_PER_HEAD}__max_window"
+    results = mloda.run_all(
+        [Feature(name, options=_cascaded(_BY_REGION))],
+        compute_frameworks=[PyArrowTable],
+        plugin_collector=enabled_with_implementations(
+            {PyArrowDataOpsTestDataCreator, AggregationFeatureGroup, WindowAggregationFeatureGroup, _PerHead}
+        ),
+    )
+    assert sort_none_last(_column(results, name)) == [-20, 30, 30, 110, 110, 120, 120, 120]
+
+
+class _TimedSourceRows(DataOperationsTestDataCreator):
+    """The raw fixture without the row that has no timestamp, for any framework."""
+
+    @classmethod
+    def get_raw_data(cls) -> dict[str, list[Any]]:
+        raw = DataOperationsTestDataCreator.get_raw_data()
+        kept = [row for row, stamp in enumerate(raw["timestamp"]) if stamp is not None]
+        return {name: [values[row] for row in kept] for name, values in raw.items()}
+
+
+# Pandas in test_chained_shapes_keep_their_values tolerates two specs of one name; these backends refuse them.
+@pytest.mark.parametrize(
+    "framework_path",
+    [
+        "mloda.user.pyarrow:PyArrowTable",
+        "mloda.user.polars:PolarsLazyDataFrame",
+        "mloda.user.python_dict:PythonDictFramework",
+    ],
+    ids=["pyarrow", "polars_lazy", "python_dict"],
+)
+def test_typed_resample_next_to_its_chain_computes_once(framework_path: str) -> None:
+    module_name, _, class_name = framework_path.partition(":")
+    if module_name.endswith("polars"):
+        pytest.importorskip("polars")
+    framework = getattr(importlib.import_module(module_name), class_name)
+    creator = type(f"_{class_name}TimedCreator", (_TimedSourceRows,), {"compute_framework": framework})
+
+    results = mloda.run_all(
+        _typed_resample_next_to_chain(),
+        compute_frameworks=[framework],
+        plugin_collector=enabled_with_implementations({creator, ResampleFeatureGroup, AggregationFeatureGroup}),
+    )
+
+    for name, expected in (
+        ("value_int__resample_1_day_sum", [-10, -5, 0, 10, 15, 15, 20, 30, 50, 60]),
+        (_RESAMPLE_CHAIN, [-10, 15, 20, 60]),
+    ):
+        (frame,) = [frame for frame in results if name in available_columns(frame)]
+        assert sort_none_last(extract_column(frame, name)) == expected, name

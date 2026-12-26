@@ -7,7 +7,16 @@ from collections.abc import Callable, Iterable
 from enum import Enum
 from typing import Any, NamedTuple, TypeVar, cast
 
-from mloda.provider import Cause, DefaultOptionKeys, Divergence, DivergenceKind, FeatureGroup, FeatureSet
+from mloda.provider import (
+    Cause,
+    DefaultOptionKeys,
+    Divergence,
+    DivergenceKind,
+    FeatureChainParserMixin,
+    FeatureGroup,
+    FeatureSet,
+    OperationFeatureGroup,
+)
 from mloda.user import Feature, FeatureName, Options
 
 from mloda.community.feature_groups.data_operations.helper_columns import copy_columns, drop_columns
@@ -312,11 +321,12 @@ _ROW_REPLACING_GROUPS: list[Any] = []
 
 
 class _Reducer(NamedTuple):
-    """The row-replacing feature a source is, or is made from."""
+    """The row-replacing feature a source is, or is made from; ``group`` None: one below a level no group computes."""
 
-    group: type[FeatureGroup]
+    group: type[FeatureGroup] | None
     name: str
     options: Options
+    feature: Feature | None  # None when only a level's name spells it.
     direct: bool
 
 
@@ -327,18 +337,6 @@ def _operation_groups(cls: type[Any]) -> Iterable[type[Any]]:
         yield from _operation_groups(subclass)
 
 
-def _level_group(name: str, options: Options) -> type[FeatureGroup]:
-    """The operation group computing ``name``, whose consumer-local keys apply to its inputs."""
-    matching: list[Any] = [
-        group
-        for group in _operation_groups(KeyColumnInputsMixin)
-        if hasattr(group, "_get_prefix_patterns") and name_matches_prefix(group, name)
-    ]
-    # Several patterns can match one name (window and time frame), so the full criteria decide first.
-    accepting = (group for group in matching if group.match_feature_group_criteria(name, options))
-    return cast(type[FeatureGroup], next(accepting, matching[0] if matching else FeatureGroup))
-
-
 def _forwarded(feature: Feature, consumer: Options, consumer_group: type[FeatureGroup]) -> Options:
     try:
         return feature.options_forwarded_from(consumer, consumer_group)
@@ -347,31 +345,61 @@ def _forwarded(feature: Feature, consumer: Options, consumer_group: type[Feature
         return feature.options
 
 
-def _find_reducer(
-    source: Feature, consumer: Options, consumer_group: type[FeatureGroup], direct: bool = True
-) -> _Reducer | None:
-    """The closest reducer of ``source`` (itself, a name prefix or a nested in_feature), options forwarded per level."""
-    reaching = _forwarded(source, consumer, consumer_group)
-    name = str(source.name)
-    segments = name.split("__")
-    level, options = name, reaching
-    for end in range(len(segments), 0, -1):
-        prefix = "__".join(segments[:end])
-        if prefix != name:
-            options = _forwarded(Feature(prefix), options, _level_group(level, options))
-            level = prefix
-        for group in _ROW_REPLACING_GROUPS:
-            if name_matches_prefix(group, prefix) or (
-                prefix == name and group.match_feature_group_criteria(source.name, options)
-            ):
-                return _Reducer(group, prefix, options, direct and prefix == name)
-    if DefaultOptionKeys.in_features in reaching:
-        level_group = _level_group(name, reaching)
-        for nested in reaching.get_in_features():
-            found = _find_reducer(nested, reaching, level_group, direct=False)
-            if found is not None:
-                return found
+def _name_sources(name: str, options: Options) -> tuple[type[FeatureGroup], list[str]] | None:
+    """The operation group that computes ``name`` and the sources the name spells, None if no group does."""
+    matching: list[Any] = [
+        group
+        for group in _operation_groups(OperationFeatureGroup)
+        if issubclass(group, FeatureChainParserMixin) and name_matches_prefix(group, name)
+    ]
+    # Several patterns can match one name (window and time frame), so the full criteria decide first.
+    matching.sort(key=lambda group: not group.match_feature_group_criteria(name, options))
+    for group in matching:
+        resolution = group.resolve_feature_name(name)
+        if resolution.owned and resolution.sources:
+            return group, list(resolution.sources)
     return None
+
+
+def _find_reducer(
+    source: Feature,
+    consumer: Options,
+    consumer_group: type[FeatureGroup],
+    *,
+    named: bool = False,
+    direct: bool = True,
+) -> _Reducer | None:
+    """The closest reducer of ``source`` (itself or below), options forwarded level by level."""
+    options = _forwarded(source, consumer, consumer_group)
+    name = str(source.name)
+    for group in _ROW_REPLACING_GROUPS:
+        # Options alone never make a reducer of a source that is only a part of a name.
+        if name_matches_prefix(group, name) or (not named and group.match_feature_group_criteria(source.name, options)):
+            return _Reducer(group, name, options, None if named else source, direct)
+
+    if (spelled := _name_sources(name, options)) is not None:
+        level_group, names = spelled
+        return _first_reducer([Feature(n) for n in names], options, level_group, named=True)
+    if not named and DefaultOptionKeys.in_features in options:
+        features = sorted(options.get_in_features(), key=lambda feature: str(feature.name))
+        return _first_reducer(features, options, FeatureGroup, named=False)
+    # An unknown level over a reducer: what its frame holds is unknown.
+    return _Reducer(None, name, options, None, direct) if _spells_reducer(name) else None
+
+
+def _first_reducer(
+    sources: list[Feature], options: Options, level_group: type[FeatureGroup], *, named: bool
+) -> _Reducer | None:
+    """The reducer of the first of a level's ``sources`` that has one."""
+    found = (_find_reducer(source, options, level_group, named=named, direct=False) for source in sources)
+    return next((reducer for reducer in found if reducer is not None), None)
+
+
+def _spells_reducer(name: str) -> bool:
+    """True if a prefix of ``name`` matches a row-replacing group's pattern."""
+    segments = name.split("__")
+    prefixes = ("__".join(segments[:end]) for end in range(1, len(segments) + 1))
+    return any(name_matches_prefix(group, prefix) for prefix in prefixes for group in _ROW_REPLACING_GROUPS)
 
 
 def _in_scope(group: type[FeatureGroup], scope: str | type[FeatureGroup]) -> bool:
@@ -380,16 +408,16 @@ def _in_scope(group: type[FeatureGroup], scope: str | type[FeatureGroup]) -> boo
     return any(ancestor.__name__ == scope for ancestor in group.__mro__)
 
 
-def _feature_beside(reducer: _Reducer, source: Feature, name: str) -> Feature:
+def _feature_beside(reducer: _Reducer, name: str) -> Feature:
     """``name`` requested so that it resolves to the same step as the reducer."""
-    if not reducer.direct:
-        return Feature(name, options=reducer.options._fork(), forward_group=False)
+    source = Feature(name) if reducer.feature is None else reducer.feature
+    # Below the direct source the options are already forwarded, so nothing more is inherited.
     feature = Feature(
         name,
-        options=source.options._fork(),
+        options=(source.options if reducer.direct else reducer.options)._fork(),
         feature_group=source.feature_group_scope,
-        forward_group=source.forward_group,
-        forward_group_exclude=source.forward_group_exclude,
+        forward_group=source.forward_group if reducer.direct else False,
+        forward_group_exclude=source.forward_group_exclude if reducer.direct else None,
         inherit_context_keys=source.inherit_context_keys,
         connection=source.connection,
     )
@@ -446,8 +474,8 @@ def key_column_features(
         reducer = _find_reducer(source, options, consumer_group)
         if reducer is None:
             continue
-        scope = source.feature_group_scope
-        if reducer.direct and scope is not None and not any(_in_scope(g, scope) for g in _ROW_REPLACING_GROUPS):
+        scope = None if reducer.feature is None else reducer.feature.feature_group_scope
+        if reducer.group is None or (scope is not None and not any(_in_scope(g, scope) for g in _ROW_REPLACING_GROUPS)):
             return set()
         # The reducer's frame holds only its keys and aggregates, so nothing else is declared over it.
         parts = reducer.group.output_parts(reducer.name, reducer.options) or ()
@@ -457,9 +485,9 @@ def key_column_features(
                 continue
             part = _key_part(column)
             if part in parts:
-                declared.add(_feature_beside(reducer, source, f"{reducer.name}~{part}"))
+                declared.add(_feature_beside(reducer, f"{reducer.name}~{part}"))
             elif column == reducer.name:
-                declared.add(_feature_beside(reducer, source, column))
+                declared.add(_feature_beside(reducer, column))
         return declared
     return {Feature(name) for name in names if name not in taken}
 
