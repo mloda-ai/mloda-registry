@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mloda-community-eforms"
-version = "0.16.0"
+version = "0.17.0"
 description = "EU public tenders from TED eForms notices: lots with corrections applied and every value cited, for mloda"
 readme = "README.md"
 license = "Apache-2.0"
