@@ -558,6 +558,10 @@ def test_both_concepts_in_one_request() -> None:
     assert len(got["receivables__sources~origins"]) == 1
 
 
+def test_the_total_declares_that_it_replaces_rows() -> None:
+    assert SourcesFeatureGroup.replaces_rows() is True
+
+
 def test_a_concept_next_to_its_total_gives_both() -> None:
     got = _run(FIX / "dossier_a", ["revenue", "revenue__sources"], PLUGINS)
     concept = {f"revenue~{p}" for p in ("value", "origins", "basis", ADMISSIBILITY_COLUMN)}

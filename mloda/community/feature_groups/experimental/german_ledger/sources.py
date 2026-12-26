@@ -45,6 +45,11 @@ class SourcesFeatureGroup(FeatureChainParserMixin, FeatureGroup):
     RECOGNITION_ONLY_PATTERN = True
 
     @classmethod
+    def replaces_rows(cls) -> bool:
+        """Returns a new, reduced frame and never mutates its input."""
+        return True
+
+    @classmethod
     def compute_framework_rule(cls) -> Any:
         return {PyArrowTable}
 
