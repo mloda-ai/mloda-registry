@@ -18,7 +18,7 @@ from mloda.community.feature_groups.data_operations.mask_utils import build_sql_
 from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     instant_extreme,
     is_temporal_extreme,
-    register_instant,
+    readable_source_sql,
     sqlite_numeric_type,
     temporal_source_type,
 )
@@ -84,9 +84,7 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
             agg_func = _SQLITE_AGG_FUNCS[spec.agg_type]
             source_temporal = temporal_source_type(data, spec.source_col)
             if source_temporal is not None and is_temporal_extreme(agg_func, source_temporal):
-                register_instant(data.connection)
-                if spec.mask_spec is not None:
-                    source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, spec.mask_spec, source_sql)
+                source_sql = readable_source_sql(data, spec.source_col, spec.mask_spec, "SQLite aggregation")
                 typed[spec.feature_name] = source_temporal
                 agg_parts.append(f"{instant_extreme(agg_func, source_sql)} AS {quote_ident(spec.feature_name)}")
                 continue

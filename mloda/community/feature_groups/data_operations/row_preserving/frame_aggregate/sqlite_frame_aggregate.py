@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 import uuid
 from typing import Any
@@ -49,6 +50,8 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     encode_instant,
     instant_expr,
     is_temporal_extreme,
+    readable_source_sql,
+    require_readable_keys,
     sqlite_numeric_type,
     temporal_source_type,
     unreadable_instant_error,
@@ -103,7 +106,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         return group.aggregate(
             data,
             features,
-            compute_frame=cls._compute_frame,
+            compute_frame=functools.partial(cls._compute_frame, checked=data),
             column_semantics=cls._column_semantics,
         )
 
@@ -131,7 +134,11 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_unit: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
         time_rule: TimeRule = DEFAULT_TIME_RULE,
+        *,
+        checked: SqliteRelation | None = None,
     ) -> SqliteRelation:
+        # The unchained input: checking the chained relation would re-run every earlier window view.
+        checked = data if checked is None else checked
         agg_func = _SQLITE_AGG_FUNCS.get(agg_type)
         if agg_func is None:
             raise unsupported_agg_type_error(
@@ -141,16 +148,13 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 operation="frame aggregate",
             )
 
-        quoted_source = quote_ident(source_col)
-        source_sql = quoted_source
-        if mask_spec is not None:
-            source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, quoted_source)
+        require_readable_keys(checked, partition_by, "SQLite frame aggregate: partition_by column")
 
         if frame_type == "time":
             return cls._compute_time_frame(
                 data=data,
                 feature_name=feature_name,
-                quoted_source=quoted_source,
+                source_col=source_col,
                 source_type=dict(zip(data.columns, data.types, strict=True))[source_col],
                 partition_by=partition_by,
                 order_by=order_by,
@@ -159,6 +163,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 frame_unit=frame_unit,
                 mask_spec=mask_spec,
                 time_rule=time_rule,
+                checked=checked,
             )
 
         frame: WindowFrame
@@ -178,19 +183,23 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         # ``ORDER BY ... NULLS LAST``, equivalent to the old
         # ``CASE WHEN order IS NULL THEN 1 ELSE 0 END, order`` sort key.
         original_cols = list(data.columns)
+        source_type = temporal_source_type(data, source_col)
+        temporal = source_type is not None and is_temporal_extreme(agg_func, source_type)
+        if temporal:
+            source_sql = readable_source_sql(checked, source_col, mask_spec, "SQLite frame aggregate")
+        else:
+            source_sql = quote_ident(source_col)
+            if mask_spec is not None:
+                source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, source_sql)
         # rn breaks order_by ties by input position.
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})
         tagged = data.with_row_number(rn)
         order: list[str | OrderBy] = [OrderBy(order_by, nulls="last"), rn]
-        source_type = temporal_source_type(data, source_col)
-        if source_type is not None and is_temporal_extreme(agg_func, source_type):
-            encoded = encode_instant(quoted_source)
-            if mask_spec is not None:
-                encoded = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, encoded)
+        if source_type is not None and temporal:
             return window_temporal_extreme(
                 tagged,
                 agg_func,
-                encoded,
+                encode_instant(source_sql),
                 feature_name,
                 original_cols,
                 source_type,
@@ -212,7 +221,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         cls,
         data: SqliteRelation,
         feature_name: str,
-        quoted_source: str,
+        source_col: str,
         source_type: pa.DataType,
         partition_by: list[str],
         order_by: str,
@@ -221,6 +230,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
         frame_unit: str | None,
         mask_spec: list[tuple[str, str, Any]] | None,
         time_rule: TimeRule,
+        checked: SqliteRelation,
     ) -> SqliteRelation:
         """Compute a time-based window aggregate via a correlated subquery.
 
@@ -272,17 +282,17 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             key = pick_helper_column_name(taken=taken)
             taken.add(key)
             key_names.append(quote_ident(key))
-        # Build the inner aggregate expression with the ``s.`` alias prefix; a temporal min/max reads the
-        # encoded helper column and decodes after aggregating.
-        inner_source = f"s.{quoted_enc}" if temporal else f"s.{quoted_source}"
-        inner_source_sql = (
-            build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, inner_source)
-            if mask_spec is not None
-            else inner_source
-        )
-        aggregate_sql = (
-            decode_instant(f"{agg_func}({inner_source_sql})") if temporal else f"{agg_func}({inner_source_sql})"
-        )
+        # Inner aggregate over ``s``: temporal min/max decodes a pre-masked helper column, others mask here.
+        encoded_cols: list[str] = []
+        if temporal:
+            source_sql = readable_source_sql(checked, source_col, mask_spec, "SQLite frame aggregate")
+            encoded_cols.append(f"{encode_instant(source_sql)} AS {quoted_enc}")
+            aggregate_sql = decode_instant(f"{agg_func}(s.{quoted_enc})")
+        else:
+            inner_source_sql = f"s.{quote_ident(source_col)}"
+            if mask_spec is not None:
+                inner_source_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, inner_source_sql)
+            aggregate_sql = f"{agg_func}({inner_source_sql})"
         if key_names:
             partition_eq = " AND ".join(f"(s.{k} = t.{k} OR (s.{k} IS NULL AND t.{k} IS NULL))" for k in key_names)
         else:
@@ -313,7 +323,7 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
             helper_cols = ", ".join(
                 [
                     f"{instant_expr(data, order_by)} AS {quoted_inst}",
-                    *([f"{encode_instant(quoted_source)} AS {quoted_enc}"] if temporal else []),
+                    *encoded_cols,
                     *[f"{data._sort_key(c)} AS {k}" for c, k in zip(partition_by, key_names, strict=True)],
                 ]
             )

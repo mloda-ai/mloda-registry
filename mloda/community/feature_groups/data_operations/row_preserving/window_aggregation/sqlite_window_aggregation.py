@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 from mloda.provider import Cause, ComputeFramework, Divergence, DivergenceKind, FeatureSet, Implementation
@@ -15,6 +16,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.window_aggreg
 from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     encode_instant,
     is_temporal_extreme,
+    readable_source_sql,
     temporal_source_type,
     window_temporal_extreme,
 )
@@ -59,7 +61,7 @@ class SqliteWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         features: FeatureSet,
         framework: ComputeFramework | None,
     ) -> Any:
-        return group.aggregate(data, features, compute_window=cls._compute_window)
+        return group.aggregate(data, features, compute_window=functools.partial(cls._compute_window, checked=data))
 
     @classmethod
     def _compute_window(
@@ -71,7 +73,11 @@ class SqliteWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         agg_type: str,
         order_by: str | None = None,
         mask_spec: list[tuple[str, str, Any]] | None = None,
+        *,
+        checked: SqliteRelation | None = None,
     ) -> SqliteRelation:
+        # The unchained input: checking the chained relation would re-run every earlier window view.
+        checked = data if checked is None else checked
         agg_func = _SQLITE_AGG_FUNCS.get(agg_type)
         if agg_func is None:
             raise unsupported_agg_type_error(agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
@@ -79,9 +85,7 @@ class SqliteWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         quoted_source = quote_ident(source_col)
         source_type = temporal_source_type(data, source_col)
         if source_type is not None and is_temporal_extreme(agg_func, source_type):
-            encoded = encode_instant(quoted_source)
-            if mask_spec is not None:
-                encoded = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, encoded)
+            encoded = encode_instant(readable_source_sql(checked, source_col, mask_spec, "SQLite window aggregation"))
             return window_temporal_extreme(
                 data, agg_func, encoded, feature_name, list(data.columns), source_type, partition_by=partition_by
             )

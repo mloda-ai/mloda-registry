@@ -14,6 +14,7 @@ function, so mixed offsets order by instant and the gap test is exact.
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 from typing import Any
 
@@ -23,7 +24,11 @@ from mloda.user.sqlite import SqliteFramework, SqliteRelation, pick_helper_colum
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization.base import (
     SessionizationFeatureGroup,
 )
-from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_expr, unreadable_instant_error
+from mloda.community.feature_groups.data_operations.sqlite_helpers import (
+    instant_expr,
+    require_readable_keys,
+    unreadable_instant_error,
+)
 
 
 class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
@@ -38,7 +43,7 @@ class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
         features: FeatureSet,
         framework: ComputeFramework | None,
     ) -> Any:
-        return group.sessionize(data, features, compute_session=cls._compute_session)
+        return group.sessionize(data, features, compute_session=functools.partial(cls._compute_session, checked=data))
 
     @classmethod
     def _compute_session(
@@ -48,7 +53,12 @@ class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
         order_col: str,
         threshold_seconds: int,
         partition_by: list[str],
+        *,
+        checked: SqliteRelation | None = None,
     ) -> SqliteRelation:
+        # The unchained input: checking the chained relation would re-run every earlier window view.
+        checked = data if checked is None else checked
+        require_readable_keys(checked, partition_by, "SQLite sessionization: partition_by column")
         # Safety: every identifier (order column, partition columns, table name)
         # is quoted via quote_ident(); the only interpolated literal is the
         # integer threshold_seconds. No user-controlled string is inlined unquoted.
