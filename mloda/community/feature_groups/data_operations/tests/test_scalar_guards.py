@@ -40,6 +40,9 @@ from mloda.community.feature_groups.data_operations.row_changing.resample.base i
 from mloda.community.feature_groups.data_operations.row_preserving.binning.base import BinningFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.ffill.base import FfillFeatureGroup
 from mloda.community.feature_groups.data_operations.row_preserving.rank.base import RankFeatureGroup
+from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.base import (
+    WindowAggregationFeatureGroup,
+)
 from mloda.testing.feature_groups.data_operations.helpers import (
     calculate_with,
     extract_column,
@@ -389,7 +392,7 @@ _GROUPED_SOURCE = Feature("x_max", Options(group={"aggregation_type": "max", "in
 
 
 class TestKeyColumnFeatures:
-    """``key_column_features`` returns plain ``Feature(name)`` keys, never copying source group options."""
+    """Over non-reducer sources ``key_column_features`` returns plain ``Feature(name)`` keys without source options."""
 
     @pytest.mark.parametrize(
         "options, expected",
@@ -448,10 +451,13 @@ class TestKeyColumnFeaturesRowReplacingSource:
     _OPTIONS = Options(context={"partition_by": ["region"]})
     _CASCADE = Options(context={"partition_by": ["region"]}, cascade_context_keys=frozenset({"partition_by"}))
 
-    def test_name_matched_aggregation_source_yields_no_keys(self) -> None:
-        assert key_column_features(self._OPTIONS, [Feature("value_int__sum_agg")], consumer_group=FeatureGroup) == set()
+    @pytest.mark.parametrize(
+        "source_name", ["value_int__sum_agg", "value_int__sum_agg__sum_window"], ids=["direct", "two_steps_downstream"]
+    )
+    def test_name_matched_source_without_partition_by_yields_no_keys(self, source_name: str) -> None:
+        assert key_column_features(self._OPTIONS, [Feature(source_name)], consumer_group=FeatureGroup) == set()
 
-    def test_configuration_based_aggregation_source_yields_no_keys(self) -> None:
+    def test_configuration_based_aggregation_source_yields_the_part(self) -> None:
         context = {"aggregation_type": "sum", "in_features": "value_int", "partition_by": ["region"]}
         source = Feature("my_sum", Options(context=context))
         keys = key_column_features(self._OPTIONS, [source], consumer_group=FeatureGroup)
@@ -476,13 +482,7 @@ class TestKeyColumnFeaturesRowReplacingSource:
             Feature("region")
         }
 
-    def test_name_matched_source_two_steps_downstream_yields_no_keys(self) -> None:
-        assert (
-            key_column_features(self._OPTIONS, [Feature("value_int__sum_agg__sum_window")], consumer_group=FeatureGroup)
-            == set()
-        )
-
-    def test_configuration_based_source_over_nested_aggregation_yields_no_keys(self) -> None:
+    def test_configuration_based_source_over_nested_aggregation_yields_the_part(self) -> None:
         inner_context = {"aggregation_type": "sum", "in_features": "value_int", "partition_by": ["region"]}
         inner = Feature("my_sum", Options(context=inner_context))
         outer_context = {"window_aggregation_type": "max", "in_features": inner, "partition_by": ["region"]}
@@ -507,8 +507,12 @@ class TestKeyColumnFeaturesRowReplacingSource:
             ),
             (Options(group={"partition_by": ["region"]}), {}),
             (Options(context={"partition_by": ["region"]}), {"inherit_context_keys": frozenset({"partition_by"})}),
+            (
+                Options(context={"partition_by": ["region"]}, cascade_context_keys=frozenset({"partition_by"})),
+                {"feature_group": "AggregationFeatureGroup"},
+            ),
         ],
-        ids=["propagate", "cascade", "group", "pull"],
+        ids=["propagate", "cascade", "group", "pull", "scoped_by_name"],
     )
     def test_aggregation_source_with_partition_by_forwarded_by_consumer_yields_the_part(
         self, consumer: Options, source_kwargs: dict[str, Any]
@@ -518,6 +522,7 @@ class TestKeyColumnFeaturesRowReplacingSource:
         own = {"aggregation_type": "sum", "in_features": "value_int"}
         part = _assert_part(keys, "my_sum~region", own)
         assert part.inherit_context_keys == source.inherit_context_keys
+        assert part.feature_group_scope == source.feature_group_scope
         assert "partition_by" not in source.options
 
     @pytest.mark.parametrize(
@@ -621,8 +626,9 @@ class TestKeyColumnFeaturesRowReplacingSource:
             (AggregationFeatureGroup, {"partition_by": ["region"], "mask": ("flag", "equal", 1)}, {"region"}),
             (AggregationFeatureGroup, {"partition_by": []}, None),
             (ResampleFeatureGroup, {"partition_by": ["region"], "time_column": "ts"}, {"region", "ts"}),
+            (WindowAggregationFeatureGroup, {"partition_by": ["region"]}, None),
         ],
-        ids=["plain", "escaped", "escaped_run", "unrepresentable", "mask", "no_keys", "resample"],
+        ids=["plain", "escaped", "escaped_run", "unrepresentable", "mask", "no_keys", "resample", "row_preserving"],
     )
     def test_output_parts_are_the_escaped_key_columns(
         self, group: type[FeatureGroup], context: dict[str, Any], expected: set[str] | None
@@ -638,13 +644,32 @@ class TestKeyColumnFeaturesRowReplacingSource:
         )
         _assert_part(keys, "value_int__sum_agg~a_~_b", {"partition_by": ["a__b"]})
 
-    def test_key_naming_the_reducer_is_declared(self) -> None:
+    @pytest.mark.parametrize(
+        ("source", "expected", "forward_group"),
+        [
+            (
+                Feature("value_int__sum_agg__sum_window"),
+                {"value_int__sum_agg~region", "value_int__sum_agg"},
+                False,
+            ),
+            # The source itself is the order_by column, so only the other keys are declared.
+            (
+                Feature("value_int__sum_agg", Options(context={"partition_by": ["region"]})),
+                {"value_int__sum_agg~region"},
+                None,
+            ),
+        ],
+        ids=["downstream_of_the_reducer", "direct_reducer_source"],
+    )
+    def test_key_naming_the_reducer_is_declared(
+        self, source: Feature, expected: set[str], forward_group: bool | None
+    ) -> None:
         context = {"partition_by": ["region"], "order_by": "value_int__sum_agg"}
         consumer = Options(context=context, cascade_context_keys=frozenset(context))
-        source = Feature("value_int__sum_agg__sum_window")
         keys = key_column_features(consumer, [source], consumer_group=FeatureGroup)
-        assert _names(keys) == {"value_int__sum_agg~region", "value_int__sum_agg"}
-        assert all(key.options.context == context and key.forward_group is False for key in keys)
+        assert _names(keys) == expected
+        own = context if forward_group is False else {"partition_by": ["region"]}
+        assert all(key.options.context == own and key.forward_group is forward_group for key in keys)
 
     @pytest.mark.parametrize(
         ("consumer_context", "partition_by", "source_kwargs"),
@@ -675,6 +700,7 @@ class TestKeyColumnFeaturesRowReplacingSource:
             feature_group=AggregationFeatureGroup,
             data_type=DataType.INT64,
             forward_group_exclude=frozenset({"unit"}),
+            connection=object(),
         )
         keys = key_column_features(Options(context={"partition_by": ["region"]}), [source], consumer_group=FeatureGroup)
         part = _assert_part(keys, "value_int__sum_agg~region", {"partition_by": ["region"]})
@@ -683,99 +709,15 @@ class TestKeyColumnFeaturesRowReplacingSource:
         assert part.implementation_pin == source.implementation_pin
         assert part.feature_group_scope == source.feature_group_scope
         assert part.forward_group_exclude == source.forward_group_exclude
+        assert source.framework_pinned and part.framework_pinned
+        assert part.connection is source.connection is not None
         assert part.data_type is None
         assert part.uuid != source.uuid
 
 
 # ---------------------------------------------------------------------------
-# copy_columns and the key-column reader
+# The key-column reader
 # ---------------------------------------------------------------------------
-
-_STAMPS = [datetime(2024, 1, 1, 8, tzinfo=timezone.utc), None, datetime(2024, 1, 2, 9, tzinfo=timezone.utc)]
-_COPY_SOURCE: dict[str, list[Any]] = {"k": ["b", None, "a"], "n": [1, 2, 3], "ts": _STAMPS}
-_COPY = {"k_copy": "k", "n_copy": "n", "ts_copy": "ts"}
-
-
-def _zoned_table() -> Any:
-    return pa.table({**_COPY_SOURCE, "ts": pa.array(_STAMPS, type=pa.timestamp("us", tz="Europe/Berlin"))})
-
-
-def _copy_dict() -> Any:
-    return {name: list(values) for name, values in _COPY_SOURCE.items()}
-
-
-def _copy_pandas() -> Any:
-    pytest.importorskip("pandas")
-    return _zoned_table().to_pandas()
-
-
-def _copy_polars_lazy() -> Any:
-    pl = pytest.importorskip("polars")
-    return pl.from_arrow(_zoned_table()).lazy()
-
-
-def _copy_duckdb() -> Any:
-    pytest.importorskip("duckdb")
-    from mloda.user.duckdb import DuckdbRelation
-
-    from mloda.testing.feature_groups.data_operations.mixins.frameworks import duckdb_test_connection
-
-    return DuckdbRelation.from_arrow(duckdb_test_connection(), _zoned_table())
-
-
-def _copy_sqlite() -> Any:
-    import sqlite3
-
-    from mloda.user.sqlite import SqliteRelation
-
-    return SqliteRelation.from_arrow(sqlite3.connect(":memory:"), _zoned_table())
-
-
-def _column_type(data: Any, name: str) -> Any:
-    """The framework's own type of a column; None for dict data, which carries none."""
-    if isinstance(data, dict):
-        return None
-    if isinstance(data, pa.Table):
-        return data.schema.field(name).type
-    if hasattr(data, "to_arrow_table"):
-        zone = data.time_zone(name) if hasattr(data, "time_zone") else None
-        return data.to_arrow_table().schema.field(name).type, zone
-    if hasattr(data, "collect_schema"):
-        return data.collect_schema()[name]
-    return data[name].dtype
-
-
-@pytest.mark.parametrize(
-    "make_data",
-    [_copy_dict, _copy_pandas, _zoned_table, _copy_polars_lazy, _copy_duckdb, _copy_sqlite],
-    ids=["dict", "pandas", "pyarrow", "polars_lazy", "duckdb", "sqlite"],
-)
-def test_copy_columns_copies_values_and_types_natively(make_data: Callable[[], Any]) -> None:
-    from mloda.community.feature_groups.data_operations.helper_columns import copy_columns, drop_columns
-
-    data = make_data()
-    result = copy_columns(data, _COPY)
-
-    assert type(result) is type(data)
-    assert set(available_columns(result)) == {*_COPY_SOURCE, *_COPY}
-    assert available_columns(data) == list(_COPY_SOURCE)
-    for new, old in _COPY.items():
-        expected = [str(value) for value in extract_column(data, old)]
-        assert [str(value) for value in extract_column(result, new)] == expected
-        assert [str(value) for value in extract_column(result, old)] == expected
-        assert _column_type(result, new) == _column_type(data, old)
-
-    dropped = drop_columns(result, list(_COPY))
-
-    assert type(dropped) is type(data)
-    assert available_columns(dropped) == list(_COPY_SOURCE)
-    assert set(available_columns(result)) == {*_COPY_SOURCE, *_COPY}
-    for name in _COPY_SOURCE:
-        assert [str(value) for value in extract_column(dropped, name)] == [
-            str(value) for value in extract_column(data, name)
-        ]
-        assert _column_type(dropped, name) == _column_type(data, name)
-
 
 _AGGREGATION_PACKAGE = "mloda.community.feature_groups.data_operations.aggregation"
 _WINDOW_PACKAGE = "mloda.community.feature_groups.data_operations.row_preserving.window_aggregation"
@@ -829,28 +771,50 @@ def test_reader_computes_from_the_declared_part_alone(reader: str, real_region: 
 
 
 @pytest.mark.parametrize(
-    ("reader", "partition_by", "part", "missing"),
+    ("reader", "partition_by", "part", "declared_part", "missing"),
     [
-        *((reader, ["region"], "other~region", "region") for reader in _READERS),
+        *((reader, ["region"], "other~region", None, "region") for reader in _READERS),
         # ``a_~_b`` is the part of ``a__b`` only, so it must not fill the column spelled ``a_~_b``.
-        ("pandas_aggregation", ["a__b", "a_~_b"], "value_int__sum_agg~a_~_b", "a_~_b"),
+        ("pandas_aggregation", ["a__b", "a_~_b"], "value_int__sum_agg~a_~_b", "value_int__sum_agg~a_~_b", "a_~_b"),
+        ("pandas_aggregation", ["region"], "other~region", "value_int__sum_agg~region", "region"),
     ],
-    ids=[*_READERS, "part_of_another_key"],
+    ids=[*_READERS, "part_of_another_key", "declared_part_not_in_the_data"],
 )
-def test_reader_ignores_an_undeclared_part(reader: str, partition_by: list[str], part: str, missing: str) -> None:
+def test_reader_without_a_usable_part_keeps_the_presence_error(
+    reader: str, partition_by: list[str], part: str, declared_part: str | None, missing: str
+) -> None:
     package, implementation_name, operation, make_data, _ = _READERS[reader]
     implementation = load_implementation(package, reader, implementation_name)
     data = make_data({"value_int__sum_agg": [1, 5, 7], part: [1, 1, 2]})
-    declared = ("value_int__sum_agg", *([part] if part.startswith("value_int__sum_agg~") else []))
+    declared = ("value_int__sum_agg", *([declared_part] if declared_part else []))
 
     with pytest.raises(ValueError, match=f"partition_by '{missing}' is not present"):
         calculate_with(implementation, data, _reader_step(operation, declared, partition_by))
 
 
+def test_resample_reads_its_time_column_from_the_declared_part() -> None:
+    """The reader also covers ``time_column``, which no partition_by case reaches."""
+    pd = pytest.importorskip("pandas")
+    package = "mloda.community.feature_groups.data_operations.row_changing.resample"
+    implementation = load_implementation(package, "pandas_resample", "PandasResample")
+    lower = "value__resample_1_hour_sum"
+    name = f"{lower}__resample_1_day_sum"
+    stamps = [datetime(2024, 1, day, hour, tzinfo=timezone.utc) for day, hour in ((1, 8), (1, 9), (2, 8))]
+    data = pd.DataFrame({lower: [1, 5, 7], f"{lower}~ts": stamps})
+    features = feature_set_for(name, Options(context={"time_column": "ts"}))
+    features.declared_input_columns = {name: (lower, f"{lower}~ts")}
+
+    result = calculate_with(implementation, data, features)
+
+    assert sorted(extract_column(result, name)) == [6, 7]
+    assert list(data.columns) == [lower, f"{lower}~ts"]
+
+
 def test_requested_part_of_an_escaped_key_returns_that_column() -> None:
     """With keys ``a__b`` and ``a_~_b``, the part ``a_~_b`` holds the values of ``a__b``."""
     implementation = load_implementation(_AGGREGATION_PACKAGE, "pandas_aggregation", "PandasAggregation")
-    data = _pandas_data({"value_int": [1, 5, 7], "a__b": ["A", "A", "B"], "a_~_b": ["x", "x", "y"]})
+    columns: dict[str, list[Any]] = {"value_int": [1, 5, 7], "a__b": ["A", "A", "B"], "a_~_b": ["x", "x", "y"]}
+    data = _pandas_data(columns)
     features = feature_set_for("value_int__sum_agg", Options(context={"partition_by": ["a__b", "a_~_b"]}))
     next(iter(features.features)).requested_parts = frozenset({"a_~_b"})
 

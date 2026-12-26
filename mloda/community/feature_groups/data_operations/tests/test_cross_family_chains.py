@@ -354,6 +354,14 @@ def _typed_next_to_chain() -> list[Feature]:
     ]
 
 
+def _typed_resample_next_to_chain() -> list[Feature]:
+    options = _cascaded({**_BY_REGION, **_TIMED})
+    return [
+        Feature("value_int__resample_1_day_sum", options=options, data_type=DataType.INT64),
+        Feature(_RESAMPLE_CHAIN, options=options),
+    ]
+
+
 def _masked_sibling() -> list[Feature]:
     context = {**_BY_REGION_ORDERED, "mask": ("value_int", "less_than", 20)}
     masked = Options(group=NAN_AS_NULL, context=context, cascade_context_keys=frozenset(_BY_REGION_ORDERED))
@@ -383,6 +391,14 @@ def _time_frame_behind_resample() -> list[Feature]:
             {"value_int__count_agg": [1, 3, 3, 4], "value_int__count_agg__max_agg": [1, 3, 3, 4]},
         ),
         (_typed_next_to_chain(), PandasDataOpsTestDataCreator, {"value_int__sum_agg": _SUMS, _AGG_CHAIN: _SUMS}),
+        (
+            _typed_resample_next_to_chain(),
+            _TimedRowsCreator,
+            {
+                "value_int__resample_1_day_sum": [-10, -5, 0, 10, 15, 15, 20, 30, 50, 60],
+                _RESAMPLE_CHAIN: [-10, 15, 20, 60],
+            },
+        ),
         (
             _plain({"partition_by": ["region__clean"]}, _AGG_CHAIN),
             PandasDataOpsTestDataCreator,
@@ -421,6 +437,7 @@ def _time_frame_behind_resample() -> list[Feature]:
         "over_count",
         "count_next_to_chain",
         "typed_next_to_chain",
+        "typed_resample_next_to_chain",
         "key_with_chain_separator",
         "two_keys",
         "no_keys",

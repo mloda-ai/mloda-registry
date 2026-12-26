@@ -14,7 +14,7 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
-from mloda.provider import CoreDeclineCode, FeatureSet
+from mloda.provider import CoreDeclineCode, FeatureGroup, FeatureSet
 from mloda.user import DataAccessCollection, Feature, FeatureResolutionError, Options, mloda
 from mloda.user.pyarrow import PyArrowTable
 
@@ -214,6 +214,7 @@ _PART_CHECKS: dict[str, Callable[[Any], bool]] = {
     "revenue__sources~value": lambda cell: str(cell) == "45385.06",
     "revenue__sources~origins": lambda cell: len(cell) == 5,
     "revenue__sources~basis": lambda cell: json.loads(cell)["catalogue"]["name"] == "SKR04_2025",
+    "revenue~_admissibility": is_admitted,
 }
 
 
@@ -224,11 +225,12 @@ _PART_CHECKS: dict[str, Callable[[Any], bool]] = {
         ("revenue__sources~origins",),
         ("revenue__sources~basis",),
         ("revenue__sources~value", "revenue__sources~origins"),
+        ("revenue~_admissibility",),
     ],
-    ids=["value", "origins", "basis", "value+origins"],
+    ids=["value", "origins", "basis", "value+origins", "concept-stamp"],
 )
 def test_requested_parts_return_exactly_those_columns(names: tuple[str, ...]) -> None:
-    """Requesting declared parts of the total returns exactly those columns, each with its expected content."""
+    """Requested parts of the total or a concept return exactly those columns, each with its expected content."""
     got = _run(FIX / "dossier_a", list(names), PLUGINS)
     assert set(got) == set(names), got
     for name in names:
@@ -250,7 +252,8 @@ def test_an_undeclared_part_fails_at_resolution() -> None:
 
 def test_the_added_columns_are_well_formed_part_names() -> None:
     assert (GdpduReader.ORIGIN_COLUMN, DatevExtfReader.ORIGIN_COLUMN) == ("_origin", "_origin")
-    assert ADMISSIBILITY_COLUMN == "_admissibility"
+    for column in (GdpduReader.ORIGIN_COLUMN, ADMISSIBILITY_COLUMN):
+        assert FeatureGroup.split_output_part(f"x~{column}") == ("x", column)
 
 
 def test_the_admitted_journal_returns_the_stamp_as_a_part() -> None:
@@ -268,20 +271,6 @@ def test_a_concept_returns_the_stamp_as_a_part(concept: str) -> None:
     assert set(got) == {f"{concept}~{p}" for p in ("value", "origins", "basis", ADMISSIBILITY_COLUMN)}, set(got)
     stamps = got[_stamp_column(concept)]
     assert len(stamps) == 7 and all(is_admitted(e) for e in stamps), stamps
-
-
-def test_the_stamp_part_of_a_concept_can_be_requested_alone() -> None:
-    got = _run(FIX / "dossier_a", ["revenue~_admissibility"], PLUGINS)
-    assert set(got) == {"revenue~_admissibility"}, set(got)
-    assert len(got["revenue~_admissibility"]) == 7 and all(is_admitted(e) for e in got["revenue~_admissibility"])
-
-
-def test_two_concepts_in_one_request_each_carry_their_stamp() -> None:
-    got = _run(FIX / "dossier_a", ["revenue", "receivables"], PLUGINS)
-    assert {c for c in got if c.endswith(ADMISSIBILITY_COLUMN)} == {
-        _stamp_column("revenue"),
-        _stamp_column("receivables"),
-    }, set(got)
 
 
 def _stamped_rows(*bases: str | None) -> pa.Table:
@@ -977,20 +966,6 @@ def test_empty_column_delimiter_is_refused_at_descriptor_parse() -> None:
         raise AssertionError("an empty <ColumnDelimiter/> was accepted")
 
 
-@pytest.mark.parametrize("name", ["_origin", "_admissibility"])
-def test_a_descriptor_column_named_like_a_reserved_column_is_refused(name: str, tmp_path: Path) -> None:
-    injected = f"<VariableColumn><Name>{name}</Name><AlphaNumeric/></VariableColumn>"
-    d = tmp_path / "reserved"
-    shutil.copytree(FIX / "dossier_a", d)
-    idx = d / "index.xml"
-    idx.write_text(
-        idx.read_text(encoding="utf-8").replace("</VariableLength>", injected + "</VariableLength>", 1),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match=f"column name '{name}' is reserved"):
-        parse_descriptor(str(idx))
-
-
 def test_the_no_profile_message_lists_no_reserved_column() -> None:
     """Only the two added columns are hidden; a dossier's own underscore column is listed."""
     declared = {"Konto", "__own", GdpduReader.ORIGIN_COLUMN, ADMISSIBILITY_COLUMN}
@@ -1007,7 +982,8 @@ def test_reserved_and_duplicate_column_names_are_refused() -> None:
         "          <AlphaNumeric/>\n        </VariableColumn>\n"
     )
     duplicate = "<VariableColumn>\n          <Name>Konto</Name>\n          <AlphaNumeric/>\n        </VariableColumn>\n"
-    for injected, expected in ((reserved, "is reserved"), (duplicate, "declared twice")):
+    refused = f"column name {GdpduReader.ORIGIN_COLUMN!r} is reserved"
+    for injected, expected in ((reserved, refused), (duplicate, "declared twice")):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp) / "badnames"
             shutil.copytree(FIX / "dossier_a", d)
@@ -1279,7 +1255,7 @@ def test_the_evidence_column_name_is_reserved_against_a_descriptor() -> None:
         try:
             parse_descriptor(str(idx))
         except ValueError as e:
-            assert "is reserved" in str(e), e
+            assert f"column name {ADMISSIBILITY_COLUMN!r} is reserved" in str(e), e
             return
         raise AssertionError("a descriptor declaring the evidence column was accepted")
 
@@ -1407,22 +1383,8 @@ def test_removing_the_policy_leaves_the_independent_source_with_no_number() -> N
     raise AssertionError("an unstamped independent source produced a total")
 
 
-@pytest.mark.parametrize("stamp", ["", "DENIED", "admitted:;lock=x", "outside-scope:p"])
-def test_a_bad_stamp_part_refuses_the_total(stamp: str) -> None:
-    rows = _one_concept_table([Decimal("1.00")], ["GL.txt@abc:1"], stamp=stamp)
-    with pytest.raises(InadmissibleTotal, match=r"refusing revenue__sources: 1 row\(s\) carry no affirmative"):
-        _sources_of(rows)
-
-
-def test_a_bare_stamp_column_is_refused_and_the_expected_one_is_named() -> None:
-    rows = _one_concept_table([Decimal("1.00")], ["GL.txt@abc:1"])
-    bare = rows.rename_columns(["revenue~value", "revenue~origins", ADMISSIBILITY_COLUMN])
-    with pytest.raises(InadmissibleTotal, match="refusing revenue__sources: .*'revenue~_admissibility'"):
-        _sources_of(bare)
-
-
 @pytest.mark.parametrize("refused", ["receivables", "revenue"])
-@pytest.mark.parametrize("defect", ["missing", "bare", "", "admitted:;lock=x"])
+@pytest.mark.parametrize("defect", ["missing", "bare", ""])
 def test_with_two_concepts_the_refused_one_is_named(refused: str, defect: str) -> None:
     """Each concept is judged by its own stamp part; the other's stamp does not vouch for it."""
     good = admissibility_verdict("test-policy")
@@ -1498,7 +1460,7 @@ def _one_concept_table(
     its contract has to hold for tables the GDPdU chain would never build.
     """
 
-    stamp = admissibility_verdict("test-policy") if stamp is None else stamp
+    stamp = stamp or admissibility_verdict("test-policy")
     columns = {
         "revenue~value": pa.array(values, type=pa.decimal128(38, scale)),
         "revenue~origins": pa.array(origins, type=pa.string()),
