@@ -7,6 +7,7 @@ A date source is covered too; its case pins the type and values (ISO date text a
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -14,6 +15,11 @@ from typing import Any
 import pyarrow as pa
 import pytest
 from mloda.user.sqlite import SqliteRelation
+from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import (
+    INSTANT_FN,
+    _instant_us,
+    register_instant_function,
+)
 
 from mloda.community.feature_groups.data_operations.aggregation.sqlite_aggregation import SqliteAggregation
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.sqlite_frame_aggregate import (
@@ -25,8 +31,12 @@ from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggreg
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.sqlite_window_aggregation import (
     SqliteWindowAggregation,
 )
-from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_extreme, register_instant
-from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_multi_feature_set
+from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_extreme
+from mloda.testing.feature_groups.data_operations.helpers import (
+    calculate_with,
+    make_multi_feature_set,
+    sqlite_raw_text_relation,
+)
 
 UTC = timezone.utc
 NEW_YORK = pa.timestamp("us", tz="America/New_York")
@@ -177,9 +187,119 @@ class TestSqliteTemporalExtremeAcrossDst:
             assert _column(result, "v__count_window") == [_counts(rows, masked, i) for i in range(len(rows))]
 
 
+_GOOD = EARLY.isoformat()
+_UNREADABLE = "source column 'v' must hold ISO 8601 timestamps or dates; got 'a'."
+
+
+def _calculate_raw(
+    kind: str,
+    agg: str,
+    values: list[str | None],
+    categories: list[str],
+    mask: Any = None,
+    other: list[str] | None = None,
+) -> tuple[Any, str]:
+    """Run ``kind`` over raw text in a timestamp-hinted ``v``, one group, rows one order step apart."""
+    implementation, template, order, step, _ = KINDS[kind]
+    rows = len(values)
+    start = datetime(2024, 11, 3, 10, tzinfo=UTC)
+    columns: dict[str, tuple[pa.DataType, list[Any]]] = {
+        "g": (pa.string(), ["a"] * rows),
+        "c": (pa.string(), categories),
+        "v": (UTC_TYPE, values),
+        "o": (UTC_TYPE, [(start + i * step).isoformat() for i in range(rows)])
+        if order == "ts"
+        else (pa.int64(), list(range(rows))),
+    }
+    if other is not None:
+        columns["m"] = (UTC_TYPE, other)
+    feature = template.format(agg=agg)
+    context: dict[str, Any] = {} if kind == "scalar" else {"partition_by": ["g"]}
+    if order is not None:
+        context["order_by"] = "o"
+    if mask is not None:
+        context["mask"] = mask
+    data = sqlite_raw_text_relation(columns)
+    return calculate_with(implementation, data, make_multi_feature_set([(feature, context)])), feature
+
+
+class TestSqliteTemporalExtremeUnreadableSource:
+    """min and max over source text that is no ISO 8601 raise from the operation, unless a mask hides the row."""
+
+    @pytest.mark.parametrize("agg", ["min", "max"])
+    @pytest.mark.parametrize("kind", list(KINDS))
+    def test_unreadable_source_text_raises(self, kind: str, agg: str) -> None:
+        """The error names the source column and the value, without the result being read."""
+        with pytest.raises(ValueError, match=re.escape(_UNREADABLE)):
+            _calculate_raw(kind, agg, [_GOOD, None, "a"], ["X", "X", "X"])
+
+    @pytest.mark.parametrize("agg", ["min", "max"])
+    @pytest.mark.parametrize("kind", list(KINDS))
+    @pytest.mark.parametrize(
+        "mask",
+        [
+            pytest.param(_MASK, id="other_column"),
+            pytest.param([_MASK, ("v", "greater_than", "2024-01-01")], id="combined_with_source"),
+        ],
+    )
+    def test_masked_out_unreadable_source_text_computes(self, kind: str, agg: str, mask: Any) -> None:
+        """An unreadable value hidden by a mask on another column is never parsed."""
+        result, feature = _calculate_raw(kind, agg, [_GOOD, "a"], ["X", "Y"], mask)
+        # Only the feature is read: the kept source column still holds the unreadable text.
+        assert _column(result.select(feature), feature) == [EARLY] * (1 if kind == "aggregation" else 2)
+
+    @pytest.mark.parametrize("kind", ["window", "time_second"])
+    def test_mask_on_the_source_keeping_unreadable_text_raises(self, kind: str) -> None:
+        """A mask on the source column that keeps the unreadable value does not hide it."""
+        with pytest.raises(ValueError, match=re.escape(_UNREADABLE)):
+            _calculate_raw(kind, "min", [_GOOD, None, "a"], ["X", "X", "X"], ("v", "greater_than", "2024-01-01"))
+
+    @pytest.mark.parametrize("kind", ["window", "time_second"])
+    def test_unreadable_mask_column_is_named_instead_of_the_source(self, kind: str) -> None:
+        """A mask that reads unreadable text names its own column, not the source value it hides."""
+        message = "mask column 'm' must hold ISO 8601 timestamps or dates; got 'zz'."
+        with pytest.raises(ValueError, match=re.escape(message)):
+            _calculate_raw(
+                kind,
+                "min",
+                [_GOOD, "a", _GOOD],
+                ["X", "X", "X"],
+                ("m", "greater_than", "2024-01-01"),
+                [_GOOD, "2000-01-01T00:00:00+00:00", "zz"],
+            )
+
+    @pytest.mark.parametrize("kind", ["window", "scalar", "rolling"])
+    def test_readability_check_does_not_rerun_earlier_features(self, kind: str) -> None:
+        """Four min features parse at most four times as many instants as one."""
+        assert 0 < _instant_calls(kind, 4) <= 4 * _instant_calls(kind, 1)
+
+
+def _instant_calls(kind: str, features: int) -> int:
+    """How often core's instant function runs while ``kind`` builds ``features`` mins, each over its own column."""
+    implementation, template, order, _, _ = KINDS[kind]
+    columns: dict[str, tuple[pa.DataType, list[Any]]] = {"g": (pa.string(), ["a"] * 3), "o": (pa.int64(), [0, 1, 2])}
+    columns.update({f"v{i}": (UTC_TYPE, [_GOOD] * 3) for i in range(features)})
+    context: dict[str, Any] = {} if kind == "scalar" else {"partition_by": ["g"]}
+    if order is not None:
+        context["order_by"] = "o"
+    specs = [(template.format(agg="min").replace("v__", f"v{i}__"), context) for i in range(features)]
+    data = sqlite_raw_text_relation(columns)
+    calls: list[str | None] = []
+
+    def counting(value: str | None) -> int | None:
+        calls.append(value)
+        return _instant_us(value)
+
+    # Registration is skipped once the functions are present, so the override stays.
+    register_instant_function(data.connection)
+    data.connection.create_function(INSTANT_FN, 1, counting, deterministic=True)
+    calculate_with(implementation, data, make_multi_feature_set(specs))
+    return len(calls)
+
+
 def _extreme_of(values: list[str | None], func: str) -> str | None:
     conn = sqlite3.connect(":memory:")
-    register_instant(conn)
+    register_instant_function(conn)
     conn.execute("CREATE TABLE t (v TEXT)")
     conn.executemany("INSERT INTO t VALUES (?)", [(v,) for v in values])
     row = conn.execute(f"SELECT {instant_extreme(func, 'v')} FROM t").fetchone()  # nosec

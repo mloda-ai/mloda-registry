@@ -8,11 +8,20 @@ from typing import Any
 
 import pyarrow as pa
 from mloda.provider import TimeValueError
-from mloda.user.sqlite import OrderBy, SqliteRelation, WindowFrame, pick_helper_column_name, quote_ident
+from mloda.user.sqlite import (
+    OrderBy,
+    SqliteFramework,
+    SqliteRelation,
+    WindowFrame,
+    pick_helper_column_name,
+    quote_ident,
+)
 from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import (
     INSTANT_FN,
     register_instant_function,
 )
+
+from mloda.community.feature_groups.data_operations.mask_utils import build_sql_case_when
 
 
 def sqlite_numeric_type(arrow_type: pa.DataType, *, real: bool = False) -> str | None:
@@ -32,11 +41,13 @@ def instant_expr(data: SqliteRelation, column: str) -> str:
     return f"{INSTANT_FN}({quote_ident(column)})"
 
 
-def unreadable_instant_error(data: SqliteRelation, column: str, subject: str) -> TimeValueError | None:
-    """Error naming the first non-null value of ``column`` the instant function rejects, else None."""
-    quoted = quote_ident(column)
+def unreadable_instant_error(
+    data: SqliteRelation, column: str, subject: str, value_sql: str | None = None
+) -> TimeValueError | None:
+    """Error naming the first non-null value of ``value_sql`` (default ``column``) the instant function rejects."""
+    value_sql = quote_ident(column) if value_sql is None else value_sql
     values = data.connection.execute(
-        f"SELECT {quoted} FROM {quote_ident(data.table_name)} WHERE {quoted} IS NOT NULL"  # nosec
+        f"SELECT {value_sql} FROM {quote_ident(data.table_name)} WHERE {value_sql} IS NOT NULL"  # nosec
     ).fetchall()
     for (value,) in values:
         try:
@@ -46,14 +57,54 @@ def unreadable_instant_error(data: SqliteRelation, column: str, subject: str) ->
     return None
 
 
+def require_readable_instants(data: SqliteRelation, column: str, subject: str, value_sql: str | None = None) -> None:
+    """Raise a ValueError naming ``column`` and the first unreadable instant of ``value_sql`` (default ``column``)."""
+    # Without the function, "no such function" would blame a good value.
+    register_instant_function(data.connection)
+    scanned = quote_ident(column) if value_sql is None else value_sql
+    try:
+        data.connection.execute(
+            f"SELECT COUNT({INSTANT_FN}({scanned})) FROM {quote_ident(data.table_name)}"  # nosec
+        ).fetchone()
+    except sqlite3.OperationalError as exc:
+        error = unreadable_instant_error(data, column, subject, value_sql)
+        if error is None:
+            raise
+        raise error from exc
+
+
+def require_readable_keys(data: SqliteRelation, partition_by: Sequence[str], subject: str) -> None:
+    """``require_readable_instants`` for each hinted date or timestamp partition key."""
+    for key in partition_by:
+        if temporal_source_type(data, key) is not None:
+            require_readable_instants(data, key, subject)
+
+
+def readable_source_sql(
+    data: SqliteRelation, column: str, mask_spec: list[tuple[str, str, Any]] | None, operation: str
+) -> str:
+    """SQL for the (masked) date or timestamp ``column``, after checking that its instants are readable."""
+    value_sql = quote_ident(column)
+    if mask_spec is not None:
+        value_sql = build_sql_case_when(SqliteFramework.mask_engine(), data, mask_spec, value_sql)
+    subject = f"{operation}: source column"
+    try:
+        require_readable_instants(data, column, subject, value_sql)
+    except sqlite3.OperationalError as exc:
+        # The mask itself cannot be evaluated: look for the unreadable value in the columns it reads.
+        for name, _, _ in mask_spec or []:
+            if temporal_source_type(data, name) is None:
+                continue
+            error = unreadable_instant_error(data, name, subject if name == column else f"{operation}: mask column")
+            if error is not None:
+                raise error from exc
+        raise
+    return value_sql
+
+
 # Offset that keeps the zero-padded 18 digit instant positive from year 1 (+14:00) to year 9999.
 _INSTANT_SHIFT = 10**17
 _ENCODED_PREFIX = 18
-
-
-def register_instant(connection: Any) -> None:
-    """Register core's instant function on ``connection``."""
-    register_instant_function(connection)
 
 
 def is_temporal_extreme(agg_func: str, source_type: pa.DataType) -> bool:

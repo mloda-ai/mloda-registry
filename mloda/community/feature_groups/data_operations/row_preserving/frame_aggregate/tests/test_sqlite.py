@@ -6,7 +6,6 @@ Uses the unified FrameAggregateTestBase.
 from __future__ import annotations
 
 import re
-import sqlite3
 from datetime import datetime
 from typing import Any
 
@@ -142,19 +141,20 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         with pytest.raises(ValueError, match=rf"order_by column 'ts' .*{re.escape(repr(bad))}"):
             calculate_with(self.implementation_class(), data, fs)
 
-    def test_time_frame_unreadable_source_text_is_not_blamed_on_order_by(self) -> None:
-        """A min over unreadable timestamp text keeps the engine error when order_by is readable."""
+    @pytest.mark.parametrize("feature_name", ["value__sum_rolling_2", "value__sum_1_day_window"])
+    @pytest.mark.parametrize("key_type", [pa.timestamp("us"), pa.date32()], ids=["timestamp", "date"])
+    def test_unreadable_partition_key_text_raises(self, feature_name: str, key_type: pa.DataType) -> None:
+        """An unreadable timestamp or date partition key raises a ValueError naming the column and the value."""
         data = sqlite_raw_text_relation(
             {
-                "region": (pa.string(), ["A"]),
-                "ts": (pa.string(), ["2023-01-01T00:00:00+00:00"]),
-                "value": (pa.timestamp("us"), ["a"]),
+                "k": (key_type, ["a"]),
+                "ts": (pa.timestamp("us", tz="UTC"), ["2023-01-01T00:00:00+00:00"]),
+                "value": (pa.int64(), [1]),
             }
         )
-        fs = make_feature_set("value__min_1_day_window", ["region"], "ts")
-        with pytest.raises(sqlite3.OperationalError) as exc:
+        fs = make_feature_set(feature_name, ["k"], "ts")
+        with pytest.raises(ValueError, match=r"partition_by column 'k' .*'a'"):
             calculate_with(self.implementation_class(), data, fs)
-        assert "order_by column 'ts'" not in str(exc.value)
 
     def test_time_frame_avg_keeps_double_on_zero_rows(self) -> None:
         """A time-frame avg over an integer source keeps the double type on zero rows."""

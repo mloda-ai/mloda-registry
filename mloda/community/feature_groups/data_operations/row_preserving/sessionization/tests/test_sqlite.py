@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 from typing import Any
 
 import pyarrow as pa
@@ -78,8 +77,8 @@ class TestSqliteSessionization(SqliteTestMixin, SessionizationTestBase):
         with pytest.raises(ValueError, match=re.escape(message)):
             calculate_with(self.implementation_class(), data, fs).to_arrow_table()
 
-    def test_unreadable_partition_key_text_is_not_blamed_on_the_time_column(self) -> None:
-        """An unreadable timestamp partition key keeps the engine error when the time column is readable."""
+    def test_unreadable_partition_key_text_raises(self) -> None:
+        """An unreadable timestamp partition key raises a ValueError naming column and value."""
         data = sqlite_raw_text_relation(
             {
                 "p": (pa.timestamp("us"), ["a"]),
@@ -87,9 +86,9 @@ class TestSqliteSessionization(SqliteTestMixin, SessionizationTestBase):
             }
         )
         fs = make_feature_set(_M30, ["p"], "ts")
-        with pytest.raises(sqlite3.OperationalError) as exc:
-            calculate_with(self.implementation_class(), data, fs).to_arrow_table()
-        assert "time column 'ts'" not in str(exc.value)
+        message = "SQLite sessionization: partition_by column 'p' must hold ISO 8601 timestamps or dates; got 'a'."
+        with pytest.raises(ValueError, match=re.escape(message)):
+            calculate_with(self.implementation_class(), data, fs)
 
 
 class TestSqliteSessionizationViewInput(SqliteViewTestMixin, TestSqliteSessionization):
