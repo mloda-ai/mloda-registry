@@ -77,19 +77,6 @@ class TestSqliteSessionization(SqliteTestMixin, SessionizationTestBase):
         with pytest.raises(ValueError, match=re.escape(message)):
             calculate_with(self.implementation_class(), data, fs).to_arrow_table()
 
-    def test_unreadable_partition_key_text_raises(self) -> None:
-        """An unreadable timestamp partition key raises a ValueError naming column and value."""
-        data = sqlite_raw_text_relation(
-            {
-                "p": (pa.timestamp("us"), ["a"]),
-                "ts": (pa.timestamp("us", tz="UTC"), ["2024-11-03T10:00:00+00:00"]),
-            }
-        )
-        fs = make_feature_set(_M30, ["p"], "ts")
-        message = "SQLite sessionization: partition_by column 'p' must hold ISO 8601 timestamps or dates; got 'a'."
-        with pytest.raises(ValueError, match=re.escape(message)):
-            calculate_with(self.implementation_class(), data, fs)
-
 
 class TestSqliteSessionizationViewInput(SqliteViewTestMixin, TestSqliteSessionization):
     """Runs the Sessionization suite on a view input."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
@@ -14,6 +15,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.offset.base i
     DIFF_OVERFLOW_SQLITE_REAL,
     OffsetFeatureGroup,
 )
+from mloda.community.feature_groups.data_operations.sqlite_helpers import require_readable_keys
 
 
 class SqliteOffset(Implementation[OffsetFeatureGroup]):
@@ -26,7 +28,10 @@ class SqliteOffset(Implementation[OffsetFeatureGroup]):
         cls, group: type[OffsetFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
         return group.offset(
-            data, features, compute_offset=cls._compute_offset, unsupported_source=sqlite_non_numeric_descriptor
+            data,
+            features,
+            compute_offset=functools.partial(cls._compute_offset, checked=data),
+            unsupported_source=sqlite_non_numeric_descriptor,
         )
 
     @classmethod
@@ -38,7 +43,13 @@ class SqliteOffset(Implementation[OffsetFeatureGroup]):
         partition_by: list[str],
         order_by: str,
         offset_type: str,
+        *,
+        checked: SqliteRelation | None = None,
     ) -> SqliteRelation:
+        # The unchained input: checking the chained relation would re-run every earlier window view.
+        checked = data if checked is None else checked
+        require_readable_keys(checked, "SQLite offset", partition_by, order_by)
+
         original_cols = list(data.columns)
         # rn breaks order_by ties by input position.
         rn = pick_helper_column_name(taken=set(data.columns) | {feature_name})

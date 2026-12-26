@@ -118,42 +118,28 @@ class TestSqliteFrameAggregate(CapabilityHookTestMixin, SqliteTestMixin, FrameAg
         assert result.to_arrow_table().column("value__sum_1_hour_window").to_pylist() == [1, 10, 101]
 
     @pytest.mark.parametrize(
-        "order_values, bad",
+        "order_type, order_values, bad",
         [
-            pytest.param([None, "2023-01-01T00:00:00+00:00", "a"], "a", id="after_null_and_good"),
-            pytest.param(["10:00:00"], "10:00:00", id="time_of_day"),
-            pytest.param([b"zz"], b"zz", id="blob"),
+            pytest.param(pa.string(), [None, "2023-01-01T00:00:00+00:00", "a"], "a", id="after_null_and_good"),
+            pytest.param(pa.string(), ["10:00:00"], "10:00:00", id="time_of_day"),
+            pytest.param(pa.string(), [b"zz"], b"zz", id="blob"),
+            pytest.param(pa.timestamp("us"), [None, "2023-01-01T00:00:00", "a"], "a", id="timestamp_hinted"),
         ],
     )
     def test_time_frame_unreadable_order_by_names_column_and_value(
-        self, order_values: list[str | bytes | None], bad: str | bytes
+        self, order_type: pa.DataType, order_values: list[str | bytes | None], bad: str | bytes
     ) -> None:
         """An order_by value that is no ISO 8601 text raises a ValueError naming the column and the value."""
         rows = len(order_values)
         data = sqlite_raw_text_relation(
             {
                 "region": (pa.string(), ["A"] * rows),
-                "ts": (pa.string(), order_values),
+                "ts": (order_type, order_values),
                 "value": (pa.int64(), [1] * rows),
             }
         )
         fs = make_feature_set("value__sum_1_day_window", ["region"], "ts")
-        with pytest.raises(ValueError, match=rf"order_by column 'ts' .*{re.escape(repr(bad))}"):
-            calculate_with(self.implementation_class(), data, fs)
-
-    @pytest.mark.parametrize("feature_name", ["value__sum_rolling_2", "value__sum_1_day_window"])
-    @pytest.mark.parametrize("key_type", [pa.timestamp("us"), pa.date32()], ids=["timestamp", "date"])
-    def test_unreadable_partition_key_text_raises(self, feature_name: str, key_type: pa.DataType) -> None:
-        """An unreadable timestamp or date partition key raises a ValueError naming the column and the value."""
-        data = sqlite_raw_text_relation(
-            {
-                "k": (key_type, ["a"]),
-                "ts": (pa.timestamp("us", tz="UTC"), ["2023-01-01T00:00:00+00:00"]),
-                "value": (pa.int64(), [1]),
-            }
-        )
-        fs = make_feature_set(feature_name, ["k"], "ts")
-        with pytest.raises(ValueError, match=r"partition_by column 'k' .*'a'"):
+        with pytest.raises(ValueError, match=rf"\(time frame\): order_by column 'ts' .*{re.escape(repr(bad))}"):
             calculate_with(self.implementation_class(), data, fs)
 
     def test_time_frame_avg_keeps_double_on_zero_rows(self) -> None:

@@ -19,6 +19,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     instant_extreme,
     is_temporal_extreme,
     readable_source_sql,
+    require_readable_keys,
     sqlite_numeric_type,
     temporal_source_type,
 )
@@ -68,6 +69,8 @@ class SqliteAggregation(Implementation[AggregationFeatureGroup]):
         for spec in specs:
             if spec.agg_type not in _SQLITE_AGG_FUNCS:
                 raise unsupported_agg_type_error(spec.agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
+
+        require_readable_keys(data, "SQLite aggregation", partition_by)
 
         source_types = dict(zip(data.columns, data.types, strict=True))
         # Group by core's sort key (instant for hinted dates and timestamps); a temporal key is shown as its MIN text.

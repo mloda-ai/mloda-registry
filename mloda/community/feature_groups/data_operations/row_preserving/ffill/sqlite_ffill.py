@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 from mloda.provider import ComputeFramework, FeatureSet, Implementation
@@ -17,6 +18,7 @@ from mloda.user.sqlite import (
 )
 
 from mloda.community.feature_groups.data_operations.row_preserving.ffill.base import FfillFeatureGroup
+from mloda.community.feature_groups.data_operations.sqlite_helpers import require_readable_keys
 
 
 class SqliteFfill(Implementation[FfillFeatureGroup]):
@@ -27,7 +29,7 @@ class SqliteFfill(Implementation[FfillFeatureGroup]):
     def calculate(
         cls, group: type[FfillFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
-        return group.ffill(data, features, compute_ffill=cls._compute_ffill)
+        return group.ffill(data, features, compute_ffill=functools.partial(cls._compute_ffill, checked=data))
 
     @classmethod
     def _compute_ffill(
@@ -37,7 +39,13 @@ class SqliteFfill(Implementation[FfillFeatureGroup]):
         source_col: str,
         partition_by: list[str],
         order_by: str,
+        *,
+        checked: SqliteRelation | None = None,
     ) -> SqliteRelation:
+        # The unchained input: checking the chained relation would re-run every earlier window view.
+        checked = data if checked is None else checked
+        require_readable_keys(checked, "SQLite ffill", partition_by, order_by)
+
         original_cols = list(data.columns)
 
         # SQLite does not support LAST_VALUE(... IGNORE NULLS), so ffill is built

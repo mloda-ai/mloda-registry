@@ -17,6 +17,7 @@ from mloda.community.feature_groups.data_operations.sqlite_helpers import (
     encode_instant,
     is_temporal_extreme,
     readable_source_sql,
+    require_readable_keys,
     temporal_source_type,
     window_temporal_extreme,
 )
@@ -81,6 +82,8 @@ class SqliteWindowAggregation(Implementation[WindowAggregationFeatureGroup]):
         agg_func = _SQLITE_AGG_FUNCS.get(agg_type)
         if agg_func is None:
             raise unsupported_agg_type_error(agg_type, _SQLITE_AGG_FUNCS.keys(), framework="SQLite")
+
+        require_readable_keys(checked, "SQLite window aggregation", partition_by)
 
         quoted_source = quote_ident(source_col)
         source_type = temporal_source_type(data, source_col)
