@@ -73,11 +73,16 @@ def require_readable_instants(data: SqliteRelation, column: str, subject: str, v
         raise error from exc
 
 
-def require_readable_keys(data: SqliteRelation, partition_by: Sequence[str], subject: str) -> None:
-    """``require_readable_instants`` for each hinted date or timestamp partition key."""
-    for key in partition_by:
+def require_readable_keys(
+    data: SqliteRelation, operation: str, partition_by: Sequence[str], order_by: str | None = None
+) -> None:
+    """``require_readable_instants`` for each hinted date or timestamp ``partition_by`` and ``order_by`` column."""
+    keys = [("partition_by", key) for key in partition_by]
+    if order_by is not None:
+        keys.append(("order_by", order_by))
+    for role, key in keys:
         if temporal_source_type(data, key) is not None:
-            require_readable_instants(data, key, subject)
+            require_readable_instants(data, key, f"{operation}: {role} column")
 
 
 def readable_source_sql(

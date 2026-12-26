@@ -148,7 +148,9 @@ class SqliteFrameAggregate(Implementation[FrameAggregateFeatureGroup]):
                 operation="frame aggregate",
             )
 
-        require_readable_keys(checked, partition_by, "SQLite frame aggregate: partition_by column")
+        # The time frame runs its own order_by check.
+        key_order = None if frame_type == "time" else order_by
+        require_readable_keys(checked, "SQLite frame aggregate", partition_by, key_order)
 
         if frame_type == "time":
             return cls._compute_time_frame(
