@@ -11,8 +11,8 @@ from mloda.provider import FeatureChainParserMixin, FeatureGroup, FeatureSet, Ho
 from mloda.user import Feature, Options
 from mloda.user.pyarrow import PyArrowTable
 
+from .reader import ADMISSIBILITY_COLUMN, _ReaderJournal, refuse_unadmitted
 from .reader import InadmissibleTotal as InadmissibleTotal
-from .reader import _ReaderJournal, refuse_unadmitted
 from .skr import PARTS, SkrAccountFeatureGroup
 
 
@@ -59,16 +59,15 @@ class SourcesFeatureGroup(FeatureChainParserMixin, FeatureGroup):
     def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
         available = set(data.column_names)
 
-        # No number without established admissibility: remove the policy and the pipeline
-        # returns nothing, rather than an unvetted total that still looks like money.
-        refuse_unadmitted(data, ", ".join(sorted(str(n) for n in features.get_all_names())))
-
         out: dict[str, pa.Array] = {}
         published: dict[str, str] = {}
 
         for name in sorted(features.get_all_names()):
             requested = str(name)
             source = requested.rsplit("__", 1)[0]
+            # No number without established admissibility: remove the policy and the pipeline
+            # returns nothing, rather than an unvetted total that still looks like money.
+            refuse_unadmitted(data, requested, f"{source}~{ADMISSIBILITY_COLUMN}")
             columns = cls.resolve_multi_column_feature(source, available)
 
             # EXACT names, not the first column that happens to end in ~value. A

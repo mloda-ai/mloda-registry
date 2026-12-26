@@ -141,7 +141,7 @@ def select_profile(profiles: tuple[LedgerProfile, ...], declared: set[str]) -> L
         wanted = "; ".join(f"{p.account_column!r}+{p.amount_column!r}" for p in profiles)
         raise NoProfileForDossier(
             f"no ledger profile fits this dossier. It declares "
-            f"{', '.join(sorted(c for c in declared if not c.startswith('__')))}; "
+            f"{', '.join(sorted(declared - {GdpduReader.ORIGIN_COLUMN, ADMISSIBILITY_COLUMN}))}; "
             f"known profiles want {wanted}"
         )
     if len(fits) > 1:
@@ -272,10 +272,10 @@ class SkrAccountFeatureGroup(FeatureGroup):
     Its one input is `ledger_journal__admitted`, so a concept cannot be computed from rows
     no policy has seen: with no policy configured the input does not resolve.
 
-    Each concept returns three columns at row-preserving line grain -- ``name~value``,
-    ``name~origins`` and ``name~basis`` -- so a value and its source are one logical feature
-    that nothing downstream can separate into different FeatureSets. A single part (e.g. ``revenue~value``)
-    can be requested; the whole concept is still computed once.
+    Each concept returns its columns at row-preserving line grain -- ``name~value``,
+    ``name~origins``, ``name~basis`` and the stamp ``name~_admissibility`` -- so a value and its
+    source are one logical feature that nothing downstream can separate into different FeatureSets.
+    A single part (e.g. ``revenue~value``) can be requested; the whole concept is still computed once.
 
     PROFILES lists the exporter shapes this host knows. The one that applies is chosen from
     the columns the DOSSIER declares, not by subclassing this group per exporter -- see
@@ -283,7 +283,7 @@ class SkrAccountFeatureGroup(FeatureGroup):
     property of the books, not of the file layout.
     """
 
-    OUTPUT_PARTS = PARTS
+    OUTPUT_PARTS = (*PARTS, ADMISSIBILITY_COLUMN)
 
     PROFILES: tuple[LedgerProfile, ...] = (DATEV_LIKE, SECOND_EXPORTER)
 
@@ -327,7 +327,8 @@ class SkrAccountFeatureGroup(FeatureGroup):
     @classmethod
     def calculate_feature(cls, data: Any, features: FeatureSet) -> Any:
         table = unprefixed(data, ADMITTED)
-        refuse_unadmitted(table, ", ".join(sorted(str(n) for n in features.get_all_names())))
+        requested = ", ".join(sorted(str(n) for n in features.get_all_names()))
+        refuse_unadmitted(table, requested, ADMISSIBILITY_COLUMN)
         return cls._map_accounts(table, features)
 
     @classmethod
@@ -410,10 +411,9 @@ class SkrAccountFeatureGroup(FeatureGroup):
             out[f"{name}~basis"] = pa.array(
                 [_basis(str(name), cls.CHART, chart_source, profile, signed)] * n, type=pa.string()
             )
-
-        # The evidence rides along at the same grain. Dropping it here would let a total be
-        # computed from rows whose admissibility nobody established -- the transform must not
-        # be the place the verdict quietly disappears.
-        if ADMISSIBILITY_COLUMN in declared:
-            out[ADMISSIBILITY_COLUMN] = table.column(ADMISSIBILITY_COLUMN)
+            # The evidence rides along at the same grain. Dropping it here would let a total be
+            # computed from rows whose admissibility nobody established -- the transform must not
+            # be the place the verdict quietly disappears.
+            if ADMISSIBILITY_COLUMN in declared:
+                out[f"{name}~{ADMISSIBILITY_COLUMN}"] = table.column(ADMISSIBILITY_COLUMN)
         return pa.table(out)
