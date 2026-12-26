@@ -17,7 +17,6 @@ import pytest
 from mloda.user.sqlite import SqliteRelation
 from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant import (
     INSTANT_FN,
-    _instant_us,
     register_instant_function,
 )
 
@@ -286,9 +285,9 @@ def _instant_calls(kind: str, features: int) -> int:
     data = sqlite_raw_text_relation(columns)
     calls: list[str | None] = []
 
-    def counting(value: str | None) -> int | None:
+    def counting(value: str | None) -> int:
         calls.append(value)
-        return _instant_us(value)
+        return 0  # no result is read
 
     # Registration is skipped once the functions are present, so the override stays.
     register_instant_function(data.connection)
