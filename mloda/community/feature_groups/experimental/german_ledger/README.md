@@ -75,6 +75,8 @@ revenue, receivables      SkrAccountFeatureGroup                          concep
 revenue__sources          SourcesFeatureGroup                             total + citations
 ```
 
+The admitted journal and each concept carry the stamp as their `_admissibility` part, such as `revenue~_admissibility`.
+
 Both formats write one `ledger_journal` dataset, told apart by the reader's data-access
 identity (`datev:` / `gdpdu:`).
 

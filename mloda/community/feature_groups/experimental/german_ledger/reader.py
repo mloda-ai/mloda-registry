@@ -38,12 +38,12 @@ JOURNAL = "ledger_journal"
 
 # The citation column the reader adds. A descriptor declaring this name would be silently
 # overwritten by it, so the name is reserved rather than shared.
-_ORIGIN_COLUMN = "__origin"
+_ORIGIN_COLUMN = "_origin"
 
 # The admissibility evidence column. An admissibility policy stamps it; the concept and the
 # total both refuse rows without it. Reserved for the same reason as the citation column: a
 # descriptor declaring this name would be overwritten by the stamp.
-ADMISSIBILITY_COLUMN = "__admissibility"
+ADMISSIBILITY_COLUMN = "_admissibility"
 
 # A stamp must be an AFFIRMATIVE verdict naming its policy, not merely a non-null value,
 # so "", "DENIED" and False do not read as admitted. This is an in-process contract, not
@@ -305,7 +305,7 @@ def parse_descriptor_bytes(descriptor: bytes, index_path: str) -> TableSpec:
         col = name_node.text.strip()
         # Both of these would otherwise fail far from their cause: a duplicate name collapses in
         # the per-column dict but is appended once per occurrence, so the mismatch only surfaces
-        # when Arrow builds the table; a column literally named __origin is parsed correctly and
+        # when Arrow builds the table; a column literally named _origin is parsed correctly and
         # then overwritten by the citation array.
         if col in (_ORIGIN_COLUMN, ADMISSIBILITY_COLUMN):
             raise ValueError(
@@ -423,21 +423,21 @@ class InadmissibleTotal(Exception):
         self.verdicts = verdicts
 
 
-def refuse_unadmitted(table: pa.Table, requested: str) -> None:
-    """Raise InadmissibleTotal unless every row carries an affirmative admissibility verdict.
+def refuse_unadmitted(table: pa.Table, requested: str, column: str) -> None:
+    """Raise InadmissibleTotal unless every row carries an affirmative admissibility verdict in `column`.
 
     PRESENCE of the stamp column is the contract, not a non-empty one: a dossier with no rows
     is still an attested dossier. Each stamp must then be an AFFIRMATIVE verdict; a check for
     non-null would admit "", "DENIED" and False alike.
     """
-    if ADMISSIBILITY_COLUMN not in table.column_names:
+    if column not in table.column_names:
         raise InadmissibleTotal(
-            f"refusing {requested}: no admissibility evidence in {ADMISSIBILITY_COLUMN!r}. "
+            f"refusing {requested}: no admissibility evidence in {column!r}. "
             "An admissibility policy (see AdmissibilityPolicyGroup) must stamp the rows "
             "before a concept or total is produced.",
             verdicts={"unstamped": table.num_rows},
         )
-    stamps = table.column(ADMISSIBILITY_COLUMN).to_pylist()
+    stamps = table.column(column).to_pylist()
     bad = [e for e in stamps if not is_admitted(e)]
     if bad:
         counts = dict(Counter(verdict_kind(e) for e in stamps))
@@ -550,20 +550,14 @@ class ClassifiedReader:
 
 
 def _prefixed(table: pa.Table, feature: str) -> pa.Table:
-    """Declared columns as subcolumns of `feature`; the stamp keeps its reserved name."""
-    return pa.table({c if c == ADMISSIBILITY_COLUMN else f"{feature}~{c}": table.column(c) for c in table.column_names})
+    """Every column, the stamp included, as a subcolumn of `feature`."""
+    return pa.table({f"{feature}~{c}": table.column(c) for c in table.column_names})
 
 
 def unprefixed(table: pa.Table, feature: str) -> pa.Table:
-    """The inverse of `_prefixed`: the dossier's own column names back, stamp included."""
+    """The inverse of `_prefixed`: the column names of `feature`'s subcolumns back."""
     head = f"{feature}~"
-    return pa.table(
-        {
-            c[len(head) :] if c.startswith(head) else c: table.column(c)
-            for c in table.column_names
-            if c.startswith(head) or c == ADMISSIBILITY_COLUMN
-        }
-    )
+    return pa.table({c[len(head) :]: table.column(c) for c in table.column_names if c.startswith(head)})
 
 
 class _ReaderJournal(ClassifiedReader, SourceFeatureGroup):
@@ -669,7 +663,7 @@ class GdpduReader(_ReaderJournal):
     def columns(cls, match: SourceMatch) -> list[str] | None:
         """The columns the DESCRIPTOR declares, plus the origin column this reader adds.
 
-        `__admissibility` is deliberately absent: a policy adds it, not the reader.
+        `_admissibility` is deliberately absent: a policy adds it, not the reader.
         """
         try:
             index_path = _descriptor(str(match.access))

@@ -20,6 +20,13 @@ import pytest
 from mloda.provider import FeatureChainParserMixin, FeatureSet
 from mloda.user import Feature, FeatureName, Options
 
+from mloda.community.feature_groups.data_operations.aggregation.base import (
+    AggregationFeatureGroup,  # noqa: F401  (import registers the row-replacing group)
+)
+from mloda.community.feature_groups.data_operations.base import KeyColumnInputsMixin
+from mloda.community.feature_groups.data_operations.row_changing.resample.base import (
+    ResampleFeatureGroup,  # noqa: F401  (import registers the row-replacing group)
+)
 from mloda.community.feature_groups.data_operations.row_preserving.sessionization.base import (
     SESSIONIZATION_UNITS,
     SessionizationFeatureGroup,
@@ -246,6 +253,16 @@ class TestSourceExtraction:
         result = SessionizationFeatureGroup().input_features(Options(), FeatureName("a__b__sessionize_1_hour"))
         assert result == {Feature("a__b")}
 
+    @pytest.mark.parametrize("source", ["timestamp__max_agg", "timestamp__resample_1_day_max"])
+    def test_input_features_over_a_reducer_declares_the_part(self, source: str) -> None:
+        context = {"partition_by": ["user"], "time_column": "timestamp"}
+        options = Options(context=context, cascade_context_keys=frozenset(context))
+        name = FeatureName(f"{source}__sessionize_30_minute")
+
+        result = SessionizationFeatureGroup().input_features(options, name) or set()
+
+        assert {str(feature.name) for feature in result} == {source, f"{source}~user"}
+
 
 class TestSessionizationOperationGroup(OperationGroupTestBase):
     @classmethod
@@ -329,7 +346,7 @@ class TestSessionizationOperationGroup(OperationGroupTestBase):
 
     @classmethod
     def mixins(cls) -> tuple[type, ...]:
-        return (FeatureChainParserMixin,)
+        return (KeyColumnInputsMixin, FeatureChainParserMixin)
 
     @classmethod
     def name_only_match(cls) -> bool | None:

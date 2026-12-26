@@ -14,12 +14,13 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
-from mloda.provider import CoreDeclineCode, FeatureSet
+from mloda.provider import CoreDeclineCode, FeatureGroup, FeatureSet
 from mloda.user import DataAccessCollection, Feature, FeatureResolutionError, Options, mloda
 from mloda.user.pyarrow import PyArrowTable
 
 from mloda.community.feature_groups.experimental.german_ledger.datev import DatevExtfReader
 from mloda.community.feature_groups.experimental.german_ledger.policy import (
+    ADMITTED,
     AdmissibilityRefused,
     JournalFeatureGroup,
 )
@@ -28,10 +29,17 @@ from mloda.community.feature_groups.experimental.german_ledger.reader import (
     GdpduReader,
     _resolve_within,
     admissibility_verdict,
+    is_admitted,
     parse_descriptor,
 )
-from mloda.community.feature_groups.experimental.german_ledger.skr import SKR04_2025, SkrAccountFeatureGroup
-from mloda.community.feature_groups.experimental.german_ledger.sources import SourcesFeatureGroup  # noqa: F401
+from mloda.community.feature_groups.experimental.german_ledger.skr import (
+    SKR04_2025,
+    LedgerProfile,
+    NoProfileForDossier,
+    SkrAccountFeatureGroup,
+    select_profile,
+)
+from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal, SourcesFeatureGroup
 
 from ._host import PLUGINS, ListSink, audit_gate, plugins_with
 from ._host import TestClosing2025 as Closing2025  # the one live admissibility policy in this process
@@ -154,7 +162,7 @@ def test_plugin_loader_all() -> None:
     assert facts["registered"] == expected, facts
     assert facts["revenue"] == "45385.06", facts
     assert facts["part"] == "45385.06", facts
-    columns = ["revenue~basis", "revenue~origins", "revenue~value"]
+    columns = [_stamp_column("revenue"), "revenue~basis", "revenue~origins", "revenue~value"]
     assert facts["scoped"] == columns, facts
     assert facts["unscoped"] == columns, facts
     assert facts["csv_revenue"] == [100, 250], facts
@@ -206,6 +214,7 @@ _PART_CHECKS: dict[str, Callable[[Any], bool]] = {
     "revenue__sources~value": lambda cell: str(cell) == "45385.06",
     "revenue__sources~origins": lambda cell: len(cell) == 5,
     "revenue__sources~basis": lambda cell: json.loads(cell)["catalogue"]["name"] == "SKR04_2025",
+    "revenue~_admissibility": is_admitted,
 }
 
 
@@ -216,11 +225,12 @@ _PART_CHECKS: dict[str, Callable[[Any], bool]] = {
         ("revenue__sources~origins",),
         ("revenue__sources~basis",),
         ("revenue__sources~value", "revenue__sources~origins"),
+        ("revenue~_admissibility",),
     ],
-    ids=["value", "origins", "basis", "value+origins"],
+    ids=["value", "origins", "basis", "value+origins", "concept-stamp"],
 )
 def test_requested_parts_return_exactly_those_columns(names: tuple[str, ...]) -> None:
-    """Requesting declared parts of the total returns exactly those columns, each with its expected content."""
+    """Requested parts of the total or a concept return exactly those columns, each with its expected content."""
     got = _run(FIX / "dossier_a", list(names), PLUGINS)
     assert set(got) == set(names), got
     for name in names:
@@ -238,6 +248,29 @@ def test_an_undeclared_part_fails_at_resolution() -> None:
     """A part the group does not declare is refused when the name is resolved."""
     with pytest.raises(FeatureResolutionError, match="'bogus' is not an output part"):
         _run(FIX / "dossier_a", ["revenue__sources~bogus"], PLUGINS)
+
+
+def test_the_added_columns_are_well_formed_part_names() -> None:
+    assert (GdpduReader.ORIGIN_COLUMN, DatevExtfReader.ORIGIN_COLUMN) == ("_origin", "_origin")
+    for column in (GdpduReader.ORIGIN_COLUMN, ADMISSIBILITY_COLUMN):
+        assert FeatureGroup.split_output_part(f"x~{column}") == ("x", column)
+
+
+def test_the_admitted_journal_returns_the_stamp_as_a_part() -> None:
+    got = _run(FIX / "dossier_a", [ADMITTED], PLUGINS)
+    declared = parse_descriptor(str(FIX / "dossier_a" / "index.xml")).columns
+    columns = (*declared, GdpduReader.ORIGIN_COLUMN, ADMISSIBILITY_COLUMN)
+    assert set(got) == {f"{ADMITTED}~{c}" for c in columns}, set(got)
+    stamps = got[_stamp_column(ADMITTED)]
+    assert len(stamps) == 7 and all(is_admitted(e) for e in stamps), stamps
+
+
+@pytest.mark.parametrize("concept", ["revenue", "receivables"])
+def test_a_concept_returns_the_stamp_as_a_part(concept: str) -> None:
+    got = _run(FIX / "dossier_a", [concept], PLUGINS)
+    assert set(got) == {f"{concept}~{p}" for p in ("value", "origins", "basis", ADMISSIBILITY_COLUMN)}, set(got)
+    stamps = got[_stamp_column(concept)]
+    assert len(stamps) == 7 and all(is_admitted(e) for e in stamps), stamps
 
 
 def _stamped_rows(*bases: str | None) -> pa.Table:
@@ -512,6 +545,20 @@ def test_both_concepts_in_one_request() -> None:
     assert str(got["receivables__sources~value"]) == "5000.00", got["receivables__sources~value"]
     assert len(got["revenue__sources~origins"]) == 5
     assert len(got["receivables__sources~origins"]) == 1
+
+
+def test_the_total_declares_that_it_replaces_rows() -> None:
+    assert SourcesFeatureGroup.replaces_rows() is True
+
+
+def test_a_concept_next_to_its_total_gives_both() -> None:
+    got = _run(FIX / "dossier_a", ["revenue", "revenue__sources"], PLUGINS)
+    concept = {f"revenue~{p}" for p in ("value", "origins", "basis", ADMISSIBILITY_COLUMN)}
+    total = {f"revenue__sources~{p}" for p in ("value", "origins", "basis")}
+    assert set(got) == concept | total, set(got)
+    assert len(got["revenue~value"]) == 7, got["revenue~value"]
+    [value] = got["revenue__sources~value"]
+    assert value == sum((v for v in got["revenue~value"] if v is not None), Decimal("0")) == Decimal("45385.06")
 
 
 def test_skr04_not_skr03() -> None:
@@ -838,7 +885,9 @@ def test_citation_binds_the_descriptor_not_only_the_data() -> None:
     """
 
     def origins_of(dossier: Path) -> list[str]:
-        origins: list[str] = GdpduReader.load_data(str(dossier), FeatureSet()).column("__origin").to_pylist()
+        origins: list[str] = (
+            GdpduReader.load_data(str(dossier), FeatureSet()).column(GdpduReader.ORIGIN_COLUMN).to_pylist()
+        )
         return origins
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -882,8 +931,6 @@ def test_a_dossier_running_past_the_closed_period_yields_no_number(requested: st
             encoding="cp1252",
         )
 
-        from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal
-
         try:
             mloda.run_all(
                 features=[requested],
@@ -919,13 +966,24 @@ def test_empty_column_delimiter_is_refused_at_descriptor_parse() -> None:
         raise AssertionError("an empty <ColumnDelimiter/> was accepted")
 
 
+def test_the_no_profile_message_lists_no_reserved_column() -> None:
+    """Only the two added columns are hidden; a dossier's own underscore column is listed."""
+    declared = {"Konto", "__own", GdpduReader.ORIGIN_COLUMN, ADMISSIBILITY_COLUMN}
+    with pytest.raises(NoProfileForDossier) as exc:
+        select_profile((LedgerProfile(account_column="Sachkonto", amount_column="Umsatz"),), declared)
+    message = str(exc.value)
+    assert "It declares Konto, __own; known profiles" in message, message
+
+
 def test_reserved_and_duplicate_column_names_are_refused() -> None:
     """Both would otherwise fail far from their cause, inside Arrow table construction."""
     reserved = (
-        "<VariableColumn>\n          <Name>__origin</Name>\n          <AlphaNumeric/>\n        </VariableColumn>\n"
+        f"<VariableColumn>\n          <Name>{GdpduReader.ORIGIN_COLUMN}</Name>\n"
+        "          <AlphaNumeric/>\n        </VariableColumn>\n"
     )
     duplicate = "<VariableColumn>\n          <Name>Konto</Name>\n          <AlphaNumeric/>\n        </VariableColumn>\n"
-    for injected, expected in ((reserved, "is reserved"), (duplicate, "declared twice")):
+    refused = f"column name {GdpduReader.ORIGIN_COLUMN!r} is reserved"
+    for injected, expected in ((reserved, refused), (duplicate, "declared twice")):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp) / "badnames"
             shutil.copytree(FIX / "dossier_a", d)
@@ -1037,8 +1095,6 @@ def test_a_profile_naming_undeclared_columns_refuses_by_name() -> None:
     from mloda.provider import FeatureSet
     from mloda.user import Feature
 
-    from mloda.community.feature_groups.experimental.german_ledger.skr import LedgerProfile
-
     # Overriding PROFILE on the base class and restoring it, rather than defining a
     # subclass: a subclass registers globally via subclass discovery and would shadow the
     # base group for every later resolution in this process -- which is the very hazard
@@ -1047,8 +1103,6 @@ def test_a_profile_naming_undeclared_columns_refuses_by_name() -> None:
     table = GdpduReader.load_data(str(FIX / "dossier_a"), FeatureSet())
     fs = FeatureSet()
     fs.add(Feature("revenue"))
-
-    from mloda.community.feature_groups.experimental.german_ledger.skr import NoProfileForDossier
 
     original = SkrAccountFeatureGroup.PROFILES
     try:
@@ -1182,7 +1236,7 @@ def test_admissibility_evidence_names_the_policy_that_attested() -> None:
 
 
 def test_the_evidence_column_name_is_reserved_against_a_descriptor() -> None:
-    """A descriptor declaring __admissibility would have its column overwritten by the stamp."""
+    """A descriptor declaring the stamp column would have its column overwritten by the stamp."""
 
     injected = (
         f"<VariableColumn>\n          <Name>{ADMISSIBILITY_COLUMN}</Name>\n"
@@ -1201,7 +1255,7 @@ def test_the_evidence_column_name_is_reserved_against_a_descriptor() -> None:
         try:
             parse_descriptor(str(idx))
         except ValueError as e:
-            assert "is reserved" in str(e), e
+            assert f"column name {ADMISSIBILITY_COLUMN!r} is reserved" in str(e), e
             return
         raise AssertionError("a descriptor declaring the evidence column was accepted")
 
@@ -1216,7 +1270,6 @@ def test_a_blank_negative_or_malformed_stamp_is_not_an_admission() -> None:
     import pyarrow as pa
 
     from mloda.community.feature_groups.experimental.german_ledger.policy import AdmissibilityPolicyGroup
-    from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal
 
     # A stand-in policy in the host's place. It is a policy feature group, not an extender:
     # core discards what an extender returns, so a stamp from one never reaches the aggregation.
@@ -1288,13 +1341,11 @@ def test_an_attested_dossier_with_no_matching_rows_still_returns_null() -> None:
     from mloda.provider import FeatureSet
     from mloda.user import Feature
 
-    from mloda.community.feature_groups.experimental.german_ledger.sources import SourcesFeatureGroup
-
     empty = pa.table(
         {
             "revenue~value": pa.array([], type=pa.decimal128(38, 2)),
             "revenue~origins": pa.array([], type=pa.string()),
-            ADMISSIBILITY_COLUMN: pa.array([], type=pa.string()),
+            _stamp_column("revenue"): pa.array([], type=pa.string()),
         }
     )
     fs = FeatureSet()
@@ -1316,8 +1367,6 @@ def test_removing_the_policy_leaves_the_independent_source_with_no_number() -> N
     from mloda.provider import FeatureSet
     from mloda.user import Feature
 
-    from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal
-
     unstamped = pa.table(
         {
             "pump_a~value": pa.array([Decimal("12.50")], type=pa.decimal128(38, 2)),
@@ -1329,15 +1378,44 @@ def test_removing_the_policy_leaves_the_independent_source_with_no_number() -> N
     try:
         SourcesFeatureGroup.calculate_feature(unstamped, fs)
     except InadmissibleTotal as e:
-        assert "no admissibility evidence" in str(e), e
+        assert f"no admissibility evidence in '{_stamp_column('pump_a')}'" in str(e), e
         return
     raise AssertionError("an unstamped independent source produced a total")
 
 
+@pytest.mark.parametrize("refused", ["receivables", "revenue"])
+@pytest.mark.parametrize("defect", ["missing", "bare", ""])
+def test_with_two_concepts_the_refused_one_is_named(refused: str, defect: str) -> None:
+    """Each concept is judged by its own stamp part; the other's stamp does not vouch for it."""
+    good = admissibility_verdict("test-policy")
+    columns: dict[str, pa.Array] = {}
+    for concept in ("receivables", "revenue"):
+        columns[f"{concept}~value"] = pa.array([Decimal("1.00")], type=pa.decimal128(38, 2))
+        columns[f"{concept}~origins"] = pa.array(["GL.txt@abc:1"], type=pa.string())
+        if concept != refused:
+            columns[_stamp_column(concept)] = pa.array([good], type=pa.string())
+        elif defect == "bare":
+            columns[ADMISSIBILITY_COLUMN] = pa.array([good], type=pa.string())
+        elif defect != "missing":
+            columns[_stamp_column(concept)] = pa.array([defect], type=pa.string())
+    fs = FeatureSet()
+    fs.add(Feature("receivables__sources"))
+    fs.add(Feature("revenue__sources"))
+
+    with pytest.raises(InadmissibleTotal) as exc:
+        SourcesFeatureGroup.calculate_feature(pa.table(columns), fs)
+
+    message = str(exc.value)
+    assert message.startswith(f"refusing {refused}__sources: "), message
+    if defect in ("missing", "bare"):
+        assert f"'{_stamp_column(refused)}'" in message, message
+        assert exc.value.verdicts == {"unstamped": 1}
+    else:
+        assert exc.value.verdicts == {"malformed": 1}
+
+
 def test_a_verdict_must_name_a_syntactically_valid_policy() -> None:
     """The producer fails at the point of stamping if it cannot name itself."""
-    from mloda.community.feature_groups.experimental.german_ledger.reader import is_admitted
-
     assert is_admitted(admissibility_verdict("late-entry-cutoff", lock="2026-01-15"))
     assert is_admitted("admitted:x")
     for bad in ("admitted:;lock=x", "admitted: ", "admitted:\n", "admitted:", "denied:p", ""):
@@ -1365,6 +1443,10 @@ def test_a_fully_priced_concept_still_totals() -> None:
     assert all(o.startswith("GL.txt@") for o in got["revenue__sources~origins"]), got["revenue__sources~origins"]
 
 
+def _stamp_column(feature: str) -> str:
+    return f"{feature}~{ADMISSIBILITY_COLUMN}"
+
+
 def _one_concept_table(
     values: list[Any],
     origins: list[Any],
@@ -1385,7 +1467,7 @@ def _one_concept_table(
     }
     if bases is not None:
         columns["revenue~basis"] = pa.array(bases, type=pa.string())
-    columns[ADMISSIBILITY_COLUMN] = pa.array([stamp] * len(values), type=pa.string())
+    columns[_stamp_column("revenue")] = pa.array([stamp] * len(values), type=pa.string())
     return pa.table(columns)
 
 
@@ -1471,8 +1553,6 @@ def test_a_line_outside_the_closed_period_is_stamped_as_outside_it() -> None:
     """
     import datetime
 
-    from mloda.community.feature_groups.experimental.german_ledger.reader import is_admitted
-
     table = pa.table(
         {
             "Buchungsdatum": pa.array([datetime.date(2025, 10, 15), datetime.date(2026, 2, 3)]),
@@ -1556,7 +1636,7 @@ def test_a_sibling_subcolumn_cannot_become_the_total() -> None:
             "revenue~value": pa.array([Decimal("10.00")], type=pa.decimal128(38, 2)),
             "revenue~other~value": pa.array([Decimal("999.00")], type=pa.decimal128(38, 2)),
             "revenue~origins": pa.array(["GL.txt@abc:1"], type=pa.string()),
-            ADMISSIBILITY_COLUMN: pa.array([admissibility_verdict("test-policy")], type=pa.string()),
+            _stamp_column("revenue"): pa.array([admissibility_verdict("test-policy")], type=pa.string()),
         }
     )
     fs = FeatureSet()
@@ -1583,7 +1663,7 @@ def test_a_binary_float_amount_is_refused_by_name() -> None:
         {
             "revenue~value": pa.array([10.0, 20.0], type=pa.float64()),
             "revenue~origins": pa.array(["a:1", "a:2"], type=pa.string()),
-            ADMISSIBILITY_COLUMN: pa.array([admissibility_verdict("p")] * 2, type=pa.string()),
+            _stamp_column("revenue"): pa.array([admissibility_verdict("p")] * 2, type=pa.string()),
         }
     )
     fs = FeatureSet()
@@ -1629,7 +1709,7 @@ def test_two_profiles_fitting_one_dossier_are_refused_not_ranked() -> None:
     from mloda.provider import FeatureSet
     from mloda.user import Feature
 
-    from mloda.community.feature_groups.experimental.german_ledger.skr import AmbiguousProfile, LedgerProfile
+    from mloda.community.feature_groups.experimental.german_ledger.skr import AmbiguousProfile
 
     table = GdpduReader.load_data(str(FIX / "dossier_a"), FeatureSet())
     fs = FeatureSet()
@@ -1684,7 +1764,7 @@ def test_reader_answers_columns_from_the_descriptor() -> None:
         "Buchungsdatum",
         "Erfassungsdatum",
         "Belegtext",
-        "__origin",
+        GdpduReader.ORIGIN_COLUMN,
     ]
     assert GdpduReader.columns(source_match(FIX / "dossier_c")) == [
         "Satz",
@@ -1693,12 +1773,12 @@ def test_reader_answers_columns_from_the_descriptor() -> None:
         "Buchung",
         "Erfassung",
         "Text",
-        "__origin",
+        GdpduReader.ORIGIN_COLUMN,
     ]
 
 
 def test_columns_does_not_claim_the_admissibility_column() -> None:
-    """A policy adds `__admissibility`, not the reader.
+    """A policy adds the stamp column, not the reader.
 
     Listing it here would claim a column this class does not produce -- the same silent
     overstatement the rest of this package exists to prevent, one layer down.
@@ -1719,7 +1799,7 @@ def test_the_dossier_identity_names_its_fingerprint_not_a_local_path() -> None:
     citations carry, so an extender's record joins with the citations it vouches for.
     """
     ident = GdpduReader.data_access_identity(source_match(FIX / "dossier_a"))
-    origin = GdpduReader.load_data(str(FIX / "dossier_a"), FeatureSet()).column("__origin")[0].as_py()
+    origin = GdpduReader.load_data(str(FIX / "dossier_a"), FeatureSet()).column(GdpduReader.ORIGIN_COLUMN)[0].as_py()
     fingerprint = origin.split("@", 1)[1].split(":", 1)[0]
     assert ident == f"gdpdu:dossier_a@{fingerprint}", (ident, origin)
     assert str(HERE) not in ident, "the identity leaks the local path"

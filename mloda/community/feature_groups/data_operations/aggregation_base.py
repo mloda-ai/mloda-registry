@@ -119,7 +119,9 @@ class AggregationFeatureGroupBase(KeyColumnInputsMixin, FeatureChainParserMixin)
 
     @classmethod
     def return_data_type_rule(cls, feature: Feature) -> DataType | None:
-        """Declare INT64 for counting ops; other aggregates stay open."""
+        """Declare INT64 for counting ops; other aggregates and key parts stay open."""
+        if feature.parts_only:
+            return None
         agg_type = cls._extract_aggregation_type(feature)
         if agg_type in cls._COUNTING_AGG_TYPES:
             return DataType.INT64

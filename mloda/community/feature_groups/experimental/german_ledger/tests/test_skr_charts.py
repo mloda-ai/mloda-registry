@@ -37,6 +37,7 @@ from mloda.community.feature_groups.experimental.german_ledger.skr import (
     LedgerProfile,
     SkrAccountFeatureGroup,
 )
+from mloda.community.feature_groups.experimental.german_ledger.sources import InadmissibleTotal, SourcesFeatureGroup
 
 from . import make_twin
 from .isolated import run_isolated
@@ -107,7 +108,7 @@ def _journal(skr_column: list[str] | None, n: int = 2) -> pa.Table:
         "Konto": ["4400"] * n,
         "Betrag": pa.array([Decimal("100.00")] * n, type=pa.decimal128(38, 2)),
         "BU-Schlüssel": [""] * n,
-        "__origin": [f"EXTF_x.csv@abc:{i}/G" for i in range(n)],
+        GdpduReader.ORIGIN_COLUMN: [f"EXTF_x.csv@abc:{i}/G" for i in range(n)],
     }
     if skr_column is not None:
         columns["SKR"] = skr_column
@@ -210,7 +211,7 @@ def test_an_empty_header_leaves_the_chart_to_the_host(chart: None, tmp_path: Pat
     assert _values(SkrAccountFeatureGroup._map_accounts(table, _features("receivables")), "receivables") == []
     SkrAccountFeatureGroup.CHART = "04"
     got = _values(SkrAccountFeatureGroup._map_accounts(table, _features("receivables")), "receivables")
-    assert [o for _, o in got] == [o for o in table.column("__origin").to_pylist() if o.endswith(":3/K")]
+    assert [o for _, o in got] == [o for o in table.column(GdpduReader.ORIGIN_COLUMN).to_pylist() if o.endswith(":3/K")]
 
 
 def test_a_header_chart_that_contradicts_the_host_is_refused(chart: None, tmp_path: Path) -> None:
@@ -309,12 +310,16 @@ def test_a_gross_leg_outside_the_policy_is_left_to_the_aggregation(chart: None) 
             "Betrag": pa.array([Decimal("-5950.00")], type=pa.decimal128(38, 2)),
             "BU-Schlüssel": [""],
             "SKR": [""],
-            "__origin": ["EXTF_x.csv@abc:4/G"],
+            GdpduReader.ORIGIN_COLUMN: ["EXTF_x.csv@abc:4/G"],
             ADMISSIBILITY_COLUMN: ["outside-scope:festschreibung"],
         }
     )
-    mapped = SkrAccountFeatureGroup._map_accounts(table, _features("revenue"))
-    assert mapped.column(ADMISSIBILITY_COLUMN).to_pylist() == ["outside-scope:festschreibung"]
+    mapped = SkrAccountFeatureGroup._map_accounts(table, _features("revenue", "receivables"))
+    for concept in ("revenue", "receivables"):
+        assert mapped.column(f"{concept}~{ADMISSIBILITY_COLUMN}").to_pylist() == ["outside-scope:festschreibung"]
+    assert ADMISSIBILITY_COLUMN not in mapped.column_names
+    with pytest.raises(InadmissibleTotal, match="refusing revenue__sources: .*outside-scope"):
+        SourcesFeatureGroup.calculate_feature(mapped, _features("revenue__sources"))
 
 
 def test_a_gdpdu_journal_carries_no_bu_key_and_is_not_checked(chart: None) -> None:
@@ -323,7 +328,7 @@ def test_a_gdpdu_journal_carries_no_bu_key_and_is_not_checked(chart: None) -> No
         {
             "Konto": ["4400"],
             "Betrag": pa.array([Decimal("100.00")], type=pa.decimal128(38, 2)),
-            "__origin": ["GL.txt@abc:1"],
+            GdpduReader.ORIGIN_COLUMN: ["GL.txt@abc:1"],
         }
     )
     mapped = SkrAccountFeatureGroup._map_accounts(table, _features("revenue"))
@@ -357,7 +362,7 @@ def test_an_unknown_sign_convention_is_refused(chart: None) -> None:
             "Konto": ["4400"],
             "Betrag": pa.array([Decimal("100.00")], type=pa.decimal128(38, 2)),
             VORZEICHEN: ["haben-positiv"],
-            "__origin": ["x@abc:1"],
+            GdpduReader.ORIGIN_COLUMN: ["x@abc:1"],
         }
     )
     with pytest.raises(ValueError, match="'haben-positiv'"):
@@ -394,7 +399,7 @@ def _gdpdu_lines(*amounts: str) -> pa.Table:
         {
             "Konto": ["4400"] * len(amounts),
             "Betrag": pa.array([Decimal(a) for a in amounts], type=pa.decimal128(38, 2)),
-            "__origin": [f"GL.txt@4564dc0deef2:{i + 1}" for i in range(len(amounts))],
+            GdpduReader.ORIGIN_COLUMN: [f"GL.txt@4564dc0deef2:{i + 1}" for i in range(len(amounts))],
         }
     )
 

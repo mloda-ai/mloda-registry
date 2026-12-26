@@ -222,4 +222,5 @@ class AggregationFeatureGroup(AggregationFeatureGroupBase, OperationFeatureGroup
         assert_single_grid(grids, lambda key: f"partition_by={list(key)}", "partition_by")
 
         (partition_key,) = grids
-        return compute_group(data, specs, list(partition_key))
+        # A typed feature and its untyped part share a name and one output column.
+        return compute_group(data, list({s.feature_name: s for s in specs}.values()), list(partition_key))

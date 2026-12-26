@@ -135,13 +135,9 @@ def _twin_pair() -> list[Path]:
 
 
 def _journal_origins(results: Any) -> list[str]:
-    """The `__origin` of every journal row, across the result tables that carry one."""
-    return [
-        o
-        for t in results
-        if "ledger_journal~__origin" in t.column_names
-        for o in t.column("ledger_journal~__origin").to_pylist()
-    ]
+    """The citation of every journal row, across the result tables that carry one."""
+    column = f"ledger_journal~{GdpduReader.ORIGIN_COLUMN}"
+    return [o for t in results if column in t.column_names for o in t.column(column).to_pylist()]
 
 
 @pytest.mark.parametrize(
