@@ -429,6 +429,19 @@ class AggregationTestBase(
 
     # -- Concrete test methods (inherited for free) --------------------------
 
+    @pytest.mark.parametrize("partition_by", [["region"], ["region", "category"]], ids=["one_key", "two_keys"])
+    def test_requested_key_part_equals_its_key_column(self, partition_by: list[str]) -> None:
+        """A requested ``<name>~<key>`` part is returned next to the aggregate, equal to the key column."""
+        fs = make_feature_set("value_int__sum_agg", partition_by)
+        next(iter(fs.features)).requested_parts = frozenset(partition_by)
+
+        result = calculate_with(self.implementation_class(), self.test_data, fs)
+
+        assert isinstance(result, self.get_expected_type())
+        for key in partition_by:
+            part = self.extract_column(result, f"value_int__sum_agg~{key}")
+            assert part == self.extract_column(result, key), key
+
     def test_sum_agg_region(self) -> None:
         """Sum of value_int grouped by region."""
         fs = make_feature_set("value_int__sum_agg", ["region"])

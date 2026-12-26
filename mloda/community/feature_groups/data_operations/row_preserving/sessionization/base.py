@@ -61,6 +61,7 @@ from mloda.user import Feature, FeatureName, Options
 
 from mloda.community.feature_groups.data_operations.base import (
     COLUMN_REF_EXPECTED,
+    KeyColumnInputsMixin,
     assert_key_columns_present,
     column_ref_value,
     is_column_ref,
@@ -118,7 +119,7 @@ def _sessionize_threshold_seconds(n: int, unit: str) -> int:
     return seconds
 
 
-class SessionizationFeatureGroup(FeatureChainParserMixin, OperationFeatureGroup):
+class SessionizationFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, OperationFeatureGroup):
     """Base class for gap-threshold sessionization operations that preserve row count."""
 
     CONTRACT_VERSION = 1

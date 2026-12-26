@@ -586,6 +586,18 @@ class ResampleTestBase(
 
     # -- Core per-partition value tests -------------------------------------
 
+    def test_requested_key_part_equals_its_key_column(self) -> None:
+        """A requested ``<name>~<key>`` part is returned next to the aggregate, equal to the key column."""
+        name = "value__resample_1_hour_sum"
+        fs = self._resample_fs(name, ["region"])
+        next(iter(fs.features)).requested_parts = frozenset({"region", "ts"})
+
+        result = calculate_with(self.implementation_class(), self.test_data, fs)
+
+        assert isinstance(result, self.get_expected_type())
+        for key in ("region", "ts"):
+            assert self.extract_column(result, f"{name}~{key}") == self.extract_column(result, key), key
+
     def test_1_hour_mean_per_partition(self) -> None:
         """1-hour mean per region. Output row count == number of non-empty buckets (6)."""
         feature_name = "value__resample_1_hour_mean"

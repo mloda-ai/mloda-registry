@@ -245,7 +245,9 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
 
     @classmethod
     def return_data_type_rule(cls, feature: Feature) -> DataType | None:
-        """Declare INT64 for count buckets; other aggregations stay open."""
+        """Declare INT64 for count buckets; other aggregations and key parts stay open."""
+        if feature.parts_only:
+            return None
         op_token = cls._extract_resample_op(feature)
         _, _, agg = _parse_resample_op(op_token)
         if agg == "count":
@@ -315,4 +317,6 @@ class ResampleFeatureGroup(KeyColumnInputsMixin, FeatureChainParserMixin, Operat
         time_semantics = column_semantics(data, time_column)
         if time_semantics is not None and time_semantics.kind not in (ColumnKind.INSTANT, ColumnKind.WALL_TIME):
             raise cls.time_column_error(time_column, time_semantics.kind.value)
+        # A typed feature and its untyped part share a name and one output column.
+        aggs = list({a.feature_name: a for a in aggs}.values())
         return compute_resample(data, aggs, time_column, list(partition_key), n, unit)
