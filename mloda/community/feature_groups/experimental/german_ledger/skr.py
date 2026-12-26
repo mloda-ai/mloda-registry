@@ -272,10 +272,9 @@ class SkrAccountFeatureGroup(FeatureGroup):
     Its one input is `ledger_journal__admitted`, so a concept cannot be computed from rows
     no policy has seen: with no policy configured the input does not resolve.
 
-    Each concept returns its columns at row-preserving line grain -- ``name~value``,
-    ``name~origins``, ``name~basis`` and the stamp ``name~_admissibility`` -- so a value and its
-    source are one logical feature that nothing downstream can separate into different FeatureSets.
-    A single part (e.g. ``revenue~value``) can be requested; the whole concept is still computed once.
+    Each concept returns its columns at row-preserving line grain (``name~value``, ``name~origins``,
+    ``name~basis`` and the stamp ``name~_admissibility``), so nothing downstream can separate a value from
+    its source. A single part (e.g. ``revenue~value``) can be requested; the whole concept is still computed once.
 
     PROFILES lists the exporter shapes this host knows. The one that applies is chosen from
     the columns the DOSSIER declares, not by subclassing this group per exporter -- see
@@ -411,9 +410,7 @@ class SkrAccountFeatureGroup(FeatureGroup):
             out[f"{name}~basis"] = pa.array(
                 [_basis(str(name), cls.CHART, chart_source, profile, signed)] * n, type=pa.string()
             )
-            # The evidence rides along at the same grain. Dropping it here would let a total be
-            # computed from rows whose admissibility nobody established -- the transform must not
-            # be the place the verdict quietly disappears.
+            # The stamp rides along, or a total could be computed from rows nobody admitted.
             if ADMISSIBILITY_COLUMN in declared:
                 out[f"{name}~{ADMISSIBILITY_COLUMN}"] = table.column(ADMISSIBILITY_COLUMN)
         return pa.table(out)

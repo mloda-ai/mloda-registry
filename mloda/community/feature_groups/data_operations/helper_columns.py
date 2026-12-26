@@ -1,11 +1,7 @@
 """Column helpers for the data-operations backends.
 
-``copy_columns`` and ``drop_columns`` add and remove columns natively on every backend, SQL ones included.
-
-``unique_helper_name(base, taken)`` picks a name for a temporary column (for example a row index) in the
-non-SQL backends, so that no prefix has to be reserved on user input. ``taken`` holds every name already in
-use: input columns, the output feature name and helpers picked earlier. The check is case-sensitive, as
-pandas, polars and pyarrow identifiers are. DuckDB and SQLite use ``pick_helper_column_name`` instead.
+``unique_helper_name`` picks temporary column names in the non-SQL backends, so no prefix has to be reserved
+on user input. The check is case-sensitive; DuckDB and SQLite use ``pick_helper_column_name`` instead.
 """
 
 from __future__ import annotations

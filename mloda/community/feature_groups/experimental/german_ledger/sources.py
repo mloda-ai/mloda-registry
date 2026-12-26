@@ -70,8 +70,7 @@ class SourcesFeatureGroup(FeatureChainParserMixin, FeatureGroup):
         for name in sorted(features.get_all_names()):
             requested = str(name)
             source = requested.rsplit("__", 1)[0]
-            # No number without established admissibility: remove the policy and the pipeline
-            # returns nothing, rather than an unvetted total that still looks like money.
+            # No total without admissibility: an unvetted one would still look like money.
             refuse_unadmitted(data, requested, f"{source}~{ADMISSIBILITY_COLUMN}")
             columns = cls.resolve_multi_column_feature(source, available)
 
