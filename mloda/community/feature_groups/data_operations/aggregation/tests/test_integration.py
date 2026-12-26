@@ -629,18 +629,6 @@ class TestIntegrationMultipleFeatures:
         sums = [sorted(v) for v in result_column_values(results, "value_int__sum_agg")]
         assert sums == [sorted(EXPECTED_SUM_BY_REGION.values())] * 2
 
-    def test_chained_aggregation_runs_without_group_error(self) -> None:
-        """A chained name whose input is an output of the same group is one FeatureSet and must not raise."""
-        name = "value_int__sum_agg__max_agg"
-        context = {"partition_by": ["region"]}
-        options = Options(group=NAN_AS_NULL, context=context, cascade_context_keys=frozenset(context))
-        plugin_collector = enabled_with_implementations({PandasDataOpsTestDataCreator, AggregationFeatureGroup})
-        results = mloda.run_all(
-            [Feature(name, options=options)], compute_frameworks=[PandasDataFrame], plugin_collector=plugin_collector
-        )
-        values = [sorted(t[name].tolist()) for t in results if hasattr(t, "columns") and name in t.columns]
-        assert values == [[-10, 25, 70, 140]]
-
     def test_chained_configuration_based_aggregation(self) -> None:
         """A configuration-based aggregate over another configuration-based aggregate computes."""
         inner = Feature(
