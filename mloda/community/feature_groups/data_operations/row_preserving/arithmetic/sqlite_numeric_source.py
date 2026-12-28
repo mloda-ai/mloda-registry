@@ -20,21 +20,21 @@ _NUMERIC_STORAGE_CLASSES: frozenset[str] = frozenset({"integer", "real"})
 
 
 def sqlite_non_numeric_descriptor(data: Any, source_col: str) -> str | None:
-    """Return a descriptor (declared affinity or storage class) when NON-numeric, else ``None``.
+    """Return a descriptor (type hint, declared affinity or storage class) when NON-numeric, else ``None``.
 
     Uses ``PRAGMA table_info`` declared affinity. Returns ``None`` when the
     column is absent (presence is validated separately by the caller).
     A computed column (empty declared type) is probed by storage class instead.
 
-    Booleans have INTEGER affinity, so they are read from the type hint; a bool computed in SQL without
-    a hint still passes as an integer.
+    Boolean, date and timestamp hints take precedence even when SQLite stores numbers.
+    A bool computed in SQL without a hint still passes as an integer.
     """
     affinity = column_affinities(data).get(source_col)
     if affinity is None:
         return None
     hint = hinted_types(data).get(source_col)
-    if hint is not None and pa.types.is_boolean(hint):
-        return "SQLite type hint 'bool'"
+    if hint is not None and (pa.types.is_boolean(hint) or pa.types.is_date(hint) or pa.types.is_timestamp(hint)):
+        return f"SQLite type hint '{hint}'"
     if affinity == "":
         offender = first_storage_class_outside(data, source_col, _NUMERIC_STORAGE_CLASSES)
         return None if offender is None else f"SQLite storage class {offender!r}"
