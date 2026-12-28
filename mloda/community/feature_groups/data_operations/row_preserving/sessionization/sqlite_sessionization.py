@@ -58,7 +58,7 @@ class SqliteSessionization(Implementation[SessionizationFeatureGroup]):
     ) -> SqliteRelation:
         # The unchained input: checking the chained relation would re-run every earlier window view.
         checked = data if checked is None else checked
-        require_readable_keys(checked, partition_by, "SQLite sessionization: partition_by column")
+        require_readable_keys(checked, "SQLite sessionization", partition_by)
         # Safety: every identifier (order column, partition columns, table name)
         # is quoted via quote_ident(); the only interpolated literal is the
         # integer threshold_seconds. No user-controlled string is inlined unquoted.

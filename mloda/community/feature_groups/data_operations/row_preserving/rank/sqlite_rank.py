@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 import pyarrow as pa
@@ -11,6 +12,7 @@ from mloda.user.sqlite import OrderBy, SqliteFramework, SqliteRelation, pick_hel
 from mloda.community.feature_groups.data_operations.row_preserving.rank.base import (
     RankFeatureGroup,
 )
+from mloda.community.feature_groups.data_operations.sqlite_helpers import require_readable_keys
 
 
 class _BoolCastRelation(SqliteRelation):
@@ -63,7 +65,7 @@ class SqliteRank(Implementation[RankFeatureGroup]):
     def calculate(
         cls, group: type[RankFeatureGroup], data: Any, features: FeatureSet, framework: ComputeFramework | None
     ) -> Any:
-        return group.rank(data, features, compute_rank=cls._compute_rank)
+        return group.rank(data, features, compute_rank=functools.partial(cls._compute_rank, checked=data))
 
     @classmethod
     def _compute_rank(
@@ -73,7 +75,13 @@ class SqliteRank(Implementation[RankFeatureGroup]):
         partition_by: list[str],
         order_by: str,
         rank_type: str,
+        *,
+        checked: SqliteRelation | None = None,
     ) -> SqliteRelation:
+        # The unchained input: checking the chained relation would re-run every earlier window view.
+        checked = data if checked is None else checked
+        require_readable_keys(checked, "SQLite rank", partition_by, order_by)
+
         # NullPolicy.NULLS_LAST: ``OrderBy(order_by, nulls="last")`` renders
         # ``ORDER BY ... NULLS LAST``, equivalent to the old
         # ``CASE WHEN order IS NULL THEN 1 ELSE 0 END, order`` sort key.

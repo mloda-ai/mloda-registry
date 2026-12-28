@@ -1,4 +1,4 @@
-"""SQLite instant-ordered min/max: the SQL helper and the feature groups that use it.
+"""SQLite instant-ordered min/max and key checks: the SQL helpers and the feature groups that use them.
 
 The feature-group tests are SQLite-only: the shared pinning tables cannot name an IANA zone (``DataType`` has no zone
 parameter), and in UTC text order is instant order, so a shared row could not tell the two orders apart.
@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, NamedTuple
 
 import pyarrow as pa
 import pytest
@@ -20,12 +20,19 @@ from mloda_plugins.compute_framework.base_implementations.sqlite.sqlite_instant 
     register_instant_function,
 )
 
+from mloda.community.feature_groups.data_operations import sqlite_helpers
 from mloda.community.feature_groups.data_operations.aggregation.sqlite_aggregation import SqliteAggregation
+from mloda.community.feature_groups.data_operations.row_preserving.ffill.sqlite_ffill import SqliteFfill
 from mloda.community.feature_groups.data_operations.row_preserving.frame_aggregate.sqlite_frame_aggregate import (
     SqliteFrameAggregate,
 )
+from mloda.community.feature_groups.data_operations.row_preserving.offset.sqlite_offset import SqliteOffset
+from mloda.community.feature_groups.data_operations.row_preserving.rank.sqlite_rank import SqliteRank
 from mloda.community.feature_groups.data_operations.row_preserving.scalar_aggregate.sqlite_scalar_aggregate import (
     SqliteScalarAggregate,
+)
+from mloda.community.feature_groups.data_operations.row_preserving.sessionization.sqlite_sessionization import (
+    SqliteSessionization,
 )
 from mloda.community.feature_groups.data_operations.row_preserving.window_aggregation.sqlite_window_aggregation import (
     SqliteWindowAggregation,
@@ -33,6 +40,7 @@ from mloda.community.feature_groups.data_operations.row_preserving.window_aggreg
 from mloda.community.feature_groups.data_operations.sqlite_helpers import instant_extreme
 from mloda.testing.feature_groups.data_operations.helpers import (
     calculate_with,
+    make_feature_set,
     make_multi_feature_set,
     sqlite_raw_text_relation,
 )
@@ -294,6 +302,95 @@ def _instant_calls(kind: str, features: int) -> int:
     data.connection.create_function(INSTANT_FN, 1, counting, deterministic=True)
     calculate_with(implementation, data, make_multi_feature_set(specs))
     return len(calls)
+
+
+class KeyOperation(NamedTuple):
+    implementation: Any
+    feature: str
+    name: str  # as the error names it
+    ordered: bool  # takes order_by
+    shared_order_error: bool  # words the order_by error as the partition_by one
+
+
+# Time frames and sessionization word their order_by errors differently; window aggregation ignores order_by.
+_KEY_OPERATIONS: dict[str, KeyOperation] = {
+    "aggregation": KeyOperation(SqliteAggregation, "v__sum_agg", "aggregation", False, False),
+    "window": KeyOperation(SqliteWindowAggregation, "v__min_window", "window aggregation", False, False),
+    "rolling": KeyOperation(SqliteFrameAggregate, "v__sum_rolling_2", "frame aggregate", True, True),
+    "cumsum": KeyOperation(SqliteFrameAggregate, "v__cumsum", "frame aggregate", True, True),
+    "time_window": KeyOperation(SqliteFrameAggregate, "v__sum_1_day_window", "frame aggregate", True, False),
+    "sessionization": KeyOperation(SqliteSessionization, "ts__sessionize_30_minute", "sessionization", True, False),
+    "rank": KeyOperation(SqliteRank, "v__rank_ranked", "rank", True, True),
+    "top": KeyOperation(SqliteRank, "v__top_1_ranked", "rank", True, True),
+    "lag": KeyOperation(SqliteOffset, "v__lag_1_offset", "offset", True, True),
+    "first_value": KeyOperation(SqliteOffset, "v__first_value_offset", "offset", True, True),
+    "ffill": KeyOperation(SqliteFfill, "v__ffill", "ffill", True, True),
+}
+_KEY_TYPES = [pytest.param(NAIVE, id="timestamp"), pytest.param(pa.date32(), id="date")]
+
+
+class TestSqliteUnreadableKeys:
+    """Unreadable text in a timestamp or date partition_by or order_by column raises from the operation."""
+
+    @pytest.mark.parametrize("key_type", _KEY_TYPES)
+    @pytest.mark.parametrize("operation", list(_KEY_OPERATIONS))
+    def test_unreadable_partition_key_text_raises(self, operation: str, key_type: pa.DataType) -> None:
+        """The error names the partition_by column and the value, without the result being read."""
+        implementation, feature, name, ordered, _ = _KEY_OPERATIONS[operation]
+        data = sqlite_raw_text_relation(
+            {
+                "k": (key_type, [None, _GOOD, "a"]),
+                "ts": (UTC_TYPE, [_GOOD] * 3),
+                "v": (pa.int64(), [1, 2, 3]),
+            }
+        )
+        fs = make_feature_set(feature, ["k"], "ts" if ordered else None)
+        message = f"SQLite {name}: partition_by column 'k' must hold ISO 8601 timestamps or dates; got 'a'."
+        with pytest.raises(ValueError, match=re.escape(message)):
+            calculate_with(implementation, data, fs)
+
+    @pytest.mark.parametrize("key_type", _KEY_TYPES)
+    @pytest.mark.parametrize("operation", [k for k, op in _KEY_OPERATIONS.items() if op.shared_order_error])
+    def test_unreadable_order_by_text_raises(self, operation: str, key_type: pa.DataType) -> None:
+        """The error names the order_by column and the value, without the result being read."""
+        implementation, feature, name, _, _ = _KEY_OPERATIONS[operation]
+        data = sqlite_raw_text_relation(
+            {
+                "k": (pa.string(), ["g"] * 3),
+                "ts": (key_type, [None, _GOOD, "a"]),
+                "v": (pa.int64(), [1, 2, 3]),
+            }
+        )
+        fs = make_feature_set(feature, ["k"], "ts")
+        message = f"SQLite {name}: order_by column 'ts' must hold ISO 8601 timestamps or dates; got 'a'."
+        with pytest.raises(ValueError, match=re.escape(message)):
+            calculate_with(implementation, data, fs)
+
+    @pytest.mark.parametrize("operation", ["window", "rolling", "rank", "lag", "ffill"])
+    def test_key_check_reads_the_unchained_input(self, operation: str, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The second of two chained features checks its keys on the input, not on the first one's output."""
+        implementation, feature, _, ordered, _ = _KEY_OPERATIONS[operation]
+        columns: dict[str, tuple[pa.DataType, list[Any]]] = {}
+        specs: list[tuple[str, dict[str, Any]]] = []
+        for i in range(2):
+            columns[f"v{i}"] = (pa.int64(), [1, 2, 3])
+            columns[f"k{i}"] = (UTC_TYPE, [_GOOD] * 3)
+            context: dict[str, Any] = {"partition_by": [f"k{i}"]}
+            if ordered:
+                columns[f"o{i}"] = (UTC_TYPE, [_GOOD] * 3)
+                context["order_by"] = f"o{i}"
+            specs.append((feature.replace("v__", f"v{i}__"), context))
+        data = sqlite_raw_text_relation(columns)
+        checked: list[str] = []
+        check = sqlite_helpers.require_readable_instants
+
+        def recording(data: SqliteRelation, column: str, subject: str, value_sql: str | None = None) -> None:
+            checked.append(data.table_name)
+            check(data, column, subject, value_sql)
+
+        monkeypatch.setattr(sqlite_helpers, "require_readable_instants", recording)
+        calculate_with(implementation, data, make_multi_feature_set(specs))
+        assert set(checked) == {data.table_name}
 
 
 def _extreme_of(values: list[str | None], func: str) -> str | None:
