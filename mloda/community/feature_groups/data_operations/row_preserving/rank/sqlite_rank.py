@@ -34,6 +34,7 @@ class _BoolCastRelation(SqliteRelation):
             base.table_name,
             _is_view=True,
             _types=hints,
+            _probe=base._probe,
             _fallback_types=base._fallback_types,
         )
         self._bool_columns = bool_columns
