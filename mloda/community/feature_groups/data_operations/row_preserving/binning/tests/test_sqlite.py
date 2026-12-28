@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from typing import Any
+
+import pyarrow as pa
+import pytest
+from mloda.user.sqlite import SqliteRelation
 
 from mloda.community.feature_groups.data_operations.row_preserving.binning.sqlite_binning import (
     SqliteBinning,
 )
+from mloda.testing.feature_groups.data_operations.helpers import calculate_with, make_feature_set
 from mloda.testing.feature_groups.data_operations.mixins.frameworks import (
     SqliteComputedColumnTestMixin,
     SqliteTestMixin,
@@ -58,3 +65,16 @@ class TestSqliteBinningComputedInput(SqliteComputedColumnTestMixin, TestSqliteBi
     def detects_non_numeric_source(cls) -> set[str]:
         # A computed column has no type hint, so a bool looks like an integer.
         return {"string"}
+
+
+@pytest.mark.parametrize("hint", [pa.date32(), pa.date64(), pa.timestamp("us")])
+@pytest.mark.parametrize("op", ["bin", "qbin"])
+def test_rejects_date_or_timestamp_hint_on_integer_values(op: str, hint: pa.DataType) -> None:
+    # With no declared type and integer storage, only the hint identifies the temporal column.
+    with closing(sqlite3.connect(":memory:")) as con:
+        con.execute("CREATE TABLE t (v)")
+        con.execute("INSERT INTO t VALUES (1), (2), (3), (4)")
+        data = SqliteRelation(con, "t", _types=[hint])
+        fs = make_feature_set(f"v__{op}_2")
+        with pytest.raises(ValueError, match="'v'"):
+            calculate_with(SqliteBinning, data, fs)
