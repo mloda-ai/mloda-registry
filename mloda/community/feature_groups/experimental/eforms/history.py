@@ -21,8 +21,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from mloda.community.feature_groups.experimental.eforms.notices import NotANotice, refuse_entities
-from mloda.community.feature_groups.experimental.eforms.sdk import NS
+from mloda.community.feature_groups.experimental.eforms.notices import NotANotice, reference_key, refuse_entities
+from mloda.community.feature_groups.experimental.eforms.sdk import NS, XPATHS
 
 Lookup = Callable[[str | None, str], "tuple[str, bytes] | None"]
 
@@ -35,8 +35,12 @@ class ChainRefused(ValueError):
     """A correction chain names itself, loops, or is longer than the depth limit."""
 
 
-def notice_identity(raw: bytes, name: str = "notice") -> tuple[str | None, str | None, str | None]:
-    """(own key = BT-701 + "-" + version, the BT-758 key it replaces, procedure id BT-04) of one notice."""
+def notice_identity(raw: bytes, name: str = "notice") -> tuple[set[str], str | None, str | None]:
+    """(own keys, the BT-758 reference it replaces, procedure id BT-04) of one notice.
+
+    The own keys are the two forms a later BT-758 may name it by: BT-701 + "-" + version, and the TED
+    publication number (OPP-010) once it is published.
+    """
     refuse_entities(raw, name)
     try:
         root = ET.fromstring(raw)  # nosec B314
@@ -48,18 +52,19 @@ def notice_identity(raw: bytes, name: str = "notice") -> tuple[str | None, str |
 
     nid, ver = text("cbc:ID[@schemeName='notice-id']"), text("cbc:VersionID")
     replaces = text(".//efac:Changes/efbc:ChangedNoticeIdentifier")
-    return (f"{nid}-{ver}" if nid and ver else None), (replaces or None), (text("cbc:ContractFolderID") or None)
+    number = text("./" + XPATHS["OPP-010-notice"].removeprefix("/*/"))
+    keys = ({f"{nid}-{ver}"} if nid and ver else set()) | ({reference_key(number)} if number else set())
+    return keys, (replaces or None), (text("cbc:ContractFolderID") or None)
 
 
 def archive_lookup(archive: Path) -> Lookup:
-    """A lookup over a local folder of notices, indexed by notice key."""
+    """A lookup over a local folder of notices, indexed by notice key and publication number."""
     index: dict[str, tuple[str, bytes]] = {}
     for p in sorted(archive.glob("*.xml")):
         raw = p.read_bytes()
-        key, _, _ = notice_identity(raw, p.name)
-        if key:
-            index[key] = (p.stem, raw)
-    return lambda procedure_id, key: index.get(key)
+        keys, _, _ = notice_identity(raw, p.name)
+        index.update(dict.fromkeys(keys, (p.stem, raw)))
+    return lambda procedure_id, key: index.get(reference_key(key))
 
 
 def _post_json(url: str, body: dict[str, Any], timeout: float) -> dict[str, Any]:
@@ -110,7 +115,8 @@ def ted_lookup(timeout: float = 30.0) -> Lookup:
         hits = [
             n
             for n in ted_search(procedure_id, timeout=timeout)
-            if n.get("notice-identifier") == nid and str(n.get("notice-version", "")).lstrip("0") == ver.lstrip("0")
+            if n.get("publication-number") == reference_key(key)
+            or (n.get("notice-identifier") == nid and str(n.get("notice-version", "")).lstrip("0") == ver.lstrip("0"))
         ]
         if len(hits) != 1:
             return None  # not found, or ambiguous: reported as not_found, never guessed
@@ -135,9 +141,8 @@ def resolve_chains(folder: Path, lookup: Lookup, max_depth: int = 50) -> list[di
     todo: list[tuple[str, str, str | None, int]] = []
     for sub in (folder / "xml", originals):
         for p in sorted(sub.glob("*.xml")):
-            key, rep, proc = notice_identity(p.read_bytes(), p.name)
-            if key:
-                known[key] = p.stem
+            keys, rep, proc = notice_identity(p.read_bytes(), p.name)
+            known.update(dict.fromkeys(keys, p.stem))
             if rep:
                 todo.append((p.stem, rep, proc, 0))
     rows: list[dict[str, Any]] = []
@@ -149,18 +154,18 @@ def resolve_chains(folder: Path, lookup: Lookup, max_depth: int = 50) -> list[di
         seen.add((name, rep))
         if depth > max_depth:
             raise ChainRefused(f"refused: the correction chain from {name} is longer than {max_depth} (a loop?)")
-        target = known.get(rep)
+        target = known.get(reference_key(rep))
         if target is None:
             hit = lookup(proc, rep)
             if hit is None:
                 rows.append({"change_notice": name, "bt_758": rep, "replaces": None, "status": "not_found"})
                 continue
             target, raw = hit
-            got_key, nxt, nproc = notice_identity(raw, f"{target}.xml")
-            if got_key != rep:
-                raise ChainRefused(f"refused: the lookup for {rep} returned notice {got_key}")
+            got_keys, nxt, nproc = notice_identity(raw, f"{target}.xml")
+            if reference_key(rep) not in got_keys:
+                raise ChainRefused(f"refused: the lookup for {rep} returned notice {' / '.join(sorted(got_keys))}")
             (originals / f"{target}.xml").write_bytes(raw)
-            known[rep] = target
+            known.update(dict.fromkeys(got_keys, target))
             if nxt:
                 todo.append((target, nxt, nproc, depth + 1))
         if target == name:

@@ -39,6 +39,8 @@ XPATHS: dict[str, str] = {
     "BT-757-notice": "/*/cbc:VersionID",
     "BT-758-notice": "/*/ext:UBLExtensions/ext:UBLExtension/ext:ExtensionContent/efext:EformsExtension"
     "/efac:Changes/efbc:ChangedNoticeIdentifier",
+    "OPP-010-notice": "/*/ext:UBLExtensions/ext:UBLExtension/ext:ExtensionContent/efext:EformsExtension"
+    "/efac:Publication/efbc:NoticePublicationID[@schemeName='ojs-notice-id']",
     "BT-27-Procedure": "/*/cac:ProcurementProject/cac:RequestedTenderTotal/cbc:EstimatedOverallContractAmount",
 }
 
@@ -53,7 +55,14 @@ LOT_FIELDS = [
     "BT-5071-Lot",
     "BT-5141-Lot",
 ]
-NOTICE_FIELDS = ["BT-04-notice", "BT-05(a)-notice", "BT-757-notice", "BT-758-notice", "BT-27-Procedure"]
+NOTICE_FIELDS = [
+    "BT-04-notice",
+    "BT-05(a)-notice",
+    "BT-757-notice",
+    "BT-758-notice",
+    "OPP-010-notice",
+    "BT-27-Procedure",
+]
 
 # ISO 3166 alpha-3 (BT-5141 country) -> NUTS country prefix (BT-5071 region); NUTS uses EL for Greece, UK for GB.
 NUTS_PREFIX = {
