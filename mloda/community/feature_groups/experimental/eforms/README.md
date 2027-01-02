@@ -21,12 +21,13 @@ for what that guarantees. Install with `pip install "mloda-community[eforms]"`.
 ## Why corrections matter
 
 Buyers correct notices: a later notice names the one it changes in BT-758, by identifier and
-version. A reader that takes each notice on its own answers from stale versions. One real case,
-on TED: Hessischer Rundfunk asked for tax-advisory and payroll services in notice 686722-2026,
-deadline 20 Oct 2026 23:59 (+02:00). Notice 801029-2026 corrected it to 27 Nov 2026 11:00 (+01:00).
-On 25 Nov the original alone says the tender closed five weeks ago; the corrected version says a
-supplier still has two days. This package links the two through BT-758, marks the original
-`superseded`, and answers from the correction.
+version or by TED publication number (common in Poland and Czechia). A reader that takes each
+notice on its own answers from stale versions. One real case, on TED: Hessischer Rundfunk asked
+for tax-advisory and payroll services in notice 686722-2026, deadline 20 Oct 2026 23:59 (+02:00).
+Notice 801029-2026 corrected it to 27 Nov 2026 11:00 (+01:00). On 25 Nov the original alone says
+the tender closed five weeks ago; the corrected version says a supplier still has two days. This
+package links the two through BT-758, marks the original `superseded`, and answers from the
+correction.
 
 ## Quickstart
 

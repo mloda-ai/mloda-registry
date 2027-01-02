@@ -1,13 +1,14 @@
 """eForms notices to lot rows, where every value keeps a citation to the element it was read from.
 
 Version status comes from exact BT-758 links only (a change notice names the notice it changes by
-identifier and version), never from dates or procedure ids.
+identifier and version, or by TED publication number), never from dates or procedure ids.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 
 # Entity declarations are refused (refuse_entities) before ElementTree parses a notice.
 import xml.etree.ElementTree as ET  # nosec B405
@@ -144,6 +145,16 @@ def _check_time(name: str, field: str, day: str | None, time_: str | None) -> No
         raise NotANotice(f"{name}: {field} time {time_!r} has no UTC offset; refused, the zone would be a guess")
 
 
+def reference_key(reference: str) -> str:
+    """A BT-758 reference in the form it is compared in.
+
+    TED pads the publication number a notice carries (00686722-2026) but not the one a later notice names
+    (686722-2026), so leading zeros are dropped; identifier + version is returned unchanged.
+    """
+    number = re.fullmatch(r"0*([0-9]+)-([0-9]{4})", reference)
+    return f"{number[1]}-{number[2]}" if number else reference
+
+
 def read_notice(path: Path) -> list[dict[str, Any]]:
     """One row per procurement lot of the notice at `path`; raises NotANotice instead of guessing."""
     raw = path.read_bytes()
@@ -178,6 +189,7 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
 
     proc_value = meta["BT-27-Procedure"][0] if meta["BT-27-Procedure"] else None
     replaces = _text(meta["BT-758-notice"])
+    published = _text(meta["OPP-010-notice"])
     rows = []
     for idx, lot in enumerate(lot_els, start=1):
         lot_id = (lot.findtext("cbc:ID", default="", namespaces=NS) or "").strip()
@@ -250,7 +262,8 @@ def read_notice(path: Path) -> list[dict[str, Any]]:
                 "file_sha256": sha_full[:16],
                 "_key": f"{nid}-{ver}",
                 "_sha_full": sha_full,
-                "_replaces": replaces,
+                "_published": reference_key(published) if published else None,
+                "_replaces": reference_key(replaces) if replaces else None,
             }
         )
     return rows
@@ -263,7 +276,12 @@ def mark_superseded(rows: list[dict[str, Any]]) -> None:
     - conflict: two different loaded notices both claim to replace this one (carried down later corrections)
     - unresolved: a change notice whose original is not loaded
     - current_in_snapshot: nothing loaded replaces it (that is all a snapshot can say)
+
+    A link by publication number is first turned into the identifier + version of the loaded notice it names.
     """
+    key_of = {r["_published"]: r["_key"] for r in rows if r["_published"]}
+    for r in rows:
+        r["_replaces"] = key_of.get(r["_replaces"], r["_replaces"])
     claims: dict[str, set[str]] = {}
     for r in rows:
         if r["_replaces"]:
@@ -341,7 +359,7 @@ def read_folder(folder: Path) -> tuple[list[dict[str, Any]], list[str]]:
     """Read `folder/xml/*.xml` plus the replaced originals in `folder/originals/`; return rows and refusals.
 
     Each notice identity (BT-701 + version) is read once: an identical copy is skipped, and a different
-    file with the same identity is refused as a conflict.
+    file with the same identity is refused as a conflict, as are two notices with one publication number.
     """
     files = sorted((folder / "xml").glob("*.xml"))
     if (folder / "originals").is_dir():
@@ -349,6 +367,7 @@ def read_folder(folder: Path) -> tuple[list[dict[str, Any]], list[str]]:
     rows: list[dict[str, Any]] = []
     refused: list[str] = []
     seen: dict[str, tuple[str, str]] = {}
+    published: dict[str, str] = {}
     for p in files:
         try:
             got = read_notice(p)
@@ -360,6 +379,12 @@ def read_folder(folder: Path) -> tuple[list[dict[str, Any]], list[str]]:
             if seen[key][0] != sha:
                 refused.append(f"{p.name}: conflict, notice {key} also in {seen[key][1]} with different content")
             continue
+        number = got[0]["_published"]
+        if number in published:
+            refused.append(f"{p.name}: conflict, publication number {number} also in {published[number]}")
+            continue
+        if number:
+            published[number] = p.name
         seen[key] = (sha, p.name)
         rows += got
     mark_superseded(rows)
